@@ -12,6 +12,8 @@ struct EntradaTx: Codable {
     var time: String?
     var title: String?
     var note: String?
+    /// p. ej. la nómina del contrato (r_nomina)
+    var recurringId: String?
 }
 
 extension Store {
@@ -33,8 +35,10 @@ extension Store {
             let titulo = e.title ?? ""
             let cat = e.categoryId.flatMap { id in state.categories.first { $0.id == id }?.id }
                 ?? (tipo == .transfer ? nil : guessCategory(titulo, kind: tipo == .income ? .income : .expense)?.id)
-            save(Tx(id: e.id, type: tipo, amount: (e.amount * 100).rounded() / 100, accountId: cuenta, toAccountId: e.toAccountId, categoryId: cat,
-                    date: e.date, time: e.time ?? "12:00", title: titulo, note: e.note ?? ""))
+            var tx = Tx(id: e.id, type: tipo, amount: (e.amount * 100).rounded() / 100, accountId: cuenta, toAccountId: e.toAccountId, categoryId: cat,
+                        date: e.date, time: e.time ?? "12:00", title: titulo, note: e.note ?? "")
+            tx.recurringId = e.recurringId
+            save(tx)
             n += 1
         }
         UserDefaults.standard.set(Array(hechas), forKey: Store.hechas)

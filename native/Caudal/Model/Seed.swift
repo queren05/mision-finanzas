@@ -3,7 +3,7 @@ import Foundation
 /// Datos de partida: categorías por defecto. Los datos personales (cuentas y movimientos reales) no están en el código:
 /// se leen de `seed-personal.json`, que no se sube a git (ver .gitignore) y GitHub Actions lo pone desde un secreto.
 enum Seed {
-    static let version = 13
+    static let version = 14
 
     static func categories() -> [Category] {
         let e: [(String, String, String, String)] = [
@@ -100,6 +100,24 @@ enum Seed {
             }
             if var j = s.job, j.start <= "2026-10-31" {
                 j.paidMonths = Array(Set((j.paidMonths ?? []) + ["2026-10"])).sorted(); s.job = j
+            }
+        }
+        if s.seed < 14 {
+            // Nov 2026: el contrato pasa a Kirey Tech Iberia según la nómina de noviembre
+            // (20 días: 1.059,87 € brutos, 6,5 % de Seguridad Social, sin IRPF, 990,98 € netos, cobro a fin de mes)
+            if var j = s.job {
+                j.company = "Kirey Tech Iberia"
+                j.grossYear = 19077.72; j.pays = 12; j.ssPct = 6.5; j.irpfPct = 0
+                j.net = 1486.47; j.netManual = true; j.payDay = 30
+                s.job = j
+                if let i = s.txs.firstIndex(where: { $0.id == "e_2026-11-30_nomina" }) { s.txs[i].recurringId = j.recurringId }
+            }
+            // Cuentas Claras: Izantxu debe 5,25 € del Uber del 29
+            if !s.people.contains(where: { $0.name.lowercased() == "izantxu" }) {
+                s.people.append(Person(id: "p_izantxu", name: "Izantxu", emoji: "🙂"))
+            }
+            if let p = s.people.first(where: { $0.name.lowercased() == "izantxu" }), !s.debts.contains(where: { $0.id == "d_izantxu_uber" }) {
+                s.debts.append(DebtMove(id: "d_izantxu_uber", personId: p.id, amount: 5.25, kind: .owe, concept: "Uber", date: "2026-11-29"))
             }
         }
         s.seed = version
