@@ -91,6 +91,8 @@ jobs:
           shot -portfolio -widgets; sleep 3; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/24-widgets.png"
           shot -tab stats -opencat; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/25-analisis.png"
           shot -tab more -cola3d; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/26-impresiones.png"
+          shot -tab home -work; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/27-horas-nominas.png"
+          shot -tab home -work -payslip; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/28-nomina.png"
           ls -la "$GITHUB_WORKSPACE/out"
 
       - name: Guardar el .ipa y las capturas

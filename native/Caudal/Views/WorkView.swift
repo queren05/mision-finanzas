@@ -14,6 +14,7 @@ struct WorkView: View {
     @State private var newCompany = false
     @State private var editingJob = false
     @State private var payingJob = false
+    @State private var openPayslip: Payslip? = nil
 
     var body: some View {
         let list = store.shifts(month: month, company: company)
@@ -33,6 +34,16 @@ struct WorkView: View {
                     Button { Haptic.tap(); editingJob = true } label: { Label("Tengo contrato indefinido", systemImage: "briefcase.fill") }
                 }
             } header: { Text("Contrato") }
+            if store.state.job != nil || !store.state.payslips.isEmpty {
+                Section {
+                    ForEach(store.state.payslips.sorted { $0.month > $1.month }) { p in
+                        PayslipRow(p: p).contentShape(Rectangle()).onTapGesture { Haptic.tap(); openPayslip = p }
+                    }
+                    if !store.state.payslips.contains(where: { $0.month == month }) && month <= Day.monthKey(Day.today) {
+                        AddPayslipButton(month: month)
+                    }
+                } header: { Text("Nóminas") }
+            }
             if !hourly.isEmpty {
                 Section {
                     ForEach(hourly) { c in
@@ -62,7 +73,7 @@ struct WorkView: View {
         }
         .appList()
         .navigationTitle("Horas trabajadas")
-        .onAppear { withAnimation { store.hideFAB = true }; if ProcessInfo.processInfo.arguments.contains("-newshift") { adding = true } }
+        .onAppear { withAnimation { store.hideFAB = true }; if ProcessInfo.processInfo.arguments.contains("-newshift") { adding = true }; if ProcessInfo.processInfo.arguments.contains("-payslip") { openPayslip = .demo } }
         .onDisappear { withAnimation { store.hideFAB = false } }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -84,6 +95,7 @@ struct WorkView: View {
         .sheet(isPresented: $newCompany) { CompanyEditor(original: nil) }
         .sheet(isPresented: $editingJob) { JobEditor() }
         .sheet(isPresented: $payingJob) { JobPaySheet(month: month) }
+        .sheet(item: $openPayslip) { PayslipView(payslip: $0) }
         .confirmationDialog("¿Seguro que quieres borrar este turno?", isPresented: $askDelete, titleVisibility: .visible, presenting: pendingDelete) { s in
             Button("Borrar", role: .destructive) { Haptic.heavy(); store.deleteShift(s) }
             Button("Cancelar", role: .cancel) {}
