@@ -69,48 +69,7 @@ struct WaterTank<Content: View>: View {
             let fill: Double = from + (target - from) * ease
             let sincePoke = now.timeIntervalSince(pokeAt)
             let energy = max(0.15, 1 - sincePoke / 4.5)
-            GeometryReader { g in
-                let w = g.size.width, h = g.size.height
-                let surface = h * (1 - CGFloat(fill))
-                ZStack(alignment: .topLeading) {
-                    Canvas { ctx, size in
-                        let amp: Double = Double(size.height) * (0.035 * energy + 0.008)
-                        func wave(_ phase: Double, _ k: Double, _ a: Double) -> Path {
-                            var p = Path()
-                            p.move(to: CGPoint(x: 0, y: size.height))
-                            var x: CGFloat = 0
-                            while x <= size.width + 6 {
-                                let y = surface + CGFloat(a * sin(Double(x / size.width) * 2 * Double.pi * k + phase))
-                                p.addLine(to: CGPoint(x: x, y: y))
-                                x += 6
-                            }
-                            p.addLine(to: CGPoint(x: size.width, y: size.height))
-                            p.closeSubpath()
-                            return p
-                        }
-                        ctx.fill(wave(-t * 2.4 + 1.2, 1.3, amp * 0.8), with: .color(color.mix(.white, 0.25).opacity(0.45)))
-                        ctx.fill(wave(t * 3, 1, amp), with: .linearGradient(Gradient(colors: [color.mix(.white, 0.15), color, color.mix(.black, 0.18)]),
-                                                                             startPoint: CGPoint(x: 0, y: surface), endPoint: CGPoint(x: 0, y: size.height)))
-                        if fill > 0.08 {
-                            for (i, b) in [(0.18, 0.7), (0.42, 0.45), (0.77, 0.62), (0.6, 0.85)].enumerated() {
-                                let rise = (t * 0.25 + Double(i) * 0.27).truncatingRemainder(dividingBy: 1)
-                                let y = size.height - (size.height - surface) * CGFloat((b.1 + rise).truncatingRemainder(dividingBy: 1))
-                                let r: CGFloat = i % 2 == 0 ? 3 : 5
-                                if y > surface + 6 {
-                                    ctx.fill(Path(ellipseIn: CGRect(x: size.width * CGFloat(b.0) - r, y: y - r, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.35)))
-                                }
-                            }
-                        }
-                    }
-                    if let mood {
-                        let gs: CGFloat = 54
-                        let bob = CGFloat(sin(t * 2.6) * 6 * energy)
-                        Gotita(mood: mood, size: gs)
-                            .position(x: w - 18 - gs / 2, y: min(h - gs / 2, max(gs / 2, surface - gs * 0.72 + bob + gs / 2)))
-                    }
-                    content()
-                }
-            }
+            tank(t: t, fill: fill, energy: energy)
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -121,6 +80,56 @@ struct WaterTank<Content: View>: View {
         .task(id: pokeAt) {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             active = false
+        }
+    }
+
+    /// el agua del depósito (separado para que el compilador no se atasque)
+    private func tank(t: Double, fill: Double, energy: Double) -> some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            let surface = h * (1 - CGFloat(fill))
+            ZStack(alignment: .topLeading) {
+                Canvas { ctx, size in
+                    Self.draw(ctx, size, surface: surface, t: t, fill: fill, energy: energy, color: color)
+                }
+                if let mood {
+                    let gs: CGFloat = 54
+                    let bob = CGFloat(sin(t * 2.6) * 6 * energy)
+                    let y: CGFloat = min(h - gs / 2, max(gs / 2, surface - gs * 0.72 + bob + gs / 2))
+                    Gotita(mood: mood, size: gs).position(x: w - 18 - gs / 2, y: y)
+                }
+                content()
+            }
+        }
+    }
+
+    static func draw(_ ctx: GraphicsContext, _ size: CGSize, surface: CGFloat, t: Double, fill: Double, energy: Double, color: Color) {
+        let amp: Double = Double(size.height) * (0.035 * energy + 0.008)
+        func wave(_ phase: Double, _ k: Double, _ a: Double) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: 0, y: size.height))
+            var x: CGFloat = 0
+            while x <= size.width + 6 {
+                let y = surface + CGFloat(a * sin(Double(x / size.width) * 2 * Double.pi * k + phase))
+                p.addLine(to: CGPoint(x: x, y: y))
+                x += 6
+            }
+            p.addLine(to: CGPoint(x: size.width, y: size.height))
+            p.closeSubpath()
+            return p
+        }
+        ctx.fill(wave(-t * 2.4 + 1.2, 1.3, amp * 0.8), with: .color(color.mix(.white, 0.25).opacity(0.45)))
+        ctx.fill(wave(t * 3, 1, amp), with: .linearGradient(Gradient(colors: [color.mix(.white, 0.15), color, color.mix(.black, 0.18)]),
+                                                             startPoint: CGPoint(x: 0, y: surface), endPoint: CGPoint(x: 0, y: size.height)))
+        if fill > 0.08 {
+            for (i, b) in [(0.18, 0.7), (0.42, 0.45), (0.77, 0.62), (0.6, 0.85)].enumerated() {
+                let rise = (t * 0.25 + Double(i) * 0.27).truncatingRemainder(dividingBy: 1)
+                let y = size.height - (size.height - surface) * CGFloat((b.1 + rise).truncatingRemainder(dividingBy: 1))
+                let r: CGFloat = i % 2 == 0 ? 3 : 5
+                if y > surface + 6 {
+                    ctx.fill(Path(ellipseIn: CGRect(x: size.width * CGFloat(b.0) - r, y: y - r, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.35)))
+                }
+            }
         }
     }
 }
