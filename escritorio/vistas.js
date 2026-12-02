@@ -100,13 +100,14 @@ const Home = {
     const greet = (h < 6 ? "Buenas noches" : h < 14 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches") + ", " + S.settings.name;
     const cards = S.home.filter((x) => x.on).map((x, i) => {
       const html = Home.card(x.id);
-      return html ? `<div class="appear" style="animation-delay:${Math.min(i, 6) * 0.04}s">${html}</div>` : "";
+      return html ? `<div class="appear ${x.id === "patrimonio" || x.id === "cuentas" ? "full" : ""}" style="animation-delay:${Math.min(i, 6) * 0.04}s">${html}</div>` : "";
     }).join("");
     return {
       title: greet,
       left: S.settings.mascot ? `<button data-act="wink" class="gotita-btn" style="width:44px;height:44px;display:grid;place-items:center">${gotita(Calc.mood, 38)}</button>` : "",
       right: `<button class="circ" data-act="toggleHide">${ic(UI.hide ? "eye-off" : "eye")}</button>`,
-      body: `<div class="stack">${cards}<button class="card press" data-act="customize" style="text-align:center;font-size:15px;font-weight:600;padding:14px">${ic("layout-grid")} Personalizar inicio</button></div>`,
+      wide: true,
+      body: `<div class="stack home">${cards}<button class="card press" data-act="customize" style="text-align:center;font-size:15px;font-weight:600;padding:14px">${ic("layout-grid")} Personalizar inicio</button></div>`,
     };
   },
   card(id) {
@@ -284,11 +285,11 @@ const Stats = {
     for (const t of Calc.txsIn(r)) if (t.type === "expense" && !t.excluded) { const k = t.title || Calc.category(t.categoryId)?.name || "Sin concepto"; top[k] = (top[k] || 0) + t.amount; }
     const topL = Object.entries(top).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 6);
     return {
-      title: "Análisis",
-      body: `<div class="stack" style="gap:18px">
-        <div class="row" style="padding-top:4px"><button class="press" style="font-size:30px;color:var(--accent)" data-act="statsMove" data-arg="-1">${ic("chevron-left")}</button><b class="grow" style="text-align:center;font-size:20px">${Day.monthYear(Stats.start)}</b><button class="press" style="font-size:30px;color:var(--accent);${r[1] >= Day.today ? "opacity:.3;pointer-events:none" : ""}" data-act="statsMove" data-arg="1">${ic("chevron-right")}</button></div>
-        <div class="grid2 appear">${kpi("Gastado", Money.eur(spent), "circle-arrow-down", "var(--neg)")}${kpi("Ingresado", Money.eur(earned), "circle-arrow-up", "var(--income)")}${kpi("Ahorro", earned > 0 ? Money.pct(saving) : "—", "banknote", saving >= 0 ? "var(--income)" : "var(--neg)")}${kpi("Media al día", Money.eur(spent / days), "calendar", "var(--accent)")}</div>
-        <div class="card appear" style="animation-delay:.05s">
+      title: "Análisis", wide: true,
+      body: `<div class="stack dash" style="gap:18px">
+        <div class="row full" style="padding-top:4px"><button class="press" style="font-size:30px;color:var(--accent)" data-act="statsMove" data-arg="-1">${ic("chevron-left")}</button><b class="grow" style="text-align:center;font-size:20px">${Day.monthYear(Stats.start)}</b><button class="press" style="font-size:30px;color:var(--accent);${r[1] >= Day.today ? "opacity:.3;pointer-events:none" : ""}" data-act="statsMove" data-arg="1">${ic("chevron-right")}</button></div>
+        <div class="grid2 appear full">${kpi("Gastado", Money.eur(spent), "circle-arrow-down", "var(--neg)")}${kpi("Ingresado", Money.eur(earned), "circle-arrow-up", "var(--income)")}${kpi("Ahorro", earned > 0 ? Money.pct(saving) : "—", "banknote", saving >= 0 ? "var(--income)" : "var(--neg)")}${kpi("Media al día", Money.eur(spent / days), "calendar", "var(--accent)")}</div>
+        <div class="card appear donutcard" style="animation-delay:.05s">
           <div class="seg small" style="background:var(--fill)"><button class="${!Stats.income ? "on" : ""}" style="${!Stats.income ? "background:var(--card2);color:var(--text)" : ""}" data-act="statsKind" data-arg="0">Gastos</button><button class="${Stats.income ? "on" : ""}" style="${Stats.income ? "background:var(--card2);color:var(--text)" : ""}" data-act="statsKind" data-arg="1">Ingresos</button></div>
           ${cats.length ? `<div style="position:relative;display:grid;place-items:center;margin:14px 0">${donut(cats.map((c) => ({ v: c.total, color: c.cat.color, id: c.cat.id, act: "statsCat" })), { size: 230, inner: 0.64, sel: Stats.sel, gap: 2.5 })}
               <div style="position:absolute;text-align:center;width:130px;pointer-events:none"><div class="lbl ell">${sel ? esc(sel.cat.icon + " " + sel.cat.name) : "Total"}</div><b style="font-size:22px">${amt(sel ? sel.total : total)}</b>${sel ? `<div class="cap">${Money.num((sel.total / Math.max(total, 0.01)) * 100)} %</div>` : ""}</div></div>

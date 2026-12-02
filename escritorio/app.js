@@ -8,7 +8,7 @@ const SCREENS = {
   inversiones: () => Invest.render(),
   horas: () => WorkV.render(),
   objetivos: () => More.goals(),
-  impresiones: () => Print3D.render(),
+  impresiones: () => ({ ...Print3D.render(), wide: true }),
   mas: () => More.render(),
   persona: (id) => Debts.person(id),
   cuenta: (id) => More.account(id),
@@ -62,7 +62,7 @@ const App = {
     const back = App.stack().length > 1;
     const focus = document.activeElement?.id, sel = focus && document.activeElement.selectionStart;
     $("#app").innerHTML = `<div class="top ${v.inline ? "inline" : ""}" id="top"><div class="l">${back ? `<button class="circ" data-act="back">${ic("chevron-left")}</button>` : v.left || ""}</div><div class="mid">${esc(v.title)}</div><div class="r">${v.right || ""}</div></div>
-      ${v.inline ? "" : `<h1 class="big">${esc(v.title)}</h1>`}<div id="screen">${v.body}</div>`;
+      ${v.inline ? "" : `<h1 class="big ${v.wide ? "wide" : "narrow"}">${esc(v.title)}</h1>`}<div id="screen" class="${v.wide ? "wide" : "narrow"}">${v.body}</div>`;
     if (focus) { const el = document.getElementById(focus); if (el) { el.focus(); try { el.setSelectionRange(sel, sel); } catch {} } }
     v.after?.();
     App.renderTabs();
@@ -71,7 +71,7 @@ const App = {
   renderTabs() {
     const tabs = App.tabs();
     if (!tabs.includes(App.tab)) App.tab = "inicio";
-    $("#tabs").innerHTML = tabs.map((t) => `<button class="${t === App.tab ? "on" : ""}" data-act="tab" data-arg="${t}">${ic(TAB_INFO[t][1])}<span>${TAB_INFO[t][0]}</span></button>`).join("");
+    $("#tabs").innerHTML = `<div class="marca">${gotita(Calc.mood, 34)}Caudal</div>` + tabs.map((t) => `<button class="${t === App.tab ? "on" : ""}" data-act="tab" data-arg="${t}">${ic(TAB_INFO[t][1])}<span>${TAB_INFO[t][0]}</span></button>`).join("");
     const top = App.stack()[App.stack().length - 1].s;
     $("#fab").classList.toggle("hide", !(top === "inicio" || top === "movimientos"));
   },
