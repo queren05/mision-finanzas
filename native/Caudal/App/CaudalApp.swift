@@ -39,6 +39,7 @@ struct CaudalApp: App {
                 switch p {
                 case .background:
                     store.saveNow()
+                    Sync.shared.stopListening()
                     let id = UIApplication.shared.beginBackgroundTask()
                     Task { _ = await store.backup(); UIApplication.shared.endBackgroundTask(id) }
                     if store.state.settings.faceID { locked = true }

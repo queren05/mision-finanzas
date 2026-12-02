@@ -12,6 +12,7 @@ final class Store {
     var state: AppState {
         didSet {
             scheduleSave()
+            MainActor.assumeIsolated { Sync.shared.localChange() }
             if Look.shared.s != state.settings { Look.shared.s = state.settings }
         }
     }
@@ -49,6 +50,7 @@ final class Store {
         runRecurring()
         mergeInbox()
         Store.live = self
+        MainActor.assumeIsolated { Sync.shared.attach(self) }
     }
 
     private func scheduleSave() {

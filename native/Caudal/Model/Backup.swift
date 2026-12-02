@@ -8,6 +8,11 @@ extension Store {
     @MainActor
     func backup(force: Bool = false) async -> Bool {
         guard ServerCopy.ready || force else { return false }
+        if ServerCopy.ready {
+            // con el tiempo real, la copia es la versión del servidor: basta con mandar lo pendiente
+            if force { await Sync.shared.push() } else { await Sync.shared.flush() }
+            return !Sync.shared.failed
+        }
         if !force, let l = lastBackup, Date().timeIntervalSince(l) < 600 { return true }
         do {
             try await Store.server.upload(exportData())
@@ -23,7 +28,12 @@ extension Store {
     /// al abrir: si es la primera vez y hay copia en el servidor, pregunta si recuperarla
     @MainActor
     func checkBackup() async {
-        if ServerCopy.ready { await mergeServerInbox(); await mergeServerChanges(); _ = await backup(); return }
+        if ServerCopy.ready {
+            // los buzones de Claude ya los aplica el servidor
+            if Sync.shared.rev == 0 { await Sync.shared.push() } else { await Sync.shared.pull() }
+            Sync.shared.listen()
+            return
+        }
         do {
             if let d = try await Store.server.download(), let st = try? JSONDecoder().decode(AppState.self, from: d) {
                 pendingRestore = st
@@ -58,6 +68,7 @@ extension Store {
         ServerCopy.ready = true
         pendingRestore = nil
         Haptic.success()
+        Task { await Sync.shared.push(); Sync.shared.listen() }
     }
 }
 
