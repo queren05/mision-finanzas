@@ -27,7 +27,15 @@ const App = {
   charts: {},
   limit: 80,
   rendered: null,
-  tabs: () => ["inicio", ...S.settings.tabs.filter((t) => TAB_INFO[t]), "mas"],
+  tabs: () => ["inicio", ...App.mine().filter((t) => TAB_INFO[t]), "mas"],
+  /** en el ordenador hay sitio para más pestañas: se eligen aparte (solo en este navegador) */
+  pc: () => matchMedia("(min-width: 900px)").matches,
+  pcTabs() {
+    try { const v = JSON.parse(localStorage.getItem("caudal-pestanas-pc")); if (Array.isArray(v)) return v; } catch {}
+    return ["movimientos", "cuentas", "inversiones", "analisis", "horas", "objetivos", "impresiones"];
+  },
+  setPcTabs(v) { try { localStorage.setItem("caudal-pestanas-pc", JSON.stringify(v)); } catch {} App.refresh(); },
+  mine: () => (App.pc() ? App.pcTabs() : S.settings.tabs),
   stack() { return (App.stacks[App.tab] ||= [{ s: App.tab }]); },
   go(name) {
     if (App.tabs().includes(name)) return App.setTab(name);
@@ -71,7 +79,7 @@ const App = {
   renderTabs() {
     const tabs = App.tabs();
     if (!tabs.includes(App.tab)) App.tab = "inicio";
-    $("#tabs").innerHTML = `<div class="marca">${gotita(Calc.mood, 34)}Caudal</div>` + tabs.map((t) => `<button class="${t === App.tab ? "on" : ""}" data-act="tab" data-arg="${t}">${ic(TAB_INFO[t][1])}<span>${TAB_INFO[t][0]}</span></button>`).join("");
+    $("#tabs").innerHTML = `<div class="marca">${gotita(Calc.mood, 34)}Caudal</div>` + tabs.map((t) => `<button class="${t === App.tab ? "on" : ""}" data-act="tab" data-arg="${t}">${ic(TAB_INFO[t][1])}<span>${t === "cuentas" && App.pc() ? "Cuentas claras" : TAB_INFO[t][0]}</span></button>`).join("");
     const top = App.stack()[App.stack().length - 1].s;
     $("#fab").classList.toggle("hide", !(top === "inicio" || top === "movimientos"));
   },
@@ -198,7 +206,7 @@ const ACT = {
   accent: (c) => commit((s) => { s.settings.accent = c; }),
   monthStart: (k) => commit((s) => { s.settings.monthStart = Math.max(1, Math.min(28, s.settings.monthStart + Number(k))); }),
   setOpt: (arg) => { const [k, v] = arg.split("|"); commit((s) => { s.settings[k] = v; }); },
-  tabMove: (arg) => { const [k, d] = arg.split("|"); commit((s) => { const t = s.settings.tabs, i = t.indexOf(k), j = i + Number(d); if (j < 0 || j >= t.length) return; [t[i], t[j]] = [t[j], t[i]]; }); },
+  tabMove: (arg) => { const [k, d] = arg.split("|"); if (App.pc()) { const t = App.pcTabs(), i = t.indexOf(k), j = i + Number(d); if (j >= 0 && j < t.length) { [t[i], t[j]] = [t[j], t[i]]; App.setPcTabs(t); } return; } commit((s) => { const t = s.settings.tabs, i = t.indexOf(k), j = i + Number(d); if (j < 0 || j >= t.length) return; [t[i], t[j]] = [t[j], t[i]]; }); },
   export: () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: "application/json" })); a.download = "caudal-copia.json"; a.click(); },
 };
 
@@ -231,6 +239,7 @@ document.addEventListener("input", (ev) => {
 document.addEventListener("change", (ev) => {
   const el = ev.target;
   if (el.dataset.set) commit((s) => { s.settings[el.dataset.set] = el.checked; });
+  if (el.dataset.tab && App.pc()) { const t = App.pcTabs().filter((x) => x !== el.dataset.tab); if (el.checked) t.push(el.dataset.tab); App.setPcTabs(t); return; }
   if (el.dataset.tab) commit((s) => { const t = s.settings.tabs; if (el.checked && !t.includes(el.dataset.tab)) { if (t.length >= 4) t.pop(); t.push(el.dataset.tab); } if (!el.checked) s.settings.tabs = t.filter((x) => x !== el.dataset.tab); });
   if (el.dataset.ed && Sheet.cur?.input && (el.type === "checkbox" || el.tagName === "SELECT")) Sheet.cur.input(el.dataset.ed, el);
 });
@@ -262,7 +271,9 @@ document.addEventListener("mousemove", (ev) => {
   const line = svg.querySelector(".rule"), x = (Math.max(0, Math.min(series.length - 1, k)) / (series.length - 1)) * 600;
   line.style.display = ""; line.setAttribute("x1", x); line.setAttribute("x2", x);
 });
+matchMedia("(min-width: 900px)").addEventListener("change", () => S && App.refresh());
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => S && App.theme());
+matchMedia("(min-width: 900px)").addEventListener("change", () => S && App.refresh());
 
 // ---------- arranque ----------
 (async function start() {
