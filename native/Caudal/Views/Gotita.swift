@@ -58,18 +58,8 @@ struct WaterTank<Content: View>: View {
     @State private var active = true
 
     var body: some View {
-        let L = Look.shared
-        let target = max(0, min(1, level))
-        TimelineView(.animation(paused: !active || !L.motion)) { tl in
-            let now = L.motion ? tl.date : start.addingTimeInterval(20)
-            let t = now.timeIntervalSince(start)
-            // llenado con rebote
-            let k: Double = min(1, t / 2.2)
-            let ease: Double = (1 - exp(-4 * k) * cos(6 * k)) / (1 - exp(-4.0) * cos(6.0))
-            let fill: Double = from + (target - from) * ease
-            let sincePoke = now.timeIntervalSince(pokeAt)
-            let energy = max(0.15, 1 - sincePoke / 4.5)
-            tank(t: t, fill: fill, energy: energy)
+        TimelineView(.animation(paused: !active || !Look.shared.motion)) { tl in
+            frame(tl.date)
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -81,6 +71,20 @@ struct WaterTank<Content: View>: View {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             active = false
         }
+    }
+
+    /// un fotograma: cuánto se ha llenado y cuánto se mueve el agua
+    private func frame(_ date: Date) -> some View {
+        let now: Date = Look.shared.motion ? date : start.addingTimeInterval(20)
+        let t: Double = now.timeIntervalSince(start)
+        let target: Double = max(0, min(1, level))
+        let k: Double = min(1, t / 2.2)
+        let top: Double = 1 - exp(-4 * k) * cos(6 * k)
+        let bottom: Double = 1 - exp(-4.0) * cos(6.0)
+        let fill: Double = from + (target - from) * (top / bottom)
+        let sincePoke: Double = now.timeIntervalSince(pokeAt)
+        let energy: Double = max(0.15, 1 - sincePoke / 4.5)
+        return tank(t: t, fill: fill, energy: energy)
     }
 
     /// el agua del depósito (separado para que el compilador no se atasque)
