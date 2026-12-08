@@ -53,7 +53,8 @@ enum Demo {
         ]
         st.films[0].imdb = "tt15239678"
         var sm = Smoke()
-        sm.start = Date().addingTimeInterval(-(9 * 86400 + 5 * 3600 + 23 * 60))
+        let hace: TimeInterval = 9 * 86400 + 5 * 3600 + 23 * 60
+        sm.start = Date().addingTimeInterval(-hace)
         sm.perDay = 18; sm.packPrice = 5.6
         sm.reasons = ["Respirar mejor cuando corro", "Ahorrar para el viaje a Japón"]
         sm.wish = "Viaje a Japón"; sm.wishPrice = 1200
