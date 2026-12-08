@@ -49,6 +49,12 @@ final class Store {
             saveNow()
             UserDefaults.standard.set(true, forKey: "recaida-29oct")
         }
+        if !UserDefaults.standard.bool(forKey: "dejado-4dic") && !ProcessInfo.processInfo.arguments.contains("-demo") {
+            Store.quit4Dec(&s)
+            saveNow()
+            UserDefaults.standard.set(true, forKey: "dejado-4dic")
+            scheduleSmoke()
+        }
     }
 
     /// David volvió a fumar el jueves 29-oct-2026: cierra el intento que empezó el 25-oct y pasa a apuntar lo que fuma
@@ -67,6 +73,24 @@ final class Store {
         if let slip { st.smoke.slips.removeAll { $0 == slip } }
         st.smoke.start = nil
         st.smoke.measuring = true
+        st.smoke.seen = []
+    }
+
+    /// David lo dejó de nuevo el viernes 4-dic-2026 a las 15:30 (último cigarro): empieza un intento nuevo desde ahí
+    static func quit4Dec(_ st: inout RState) {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Madrid") ?? .current
+        guard let quit = cal.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 15, minute: 30)) else { return }
+        if let old = st.smoke.start {
+            if old >= quit { return }   // ya hay un intento que empieza después: no tocar
+            // intento anterior: termina con el primer cigarro apuntado después, o justo antes del nuevo
+            let end = (st.smoke.log + st.smoke.slips).filter { $0 > old && $0 <= quit }.min() ?? quit
+            st.smoke.attempts.append(SmokeAttempt(start: old, end: end))
+        }
+        st.smoke.slips.removeAll { $0 >= quit }
+        st.smoke.start = quit
+        st.smoke.measuring = false
+        st.smoke.quitDay = nil
         st.smoke.seen = []
     }
 
