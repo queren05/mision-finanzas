@@ -156,6 +156,15 @@ struct RootView: View {
                 }
                 store.s.smoke.start = nil; store.s.smoke.measuring = true; store.s.smoke.log = log
             }
+            if args.contains("-desliz") {
+                // un cigarro anoche y unas caladas, sin volver a empezar
+                let now = Date()
+                let d1 = Date(timeIntervalSinceReferenceDate: (now.addingTimeInterval(-5 * 3600).timeIntervalSinceReferenceDate).rounded(.down))
+                let d2 = d1.addingTimeInterval(600)
+                store.s.smoke.slips = [d1, d2]
+                store.s.smoke.slipSize = [Smoke.tagKey(d1): 1, Smoke.tagKey(d2): 0.3]
+                store.s.smoke.tags[Smoke.tagKey(d1)] = "estres"
+            }
             if args.contains("-recaida") {
                 // volvió a fumar y tiene un Día D dentro de 5 días
                 let cal = Calendar.current

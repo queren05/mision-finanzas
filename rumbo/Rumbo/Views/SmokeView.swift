@@ -43,9 +43,11 @@ struct Smoke: Codable, Hashable {
     var prep: [String] = []
     /// por qué te fumaste cada cigarro apuntado (clave: segundos del cigarro)
     var tags: [String: String] = [:]
+    /// cuánto fue cada desliz (1 = un cigarro entero, 0,3 = unas caladas); clave: segundos del desliz
+    var slipSize: [String: Double] = [:]
 
     init() {}
-    enum CodingKeys: String, CodingKey { case start, perDay, perPack, packPrice, minutesEach, reasons, cravings, slips, attempts, wish, wishPrice, log, measuring, awake, seen, pledges, quitDay, planSet, planFrom, prep, tags }
+    enum CodingKeys: String, CodingKey { case start, perDay, perPack, packPrice, minutesEach, reasons, cravings, slips, attempts, wish, wishPrice, log, measuring, awake, seen, pledges, quitDay, planSet, planFrom, prep, tags, slipSize }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         let x = Smoke()
@@ -58,7 +60,7 @@ struct Smoke: Codable, Hashable {
         seen = v(.seen, x.seen); pledges = v(.pledges, x.pledges)
         quitDay = (try? c.decodeIfPresent(Date.self, forKey: .quitDay)) ?? nil
         planSet = (try? c.decodeIfPresent(Date.self, forKey: .planSet)) ?? nil
-        planFrom = v(.planFrom, x.planFrom); prep = v(.prep, x.prep); tags = v(.tags, x.tags)
+        planFrom = v(.planFrom, x.planFrom); prep = v(.prep, x.prep); tags = v(.tags, x.tags); slipSize = v(.slipSize, x.slipSize)
     }
 
     static func tagKey(_ d: Date) -> String { String(Int(d.timeIntervalSinceReferenceDate)) }
@@ -88,7 +90,30 @@ struct Smoke: Codable, Hashable {
     func count(on now: Date) -> Int { let d = Day.str(now); return log.filter { Day.str($0) == d }.count }
 
     func seconds(_ now: Date) -> TimeInterval { start.map { max(0, now.timeIntervalSince($0)) } ?? 0 }
-    func cigarettes(_ now: Date) -> Double { seconds(now) / 86400 * Double(perDay) }
+    func cigarettes(_ now: Date) -> Double { max(0, seconds(now) / 86400 * Double(perDay) - slippedTotal) }
+
+    // MARK: deslices (fumar algo sin volver a empezar)
+    func size(_ d: Date) -> Double { slipSize[Smoke.tagKey(d)] ?? 1 }
+    /// deslices del intento de ahora
+    var slipsNow: [Date] { guard let st = start else { return [] }; return slips.filter { $0 >= st }.sorted() }
+    var slippedTotal: Double { slipsNow.map(size).reduce(0, +) }
+    var lastSlip: Date? { slipsNow.last }
+    /// lo fumado en los últimos días (en cigarros)
+    func slipped(days: Double, _ now: Date) -> Double {
+        slipsNow.filter { now.timeIntervalSince($0) <= days * 86400 && $0 <= now }.map(size).reduce(0, +)
+    }
+    /// reloj del cuerpo: lo de los primeros 3 días cuenta desde el último cigarro; lo de largo plazo, desde que lo dejaste
+    func healthSeconds(_ step: TimeInterval, _ now: Date) -> TimeInterval {
+        if step <= 72 * 3600, let l = lastSlip { return max(0, now.timeIntervalSince(l)) }
+        return seconds(now)
+    }
+    static func amount(_ n: Double) -> String {
+        if n <= 0 { return "nada" }
+        let whole = Int(n.rounded(.down)), rest = n - Double(whole)
+        let w = whole == 0 ? "" : whole == 1 ? "1 cigarro" : "\(whole) cigarros"
+        if rest < 0.05 { return w }
+        return w.isEmpty ? "unas caladas" : w + " y unas caladas"
+    }
     func money(_ now: Date) -> Double { perPack > 0 ? cigarettes(now) / Double(perPack) * packPrice : 0 }
     func packs(_ now: Date) -> Double { perPack > 0 ? cigarettes(now) / Double(perPack) : 0 }
     /// unos 11 minutos de vida por cigarro (estudio del BMJ)
@@ -449,6 +474,7 @@ struct SmokeView: View {
     @State private var celebrate: SmokeBadge? = nil
     @State private var relapse = false
     @State private var quitSheet = false
+    @State private var slipSheet = false
     private let tick = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -465,9 +491,11 @@ struct SmokeView: View {
                         TimelineView(.periodic(from: .now, by: 1)) { tl in
                             VStack(spacing: 18) {
                                 counter(tl.date).appear(0)
+                                if store.s.smoke.slipped(days: 14, tl.date) > 0 { SlipCard(now: tl.date).appear(0.01) }
                                 pledge.appear(0.02)
                                 stats(tl.date).appear(0.04)
                                 cravingButton.appear(0.06)
+                                slipButton.appear(0.07)
                                 quoteCard.appear(0.08)
                                 badges(tl.date).appear(0.1)
                                 healthCard(tl.date).appear(0.12)
@@ -510,8 +538,9 @@ struct SmokeView: View {
             .sheet(item: $celebrate) { b in CelebrationSheet(badge: b) }
             .sheet(isPresented: $relapse) { RelapseSheet() }
             .sheet(isPresented: $quitSheet) { QuitDaySheet() }
+            .sheet(isPresented: $slipSheet) { SlipSheet() }
             .confirmationDialog("¿Qué ha pasado?", isPresented: $askRestart, titleVisibility: .visible) {
-                Button("Solo ha sido uno, sigo") { store.s.smoke.slips.append(Date()); Haptic.tap() }
+                Button("Solo ha sido uno, sigo") { slipSheet = true }
                 Button("He vuelto a fumar…", role: .destructive) { relapse = true }
                 Button("Cancelar", role: .cancel) {}
             } message: { Text("El intento de ahora se guarda en tu historial.") }
@@ -897,6 +926,20 @@ struct SmokeView: View {
         .buttonStyle(PressableStyle())
     }
 
+    private var slipButton: some View {
+        Button { Haptic.tap(); slipSheet = true } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "smoke.fill")
+                Text("Me he fumado uno").font(.subheadline.weight(.semibold))
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.weight(.bold))
+            }
+            .foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 12)
+            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(PressableStyle())
+    }
+
     private var quoteCard: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "quote.opening").font(.title3).foregroundStyle(smokeGreen)
@@ -910,11 +953,13 @@ struct SmokeView: View {
 
     // cambios en el cuerpo
     private func healthCard(_ now: Date) -> some View {
-        let t = store.s.smoke.seconds(now)
-        let nextIndex = healthSteps.firstIndex { $0.seconds > t }
+        let sm = store.s.smoke
+        let nextIndex = healthSteps.firstIndex { $0.seconds > sm.healthSeconds($0.seconds, now) }
         return VStack(alignment: .leading, spacing: 14) {
-            CardTitle(title: "Tu cuerpo se recupera", icon: "heart.text.square.fill", color: Color(hex: "#ff8686"))
+            CardTitle(title: "Tu cuerpo se recupera", icon: "heart.text.square.fill", color: Color(hex: "#ff8686"),
+                      subtitle: sm.lastSlip.map { "Lo de los 3 primeros días cuenta desde el último, \(Day.header(Day.str($0)).lowercased()) a las \(Day.time($0))" })
             ForEach(Array(healthSteps.enumerated()), id: \.offset) { i, h in
+                let t = sm.healthSeconds(h.seconds, now)
                 let prev = i == 0 ? 0 : healthSteps[i - 1].seconds
                 let p = min(1, max(0, (t - prev) / (h.seconds - prev)))
                 let done = t >= h.seconds
@@ -1647,5 +1692,189 @@ struct QuitDaySheet: View {
                 from = s.planFrom > 0 ? s.planFrom : (s.measured(Date())?.perDay ?? s.perDay)
             }
         }
+    }
+}
+
+// MARK: - Deslices: fumar algo sin volver a empezar
+
+/// lo que pasa en el cuerpo después de un cigarro suelto (vida media de la nicotina ~2 h; monóxido ~12 h;
+/// un cigarro ocupa ~88 % de los receptores α4β2 de nicotina según PET, Brody et al. 2006)
+let slipSteps: [(secs: TimeInterval, icon: String, title: String, text: String)] = [
+    (30 * 60, "heart.fill", "Pulso y tensión", "Suben con el cigarro y vuelven a lo normal en unos 20–30 minutos."),
+    (10 * 3600, "drop.fill", "Nicotina", "Baja a la mitad cada 2 horas: a las 8–10 horas casi no queda en la sangre."),
+    (12 * 3600, "lungs.fill", "Monóxido de carbono", "Vuelve a lo normal en unas 12 horas y el oxígeno recupera su nivel."),
+    (72 * 3600, "brain.head.profile", "Las ganas", "Un solo cigarro llena casi todos tus receptores de nicotina (cerca del 88 %). Por eso sienta tan bien, y por eso las ganas pueden apretar más los 2–3 días siguientes."),
+]
+
+struct SlipCard: View {
+    @Environment(Store.self) private var store
+    var now: Date
+    @State private var allOpen = false
+
+    var body: some View {
+        let s = store.s.smoke
+        let week = s.slipped(days: 7, now)
+        let before = Double(s.perDay * 7)
+        let pct = before > 0 ? Int(((1 - week / before) * 100).rounded(.down)) : 0
+        let last = s.lastSlip
+        let since = last.map { now.timeIntervalSince($0) } ?? 0
+        let verdict: (String, String, Color) = week <= 1.5
+            ? ("Lo estás haciendo bien", "Un desliz no borra lo que llevas: el contador sigue y tu cuerpo también.", smokeGreen)
+            : week <= 5
+            ? ("Ojo, van varios", "Todavía es un desliz, pero es el momento de cortar: nada de «solo uno» estos días.", Color(hex: "#f0c46a"))
+            : ("Esto ya se parece a volver a fumar", "Si quieres, ponte un Día D y vuelve a empezar con un plan.", Color(hex: "#ff8686"))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: week <= 1.5 ? "hand.thumbsup.fill" : "exclamationmark.triangle.fill").font(.title3).foregroundStyle(verdict.2)
+                    .frame(width: 38, height: 38).background(verdict.2.opacity(0.16), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verdict.0).font(.headline)
+                    Text("En los últimos 7 días: \(Smoke.amount(week))").font(.subheadline.weight(.semibold))
+                    if before > 0 {
+                        Text("Antes eran \(Int(before)) a la semana: un \(pct) % menos").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            Text(verdict.1).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+
+            if let last {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Desde el último (hace \(SmokeText.duration(since)))").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                    ForEach(slipSteps, id: \.title) { st in
+                        let done = since >= st.secs
+                        HStack(alignment: .top, spacing: 10) {
+                            ZStack {
+                                Circle().stroke(Color.white.opacity(0.08), lineWidth: 3)
+                                Circle().trim(from: 0, to: min(1, since / st.secs)).stroke(done ? smokeGreen : Color(hex: "#f0c46a"), style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                                Image(systemName: done ? "checkmark" : st.icon).font(.system(size: 11, weight: .bold)).foregroundStyle(done ? smokeGreen : .primary)
+                            }
+                            .frame(width: 30, height: 30)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text(st.title).font(.subheadline.weight(.bold))
+                                    Spacer()
+                                    Text(done ? "listo" : "en " + SmokeText.duration(st.secs - since)).font(.caption.weight(.semibold)).foregroundStyle(done ? smokeGreen : .secondary)
+                                }
+                                Text(st.text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "checkmark.seal.fill").foregroundStyle(smokeGreen).frame(width: 30)
+                        Text("Lo de largo plazo no se pierde: pulmones, circulación y corazón siguen contando desde que lo dejaste.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    if let t = s.tag(last), let tr = smokeTriggers.first(where: { $0.id == t }) {
+                        tip(tr.icon, tr.tip)
+                    }
+                    tip("brain", "No pienses «ya la he cagado»: ese pensamiento es lo que convierte un cigarro en un paquete.")
+                    tip("hand.raised.fill", "Que no haya tabaco a mano: ni paquete, ni el «solo uno» de otro.")
+                }
+            }
+
+            let list = s.slipsNow.reversed()
+            if !list.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(Array(list.prefix(allOpen ? 50 : 3)), id: \.self) { d in
+                        HStack(spacing: 8) {
+                            Image(systemName: s.size(d) >= 1 ? "smoke.fill" : "wind").font(.caption).foregroundStyle(Color(hex: "#ff9f7a")).frame(width: 20)
+                            Text(s.size(d) >= 1 ? "1 cigarro" : "Unas caladas").font(.caption.weight(.semibold))
+                            if let t = s.tag(d), let tr = smokeTriggers.first(where: { $0.id == t }) {
+                                Text("· " + tr.name).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("\(Day.header(Day.str(d)).lowercased()), \(Day.time(d))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                withAnimation {
+                                    store.s.smoke.slips.removeAll { $0 == d }
+                                    store.s.smoke.slipSize[Smoke.tagKey(d)] = nil
+                                    store.s.smoke.tags[Smoke.tagKey(d)] = nil
+                                }
+                            } label: { Label("Quitar", systemImage: "trash") }
+                        }
+                    }
+                    if list.count > 3 {
+                        Button(allOpen ? "Ver menos" : "Ver los \(list.count)") { withAnimation { allOpen.toggle() } }
+                            .font(.caption.weight(.semibold)).buttonStyle(.borderless)
+                    }
+                }
+            }
+        }
+        .card()
+    }
+
+    private func tip(_ icon: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon).foregroundStyle(Color(hex: "#f0c46a")).frame(width: 22)
+            Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct SlipSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var whole = true
+    @State private var count = 1
+    @State private var when = Date()
+    @State private var trigger: String? = nil
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Qué ha sido", selection: $whole) {
+                        Text("Cigarro entero").tag(true)
+                        Text("Unas caladas").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    if whole { Stepper("\(count) \(count == 1 ? "cigarro" : "cigarros")", value: $count, in: 1...10) }
+                    DatePicker("Cuándo", selection: $when, in: (store.s.smoke.start ?? .distantPast)...Date())
+                }
+                Section("Por qué") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+                        ForEach(smokeTriggers, id: \.id) { t in
+                            let on = trigger == t.id
+                            Button { Haptic.select(); trigger = on ? nil : t.id } label: {
+                                Label(t.name, systemImage: t.icon).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 9)
+                                    .background(Color(hex: "#ff9f7a").opacity(on ? 0.9 : 0.14), in: Capsule())
+                                    .foregroundStyle(on ? .black : Color(hex: "#ff9f7a"))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .navigationTitle("Un desliz")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Apuntar") { save() }.bold() }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        let n = whole ? count : 1
+        for i in 0..<n {
+            let d = Date(timeIntervalSinceReferenceDate: (when.timeIntervalSinceReferenceDate - Double(i * 60)).rounded(.down))
+            store.s.smoke.slips.append(d)
+            store.s.smoke.slipSize[Smoke.tagKey(d)] = whole ? 1 : 0.3
+            if let trigger { store.s.smoke.tags[Smoke.tagKey(d)] = trigger }
+        }
+        Haptic.tap()
+        dismiss()
     }
 }

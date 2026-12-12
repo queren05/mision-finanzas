@@ -55,6 +55,11 @@ final class Store {
             UserDefaults.standard.set(true, forKey: "dejado-4dic")
             scheduleSmoke()
         }
+        if !UserDefaults.standard.bool(forKey: "desliz-11dic") && !ProcessInfo.processInfo.arguments.contains("-demo") {
+            Store.slip11Dec(&s)
+            saveNow()
+            UserDefaults.standard.set(true, forKey: "desliz-11dic")
+        }
     }
 
     /// David volvió a fumar el jueves 29-oct-2026: cierra el intento que empezó el 25-oct y pasa a apuntar lo que fuma
@@ -92,6 +97,23 @@ final class Store {
         st.smoke.measuring = false
         st.smoke.quitDay = nil
         st.smoke.seen = []
+    }
+
+    /// cena de empresa del viernes 11-dic-2026: un cigarro entero y dos caladas de otro, sin volver a empezar
+    static func slip11Dec(_ st: inout RState) {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Madrid") ?? .current
+        guard let start = st.smoke.start,
+              let one = cal.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 23, minute: 30)),
+              let two = cal.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 23, minute: 40)),
+              start < one else { return }
+        let from = one.addingTimeInterval(-6 * 3600), to = one.addingTimeInterval(8 * 3600)
+        guard !st.smoke.slips.contains(where: { $0 >= from && $0 <= to }) else { return }
+        for (d, size) in [(one, 1.0), (two, 0.3)] {
+            st.smoke.slips.append(d)
+            st.smoke.slipSize[Smoke.tagKey(d)] = size
+            st.smoke.tags[Smoke.tagKey(d)] = "estres"
+        }
     }
 
     /// vuelve a meter lo que había antes de que se borrara la app (24-oct-2026), sin duplicar nada
