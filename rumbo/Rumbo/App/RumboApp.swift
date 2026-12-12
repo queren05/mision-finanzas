@@ -159,6 +159,7 @@ struct RootView: View {
             if args.contains("-desliz") {
                 // un cigarro anoche y unas caladas, sin volver a empezar
                 let now = Date()
+                store.s.smoke.start = now.addingTimeInterval(-796_980); store.s.smoke.measuring = false; store.s.smoke.quitDay = nil
                 let d1 = Date(timeIntervalSinceReferenceDate: (now.addingTimeInterval(-5 * 3600).timeIntervalSinceReferenceDate).rounded(.down))
                 let d2 = d1.addingTimeInterval(600)
                 store.s.smoke.slips = [d1, d2]
