@@ -166,3 +166,11 @@ enum GotitaDraw {
         }
     }
 }
+
+extension Color {
+    init(wHex: String) {
+        let h = wHex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        var v: UInt64 = 0; Scanner(string: h).scanHexInt64(&v)
+        self.init(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
+    }
+}
