@@ -1,30 +1,20 @@
 import SwiftUI
 
 enum MainTab: String, Hashable, Identifiable {
-    case home, txs, debts, invest, stats, work, goals, print3d, more
+    case home, txs, stats, more
     var id: String { rawValue }
 
     /// la pestaña de un id de Ajustes (settings.tabs)
     static func of(_ s: String) -> MainTab? {
         switch s {
         case "movimientos": .txs
-        case "cuentas": .debts
-        case "inversiones": .invest
         case "analisis": .stats
-        case "horas": .work
-        case "objetivos": .goals
-        case "impresiones": .print3d
         default: nil
         }
     }
     static let names: [String: (name: String, icon: String)] = [
         "movimientos": ("Movimientos", "list.bullet.rectangle.portrait.fill"),
-        "cuentas": ("Cuentas", "person.2.fill"),
-        "inversiones": ("Inversiones", "chart.line.uptrend.xyaxis"),
         "analisis": ("Análisis", "chart.pie.fill"),
-        "horas": ("Horas", "briefcase.fill"),
-        "objetivos": ("Objetivos", "target"),
-        "impresiones": ("3D", "printer.fill"),
     ]
 }
 
@@ -34,12 +24,7 @@ struct TabScreen: View {
     var body: some View {
         switch tab {
         case .txs: TransactionsView()
-        case .debts: DebtsView()
-        case .invest: InvestView()
         case .stats: StatsView()
-        case .work: NavigationStack { WorkView() }
-        case .goals: NavigationStack { GoalsList() }
-        case .print3d: NavigationStack { Cola3DView() }
         default: EmptyView()
         }
     }
@@ -60,7 +45,6 @@ struct RootView: View {
                     if let t = MainTab.of(id), let info = MainTab.names[id] {
                         TabScreen(tab: t).tag(t)
                             .tabItem { Label(info.name, systemImage: info.icon) }
-                            .badge(t == .print3d ? C3.shared.pendientes : 0)
                     }
                 }
                 MoreView().tag(MainTab.more)
@@ -116,7 +100,7 @@ struct RootView: View {
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: store.lastDeleted)
         }
         .sheet(isPresented: $newTx) { TxEditor(original: nil) }
-        // al tocar un widget: caudal://nuevo · caudal://tab/txs|invest|debts|home|more
+        // caudal://nuevo · caudal://tab/txs|stats|home|more
         .onOpenURL { url in
             switch url.host {
             case "nuevo":
@@ -125,8 +109,7 @@ struct RootView: View {
                 let t = url.pathComponents.filter { $0 != "/" }.first ?? "home"
                 switch t {
                 case "txs": tab = .txs
-                case "invest": tab = .invest
-                case "debts": tab = .debts
+                case "stats": tab = .stats
                 case "more": tab = .more
                 default: tab = .home
                 }
@@ -134,30 +117,17 @@ struct RootView: View {
             }
         }
         .task {
-            // Impresiones 3D entra en la barra de abajo una vez (luego se puede quitar en Personalizar)
-            if !UserDefaults.standard.bool(forKey: "c3.enBarra") {
-                UserDefaults.standard.set(true, forKey: "c3.enBarra")
-                var t = store.state.settings.tabs
-                if !t.contains("impresiones") {
-                    if t.count >= TabsCustomizer.limit { t.removeLast() }
-                    t.append("impresiones")
-                    store.state.settings.tabs = t
-                }
-            }
-            // (capturas automáticas: -tab txs|invest|stats|more, -new abre el teclado de apuntar)
+            // (capturas automáticas: -tab txs|stats|more, -new abre el teclado de apuntar)
             let args = ProcessInfo.processInfo.arguments
             if let i = args.firstIndex(of: "-tab"), i + 1 < args.count {
                 switch args[i + 1] {
                 case "txs": tab = .txs
-                case "invest": tab = .invest
-                case "debts": tab = .debts
+                case "stats": tab = .stats
                 case "more": tab = .more
-                case "3d": tab = .print3d
                 default: break
                 }
             }
             if args.contains("-new") { newTx = true }
-            if args.contains("-widgets") { tab = .more }
             if args.contains("-lookdemo") {   // (solo para las capturas del simulador)
                 store.state.settings.background = "agua"
                 store.state.settings.cardStyle = "cristal"
@@ -174,8 +144,7 @@ struct RootView: View {
                 var st = store.state
                 let main = Account(name: "Cuenta nómina", type: .corriente, initial: 1450, color: "#8fb4ff", icon: "🏦", order: 0)
                 let save = Account(name: "Ahorro", type: .ahorro, initial: 3200, color: "#c9a0dc", icon: "🐷", order: 1)
-                let broker = Account(name: "Bróker", type: .broker, initial: 0, color: "#6fd49b", icon: "📈", order: 2)
-                st.accounts = [main, save, broker]
+                st.accounts = [main, save]
                 var txs: [Tx] = []
                 let spend: [(String, String, Double)] = [("c_super", "Mercadona", 42.3), ("c_snack", "Café", 1.8), ("c_transp", "Metro", 12.2), ("c_rest", "Cena con amigos", 28.5),
                     ("c_subs", "Spotify", 10.99), ("c_super", "Lidl", 31.7), ("c_ocio", "Cine", 9), ("c_coche", "Gasolina", 45), ("c_compras", "Decathlon", 24.99),
@@ -186,27 +155,10 @@ struct RootView: View {
                 txs.append(Tx(type: .income, amount: 1480, accountId: main.id, categoryId: "i_nomina", date: Day.add(Day.today, days: -22), time: "08:00", title: "Nómina"))
                 txs.append(Tx(type: .transfer, amount: 250, accountId: main.id, toAccountId: save.id, date: Day.add(Day.today, days: -21), time: "09:00", title: "Ahorro del mes"))
                 st.txs = txs
-                st.assets = [
-                    Asset(symbol: "S&P 500", ySymbol: "SXR8.DE", name: "S&P 500 (Acc)", accountId: broker.id, manualPrice: 600, color: "#f0c46a",
-                          ops: [AssetOp(qty: 1.2, price: 560, date: Day.add(Day.today, days: -120), cashAccountId: save.id),
-                                AssetOp(qty: 0.8, price: 585, date: Day.add(Day.today, days: -40), cashAccountId: save.id)]),
-                    Asset(symbol: "MSCI World", ySymbol: "EUNL.DE", name: "MSCI World (Acc)", accountId: broker.id, manualPrice: 105, color: "#5fd3c8",
-                          ops: [AssetOp(qty: 6, price: 98, date: Day.add(Day.today, days: -90), cashAccountId: save.id)]),
-                ]
+                st.assets = []
                 st.companies = []; st.shifts = []; st.people = []; st.debts = []; st.recurring = []
                 store.state = st
             }
-            if args.contains("-demodebts"), store.state.people.isEmpty {   // (solo para las capturas del simulador)
-                let a = Person(name: "Jorlo", emoji: "🥸", color: "#5fe0a0", phone: "600000000")
-                let b = Person(name: "Álvaro", emoji: "🦊", color: "#ffa94d")
-                let c = Person(name: "Daria", emoji: "🌸", color: "#ff9ecf")
-                store.state.people = [a, b, c]
-                store.state.debts = [DebtMove(personId: a.id, amount: 12.5, kind: .split, concept: "Cena del viernes", date: Day.add(Day.today, days: -2), total: 37.5),
-                                     DebtMove(personId: b.id, amount: 12.5, kind: .split, concept: "Cena del viernes", date: Day.add(Day.today, days: -2), total: 37.5),
-                                     DebtMove(personId: c.id, amount: -8, kind: .debt, concept: "Entradas del cine", date: Day.add(Day.today, days: -1)),
-                                     DebtMove(personId: a.id, amount: -5, kind: .pay, date: Day.today)]
-            }
-            await Prices.refresh(store)
         }
     }
 }

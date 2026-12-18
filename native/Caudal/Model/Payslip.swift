@@ -1,6 +1,6 @@
 import Foundation
 
-/// una nómina: la foto (archivo en el servidor de casa) y su desglose
+/// una nómina y su desglose
 struct Payslip: Codable, Identifiable, Hashable {
     var id: String = UUID().uuidString
     /// yyyy-MM
@@ -14,7 +14,7 @@ struct Payslip: Codable, Identifiable, Hashable {
     var deductions: Double? = nil
     var net: Double? = nil
     var items: [PayItem] = []
-    /// nombre del archivo en el servidor (`/caudal/archivo/<nombre>`)
+    /// nombre del archivo de la foto
     var image: String? = nil
     /// lo que hay que saber de esta nómina en concreto
     var note: String = ""
@@ -45,47 +45,6 @@ struct PayItem: Codable, Hashable, Identifiable {
         if has("nocturn") { return "Extra por trabajar de noche." }
         if has("dieta", "kilometraje", "transporte") { return "Gastos que te devuelve la empresa; no cotizan." }
         return ""
-    }
-}
-
-extension ServerCopy {
-    /// un archivo suelto del servidor (nil si no está)
-    func file(_ name: String) async throws -> Data? {
-        guard let u = URL(string: "http://100.99.241.98:8790/\(app)/archivo/\(name)") else { return nil }
-        let c = URLSessionConfiguration.ephemeral
-        c.timeoutIntervalForRequest = 60
-        let (d, r) = try await URLSession(configuration: c).data(from: u)
-        return (r as? HTTPURLResponse)?.statusCode == 200 ? d : nil
-    }
-    func putFile(_ name: String, _ data: Data) async throws {
-        guard let u = URL(string: "http://100.99.241.98:8790/\(app)/archivo/\(name)") else { return }
-        var r = URLRequest(url: u)
-        r.httpMethod = "PUT"
-        r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        let c = URLSessionConfiguration.ephemeral
-        c.timeoutIntervalForRequest = 120
-        let (_, resp) = try await URLSession(configuration: c).upload(for: r, from: data)
-        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw ServerCopyError("El servidor no ha aceptado la foto.") }
-    }
-}
-
-/// fotos de nóminas: se guardan en el iPhone (Documentos/nominas) y en el servidor
-enum PayslipFiles {
-    static var dir: URL {
-        let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("nominas")
-        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
-        return d
-    }
-    static func load(_ name: String) async -> Data? {
-        let local = dir.appendingPathComponent(name)
-        if let d = try? Data(contentsOf: local) { return d }
-        guard let d = try? await Store.server.file(name) else { return nil }
-        try? d.write(to: local, options: .atomic)
-        return d
-    }
-    static func save(_ name: String, _ data: Data) async throws {
-        try? data.write(to: dir.appendingPathComponent(name), options: .atomic)
-        try await Store.server.putFile(name, data)
     }
 }
 

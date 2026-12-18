@@ -3,13 +3,9 @@ import UniformTypeIdentifiers
 
 struct MoreView: View {
     @Environment(Store.self) private var store
-    @State private var importing = false
     @State private var message: String? = nil
-    @State private var askReset = false
     @State private var askErase = false
     @State private var personalize = false
-    @State private var widgets = false
-    @State private var cola3d = false
 
     var body: some View {
         @Bindable var store = store
@@ -22,22 +18,18 @@ struct MoreView: View {
                             .frame(width: 58, height: 58).background(Color.accentColor.gradient, in: Circle())
                         VStack(alignment: .leading) {
                             Text(store.state.settings.name).font(.title3.weight(.bold))
-                            AmountText(value: store.netWorth, font: .subheadline)
+                            AmountText(value: store.cashTotal, font: .subheadline)
                         }
                     }
                     .padding(.vertical, 6)
                 }
                 Section("Gestión") {
                     NavigationLink { StatsView(embedded: true) } label: { row("Análisis", "chart.pie.fill", .green, "") }
-                    NavigationLink { WorkView() } label: { row("Horas trabajadas", "briefcase.fill", .teal, Hours.dec(store.summary(store.shifts(month: Day.monthKey(Day.today))).totalMin) + " h") }
-                    NavigationLink { Cola3DView() } label: { row("Impresiones 3D", "printer.fill", .orange, C3.shared.configurado ? (C3.shared.pendientes > 0 ? "\(C3.shared.pendientes) en cola" : "") : "") }
                     NavigationLink { AccountsList() } label: { row("Cuentas", "building.columns.fill", .blue, "\(store.accounts.count)") }
                     NavigationLink { CategoriesList() } label: { row("Categorías y presupuestos", "square.grid.2x2.fill", .orange, "\(store.state.categories.count)") }
                     NavigationLink { RecurringList() } label: { row("Recurrentes", "repeat.circle.fill", .purple, "\(store.state.recurring.filter(\.active).count)") }
-                    NavigationLink { GoalsList() } label: { row("Objetivos", "target", .pink, "\(store.state.goals.count)") }
                 }
                 Section("iPhone") {
-                    NavigationLink { WidgetsGallery() } label: { row("Widgets", "square.grid.3x3.square", .indigo, "") }
                     NavigationLink { AutoExpensesView() } label: { row("Gastos automáticos", "wave.3.right.circle.fill", .mint, "") }
                 }
                 Section("Ajustes") {
@@ -56,50 +48,25 @@ struct MoreView: View {
                 }
                 BackupSection(message: $message)
                 Section {
-                    ShareLink(item: BackupFile(data: store.exportData()), preview: SharePreview("Copia de Caudal", image: Image(systemName: "doc.fill"))) {
-                        Label("Exportar copia de seguridad", systemImage: "square.and.arrow.up")
-                    }
-                    Button { importing = true } label: { Label("Importar copia (también de la versión web)", systemImage: "square.and.arrow.down") }
-                    Button { askReset = true } label: { Label("Volver a mis datos de partida", systemImage: "arrow.counterclockwise") }
                     Button(role: .destructive) { askErase = true } label: { Label("Borrar todo", systemImage: "trash") }
                 } header: { Text("Datos") }
                 Section {
-                    LabeledContent("Versión", value: "3.0 · nativa")
+                    LabeledContent("Versión", value: "1.0")
                 }
                 Color.clear.frame(height: 40).listRowBackground(Color.clear)
             }
             .appList()
             .navigationTitle("Más")
             .navigationDestination(isPresented: $personalize) { PersonalizeView() }
-            .navigationDestination(isPresented: $widgets) { WidgetsGallery() }
-            .navigationDestination(isPresented: $cola3d) { Cola3DView() }
             .task {
                 if ProcessInfo.processInfo.arguments.contains("-personalize") { personalize = true }
-                if ProcessInfo.processInfo.arguments.contains("-widgets") { widgets = true }
-                if ProcessInfo.processInfo.arguments.contains("-cola3d") { cola3d = true }
-            }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in
-                guard case .success(let url) = result else { return }
-                let ok = url.startAccessingSecurityScopedResource()
-                defer { if ok { url.stopAccessingSecurityScopedResource() } }
-                do {
-                    let data = try Data(contentsOf: url)
-                    message = try store.importBackup(data)
-                    Haptic.success()
-                } catch {
-                    message = error.localizedDescription
-                    Haptic.warning()
-                }
             }
             .alert("Copia de seguridad", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("Vale") { message = nil }
             } message: { Text(message ?? "") }
-            .confirmationDialog("¿Seguro que quieres volver a los datos de partida?", isPresented: $askReset, titleVisibility: .visible) {
-                Button("Volver a los datos de partida", role: .destructive) { store.resetToSeed(); Haptic.heavy() }
-            } message: { Text("Se perderá todo lo que hayas cambiado. Exporta antes una copia si la quieres guardar.") }
             .confirmationDialog("¿Seguro que quieres borrar todo?", isPresented: $askErase, titleVisibility: .visible) {
                 Button("Borrar todo", role: .destructive) { store.eraseAll(); Haptic.heavy() }
-            } message: { Text("Se borrarán cuentas, movimientos e inversiones. No se puede deshacer.") }
+            } message: { Text("Se borrarán cuentas y movimientos. No se puede deshacer.") }
         }
     }
 
@@ -458,7 +425,7 @@ struct RecurringEditor: View {
                     TextField("Nombre (p. ej. Netflix)", text: $r.name)
                     LabeledContent("Importe") { TextField("0,00", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
                     Picker("Tipo", selection: $r.type) {
-                        Text("Gasto").tag("expense"); Text("Ingreso").tag("income"); Text("Transferencia").tag("transfer"); Text("Inversión").tag("invest")
+                        Text("Gasto").tag("expense"); Text("Ingreso").tag("income"); Text("Transferencia").tag("transfer")
                     }
                 }
                 Section {
@@ -466,11 +433,6 @@ struct RecurringEditor: View {
                     if r.type == "transfer" {
                         Picker("Hacia", selection: Binding(get: { r.toAccountId ?? "" }, set: { r.toAccountId = $0 })) {
                             ForEach(store.accounts) { Text("\($0.icon) \($0.name)").tag($0.id) }
-                        }
-                    } else if r.type == "invest" {
-                        Picker("Activo", selection: Binding(get: { r.assetId ?? "" }, set: { r.assetId = $0 })) {
-                            Text("Elige").tag("")
-                            ForEach(store.state.assets) { Text($0.name).tag($0.id) }
                         }
                     } else {
                         Picker("Categoría", selection: Binding(get: { r.categoryId ?? "" }, set: { r.categoryId = $0.isEmpty ? nil : $0 })) {

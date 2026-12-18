@@ -1,0 +1,87 @@
+# Caudal solo de gastos, local y sin servidor (para un amigo): IPA sin firmar en la release «caudal-amigo-latest».
+name: Caudal amigo (IPA)
+
+on:
+  push:
+    branches: [caudal-amigo]
+    paths: ["native/**", ".github/workflows/ios-amigo.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "Usar el Xcode más reciente (SDK de iOS 26, Liquid Glass)"
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] || X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"; xcodebuild -version
+
+      - name: Generar el proyecto (XcodeGen)
+        working-directory: native
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compilar sin firma
+        working-directory: native
+        run: |
+          set -o pipefail
+          xcodebuild -project Caudal.xcodeproj -scheme Caudal -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            build 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|warning: unre|BUILD" || true
+          grep -q "BUILD SUCCEEDED" "$RUNNER_TEMP/build.log" || { grep -E "error:" "$RUNNER_TEMP/build.log" | head -60; exit 1; }
+
+      - name: Empaquetar el .ipa
+        run: |
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name 'Caudal.app' -type d | head -1)
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/pkg/Payload" out
+          cp -R "$APP" "$RUNNER_TEMP/pkg/Payload/"
+          P="$RUNNER_TEMP/pkg/Payload/Caudal.app"
+          (cd "$RUNNER_TEMP/pkg" && zip -qry "$GITHUB_WORKSPACE/out/Caudal.ipa" Payload)
+          ls -la out
+
+      - name: Capturas en el simulador
+        working-directory: native
+        continue-on-error: true
+        run: |
+          DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];l=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']];print(l[-1]['udid'])")
+          xcodebuild -project Caudal.xcodeproj -scheme Caudal -configuration Debug -destination "id=$DEV" -derivedDataPath "$RUNNER_TEMP/sim" build -quiet
+          xcrun simctl boot "$DEV"; sleep 15
+          xcrun simctl status_bar "$DEV" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+          APP=$(find "$RUNNER_TEMP/sim/Build/Products" -name 'Caudal.app' -type d | head -1)
+          xcrun simctl install "$DEV" "$APP"
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          shot() { xcrun simctl terminate "$DEV" es.caudal.gastos 2>/dev/null || true; xcrun simctl launch "$DEV" es.caudal.gastos "$@" >/dev/null || true; sleep 9; }
+          shot -tab home;   xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/1-inicio-vacio.png"
+          shot -tab home -new -amount 12,50; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/2-apuntar.png"
+          shot -tab more;   xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/3-mas.png"
+          shot -tab home -portfolio; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/4-inicio-ejemplo.png"
+          shot -tab txs -portfolio; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/5-movimientos.png"
+          shot -tab stats -portfolio; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/6-analisis.png"
+          shot -tab more -personalize; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/7-personalizar.png"
+          ls -la "$GITHUB_WORKSPACE/out"
+
+      - name: Guardar el .ipa y las capturas
+        uses: actions/upload-artifact@v4
+        with:
+          name: caudal-amigo
+          path: out/
+          retention-days: 3
+
+      - name: Publicar el .ipa como descarga directa
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete caudal-amigo-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create caudal-amigo-latest out/Caudal.ipa $(ls out/*.png 2>/dev/null) --target "$GITHUB_SHA" --title "Caudal (solo gastos) · IPA sin firmar" \
+            --notes "Build ${{ github.run_number }} · instálala con KSign o Sideloadly"

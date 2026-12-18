@@ -179,7 +179,7 @@ struct Goal: Codable, Identifiable, Hashable {
 }
 
 struct Settings: Codable, Hashable {
-    var name: String = "David"
+    var name: String = ""
     var accent: String = "#e4b3cb"
     var hideAmountsOnLaunch: Bool = false
     var faceID: Bool = false
@@ -215,8 +215,8 @@ struct Settings: Codable, Hashable {
     /// "" = el icono de siempre
     var appIcon: String = ""
 
-    static let defaultTabs = ["movimientos", "cuentas", "inversiones"]
-    static let allTabs = ["movimientos", "cuentas", "inversiones", "analisis", "horas", "objetivos", "impresiones"]
+    static let defaultTabs = ["movimientos", "analisis"]
+    static let allTabs = ["movimientos", "analisis"]
 }
 
 extension Settings {
@@ -311,7 +311,7 @@ struct AppState: Codable {
     var home: [HomeItem] = HomeItem.defaults
     /// cómo se ven las cuentas en Inicio: cuadricula, carrusel, lista, pequeno, grande
     var accountsStyle: String = "carrusel"
-    /// nóminas guardadas (foto en el servidor y su desglose)
+    /// nóminas guardadas (sin uso en esta versión)
     var payslips: [Payslip] = []
 
     init() {}
@@ -350,18 +350,15 @@ struct HomeItem: Codable, Hashable, Identifiable {
     var on: Bool = true
 
     static let all: [(id: String, name: String, icon: String)] = [
-        ("patrimonio", "Patrimonio y gráfico", "chart.xyaxis.line"),
+        ("patrimonio", "Saldo total y gráfico", "chart.xyaxis.line"),
         ("cuentas", "Cuentas", "creditcard.fill"),
-        ("horas", "Horas trabajadas", "clock.fill"),
         ("mes", "Resumen del mes", "calendar"),
         ("categorias", "En qué gastas", "chart.pie.fill"),
         ("proximos", "Próximos cargos", "calendar.badge.clock"),
         ("recientes", "Últimos movimientos", "list.bullet"),
-        ("inversiones", "Inversiones", "chart.line.uptrend.xyaxis"),
-        ("deudas", "Cuentas claras", "person.2.fill"),
         ("disponible", "Disponible hoy", "drop.fill"),
     ]
-    static let defaults: [HomeItem] = all.map { HomeItem(id: $0.id, on: !["inversiones", "deudas", "disponible"].contains($0.id)) }
+    static let defaults: [HomeItem] = all.map { HomeItem(id: $0.id, on: $0.id != "disponible") }
     static func info(_ id: String) -> (name: String, icon: String) {
         all.first { $0.id == id }.map { ($0.name, $0.icon) } ?? (id, "square")
     }

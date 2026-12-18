@@ -1,6 +1,5 @@
 import SwiftUI
 import Observation
-import WidgetKit
 
 struct NWPoint: Identifiable { var date: Date; var value: Double; var id: Date { date } }
 struct CatTotal: Identifiable { var cat: Category; var total: Double; var id: String { cat.id } }
@@ -12,7 +11,6 @@ final class Store {
     var state: AppState {
         didSet {
             scheduleSave()
-            MainActor.assumeIsolated { Sync.shared.localChange() }
             if Look.shared.s != state.settings { Look.shared.s = state.settings }
         }
     }
@@ -23,12 +21,8 @@ final class Store {
     /// se oculta el botón + flotante (pantallas que lo tapan, como Horas trabajadas)
     var hideFAB = false
 
-    var widgetSync: Date? = nil
-    var widgetSyncFailed = false
-    /// copia del servidor esperando a que digas si la recuperas
+    /// copia elegida en Archivos, esperando a que digas si la recuperas
     var pendingRestore: AppState? = nil
-    var lastBackup: Date? = ServerCopy.last
-    @ObservationIgnored var widgetUpload: Task<Void, Never>? = nil
     @ObservationIgnored private var saveTask: Task<Void, Never>? = nil
     @ObservationIgnored private let url: URL = {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -42,15 +36,13 @@ final class Store {
         if let data = try? Data(contentsOf: url), let s = try? JSONDecoder().decode(AppState.self, from: data) {
             state = s
         } else {
-            state = Seed.david()
+            state = Seed.inicial()
         }
-        if state.seed < Seed.version && state.seed >= 3 { Seed.migrate(&state) }
         hideAmounts = state.settings.hideAmountsOnLaunch
         Look.shared.s = state.settings
         runRecurring()
         mergeInbox()
         Store.live = self
-        MainActor.assumeIsolated { Sync.shared.attach(self) }
     }
 
     private func scheduleSave() {
@@ -64,7 +56,6 @@ final class Store {
     func saveNow() {
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? enc.encode(state) { try? data.write(to: url, options: .atomic) }
-        updateWidgets(now: UIApplication.shared.applicationState != .active)
     }
     func exportData() -> Data {
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -335,10 +326,10 @@ final class Store {
 
     // MARK: datos
 
-    func resetToSeed() { withAnimation { state = Seed.david() } }
+    func resetToSeed() { withAnimation { state = Seed.inicial() } }
     func eraseAll() {
         withAnimation {
-            var s = AppState(); s.categories = Seed.categories(); s.seed = Seed.version; state = s
+            state = Seed.inicial()
         }
     }
 
@@ -356,53 +347,9 @@ final class Store {
 }
 
 
-// MARK: - Widgets (por el servidor de casa) y gastos automáticos
+// MARK: - Gastos automáticos (Atajos con Apple Pay)
 
 extension Store {
-    func widgetData() -> WidgetData {
-        var w = WidgetData()
-        w.netWorth = netWorth; w.cash = cashTotal; w.invest = investValue
-        let assets = state.assets.filter { !$0.archived }
-        let ch = assets.compactMap { a in dayChange(a).map { (assetValue(a), $0) } }
-        let tot = ch.reduce(0) { $0 + $1.0 }
-        if tot > 0 { w.investChange = ch.reduce(0) { $0 + $1.0 * $1.1 } / tot }
-        w.accounts = accounts.map { WidgetData.Acc(name: $0.name, icon: $0.icon, color: $0.color, value: value($0)) }
-        let start = periodStart(for: Day.today), r = periodRange(start)
-        w.month = Day.month(start); w.spent = spent(in: r); w.earned = earned(in: r)
-        w.budget = state.categories.filter { $0.kind == .expense }.reduce(0) { $0 + $1.budget }
-        w.cats = byCategory(in: r).prefix(4).map { WidgetData.Cat(name: $0.cat.name, icon: $0.cat.icon, color: $0.cat.color, total: $0.total) }
-        w.positions = assets.sorted { assetValue($0) > assetValue($1) }.prefix(4).map { WidgetData.Pos(name: $0.name, value: assetValue($0), change: dayChange($0)) }
-        w.recent = state.txs.filter { $0.type != .adjust }.sorted { $0.sortKey > $1.sortKey }.prefix(5).map { t in
-            let c = category(t.categoryId)
-            return WidgetData.Mov(title: t.title.isEmpty ? (c?.name ?? "Movimiento") : t.title, icon: c?.icon ?? (t.type == .transfer ? "🔁" : "💸"),
-                                  amount: t.type == .income ? t.amount : -t.amount, date: t.date)
-        }
-        w.accent = state.settings.accent
-        w.name = state.settings.name
-        let a = allowance()
-        w.perDay = a.perDay; w.left = a.left; w.daysLeft = a.daysLeft
-        w.mood = mood.rawValue
-        w.mascotColor = Look.shared.mascotColor.hexString
-        w.mascotHat = state.settings.mascotHat
-        return w
-    }
-    /// manda el resumen al servidor (agrupando cambios seguidos) y avisa a los widgets; sigue aunque la app pase a segundo plano
-    func updateWidgets(now: Bool = false) {
-        widgetUpload?.cancel()
-        let d = widgetData()
-        widgetUpload = Task { @MainActor in
-            if !now { try? await Task.sleep(nanoseconds: 1_500_000_000) }
-            guard !Task.isCancelled else { return }
-            let bg = UIApplication.shared.beginBackgroundTask(withName: "widgets")
-            defer { UIApplication.shared.endBackgroundTask(bg) }
-            var ok = await d.upload()
-            if !ok { try? await Task.sleep(nanoseconds: 2_000_000_000); ok = await d.upload() }
-            widgetSync = ok ? Date() : widgetSync
-            widgetSyncFailed = !ok
-            if ok { WidgetCenter.shared.reloadAllTimelines() }
-        }
-    }
-
     /// apunta los gastos que han llegado de Atajos (Apple Pay) mientras la app estaba cerrada
     func mergeInbox() {
         let list = AutoInbox.take()

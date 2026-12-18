@@ -7,7 +7,6 @@ struct HomeView: View {
     @State private var selected: Date? = nil
     @State private var editing: Tx? = nil
     @State private var showStats = false
-    @State private var showWork = false
     @State private var customizing = false
     @State private var sheetTab: MainTab? = nil
     @State private var wink = false
@@ -32,7 +31,6 @@ struct HomeView: View {
                 .padding(.horizontal, 16)
             }
             .appBackground()
-            .refreshable { await Prices.refresh(store) }
             .navigationTitle(greeting)
             .toolbar {
                 if store.state.settings.mascot {
@@ -57,8 +55,6 @@ struct HomeView: View {
             }
             .navigationDestination(for: Account.self) { AccountDetail(accountId: $0.id) }
             .navigationDestination(isPresented: $showStats) { StatsView(embedded: true) }
-            .navigationDestination(isPresented: $showWork) { WorkView() }
-            .task { if ProcessInfo.processInfo.arguments.contains("-work") { showWork = true } }
             .sheet(item: $editing) { TxEditor(original: $0) }
             .sheet(isPresented: $customizing) { HomeCustomizer() }
             .sheet(item: $sheetTab) { TabScreen(tab: $0) }
@@ -74,13 +70,10 @@ struct HomeView: View {
         switch id {
         case "patrimonio": hero
         case "cuentas": accountsStrip
-        case "horas": if !store.state.companies.isEmpty || store.state.job != nil { WorkCard { showWork = true } }
         case "mes": monthCard
         case "categorias": categoriesCard
         case "proximos": upcomingCard
         case "recientes": recentCard
-        case "inversiones": investCard
-        case "deudas": debtsCard
         case "disponible": allowanceCard
         default: EmptyView()
         }
@@ -121,57 +114,11 @@ struct HomeView: View {
         .card()
     }
 
-    // MARK: inversiones
-
-    @ViewBuilder private var investCard: some View {
-        let assets = store.state.assets.filter { !$0.archived }.sorted { store.assetValue($0) > store.assetValue($1) }
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Inversiones", action: "Ver") { go(.invest) }
-            HStack {
-                AmountText(value: store.investValue, font: .title2.weight(.bold))
-                Spacer()
-            }
-            if assets.isEmpty { Text("Sin inversiones").foregroundStyle(.secondary) }
-            ForEach(assets.prefix(4)) { a in
-                HStack {
-                    Text(a.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Spacer()
-                    if let ch = store.dayChange(a) {
-                        Text((ch >= 0 ? "+" : "") + Money.num(ch) + " %").font(.caption.weight(.bold)).foregroundStyle(ch >= 0 ? Color.income : Color.negative)
-                    }
-                    AmountText(value: store.assetValue(a), font: .subheadline.weight(.semibold))
-                }
-            }
-        }
-        .card()
-    }
-
-    // MARK: cuentas claras
-
-    @ViewBuilder private var debtsCard: some View {
-        let people = store.peopleSorted.filter { abs(store.debtBalance($0.id)) > 0.004 }
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Cuentas claras", action: "Ver") { go(.debts) }
-            HStack(spacing: 12) {
-                tile("Te deben", store.owedToMe, "arrow.down.left.circle.fill", .income)
-                tile("Debes", store.iOwe, "arrow.up.right.circle.fill", .negative)
-            }
-            ForEach(people.prefix(4)) { p in
-                let b = store.debtBalance(p.id)
-                HStack {
-                    Text(p.emoji); Text(p.name).font(.subheadline.weight(.semibold))
-                    Spacer()
-                    AmountText(value: b, signed: true, font: .subheadline.weight(.semibold), color: b >= 0 ? .income : .negative)
-                }
-            }
-        }
-        .card()
-    }
-
     private var greeting: String {
         let h = Calendar.current.component(.hour, from: Date())
         let s = h < 6 ? "Buenas noches" : h < 14 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches"
-        return "\(s), \(store.state.settings.name)"
+        let n = store.state.settings.name.trimmingCharacters(in: .whitespaces)
+        return n.isEmpty ? s : "\(s), \(n)"
     }
 
     // MARK: patrimonio con gráfico de 30 días
@@ -183,7 +130,7 @@ struct HomeView: View {
         let point = selected.flatMap { s in series.min(by: { abs($0.date.timeIntervalSince(s)) < abs($1.date.timeIntervalSince(s)) }) }
         let diff = now - first
         return VStack(alignment: .leading, spacing: 6) {
-            Text(point.map { Day.header(Day.str($0.date)) } ?? "Patrimonio")
+            Text(point.map { Day.header(Day.str($0.date)) } ?? "Saldo total")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
             AmountText(value: point?.value ?? now, font: .system(size: 44, weight: .bold, design: .rounded))
             HStack(spacing: 6) {
@@ -212,12 +159,6 @@ struct HomeView: View {
             .frame(height: 130)
             .padding(.top, 8)
             .onChange(of: selected) { _, v in if v != nil { Haptic.select() } }
-            HStack {
-                stat("Efectivo", store.cashTotal)
-                Divider().frame(height: 30)
-                stat("Inversiones", store.investValue)
-            }
-            .padding(.top, 6)
         }
         .card(20)
     }
