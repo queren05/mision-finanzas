@@ -467,6 +467,23 @@ struct RecurringEditor: View {
 
 // MARK: - Emojis
 
+enum Emojis {
+    static let groups: [(String, String)] = [
+        ("Comida", "🛒🍎🥦🥖🧀🥩🍗🍔🍟🍕🌮🥗🍣🍜🍝🥐🍩🍪🍫🍦☕️🧋🍺🍷🥂🍾🥤🧃"),
+        ("Casa", "🏠🏡🛋️🛏️🧹🧺🧼🪴💡🔌🔥💧🚿🧻🔑🛠️🔨🧰"),
+        ("Transporte", "🚗⛽️🚕🚌🚇🚆✈️🛵🚲🛴🅿️🚙🏍️🚦🛞🧾"),
+        ("Ocio", "🎮🎬🍿🎵🎧🎤🎟️🎳🎯🎲📚📖🎨📷🏖️🏕️🎉🎁🎂🎄"),
+        ("Salud y cuidado", "💊🩺🦷👓💇💅🧴🪒🏋️🧘⚽️🏀🎾🏊🚴"),
+        ("Ropa y compras", "👕👖👗👟👠🧥👜🎒💍⌚️🕶️🛍️📦"),
+        ("Tecnología", "📱💻🖥️⌨️🎧📺🔋🖨️📡🌐☁️"),
+        ("Dinero", "💶💰💳🏦📈📉🪙💸🧾📊💼🏧"),
+        ("Personas", "👨‍👩‍👧👶🧒👫❤️🐶🐱🐾🎓🏫✏️"),
+        ("Otros", "⭐️✅❗️❓🔔📌📎🗂️🗓️⏰🚬🍀🎰🙏🚫"),
+    ]
+    /// separa una cadena en emojis sueltos
+    static func split(_ s: String) -> [String] { s.map(String.init) }
+}
+
 struct EmojiGrid: View {
     @Binding var selected: String
     var compact = true
