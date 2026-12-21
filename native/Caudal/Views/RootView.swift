@@ -128,37 +128,6 @@ struct RootView: View {
                 }
             }
             if args.contains("-new") { newTx = true }
-            if args.contains("-lookdemo") {   // (solo para las capturas del simulador)
-                store.state.settings.background = "agua"
-                store.state.settings.cardStyle = "cristal"
-                store.state.settings.mascot = true
-                store.state.settings.mascotHat = "corona"
-                if let i = store.state.home.firstIndex(where: { $0.id == "disponible" }) {
-                    var h = store.state.home
-                    var it = h.remove(at: i); it.on = true
-                    h.insert(it, at: 1)
-                    store.state.home = h
-                }
-            }
-            if args.contains("-portfolio") {   // (solo para las capturas del simulador: datos inventados, nada real)
-                var st = store.state
-                let main = Account(name: "Cuenta nómina", type: .corriente, initial: 1450, color: "#8fb4ff", icon: "🏦", order: 0)
-                let save = Account(name: "Ahorro", type: .ahorro, initial: 3200, color: "#c9a0dc", icon: "🐷", order: 1)
-                st.accounts = [main, save]
-                var txs: [Tx] = []
-                let spend: [(String, String, Double)] = [("c_super", "Mercadona", 42.3), ("c_snack", "Café", 1.8), ("c_transp", "Metro", 12.2), ("c_rest", "Cena con amigos", 28.5),
-                    ("c_subs", "Spotify", 10.99), ("c_super", "Lidl", 31.7), ("c_ocio", "Cine", 9), ("c_coche", "Gasolina", 45), ("c_compras", "Decathlon", 24.99),
-                    ("c_snack", "Café", 1.8), ("c_super", "Mercadona", 38.9), ("c_fact", "Movil", 15), ("c_rest", "Menú del día", 13.5), ("c_salud", "Farmacia", 8.4)]
-                for (k, s) in spend.enumerated() {
-                    txs.append(Tx(type: .expense, amount: s.2, accountId: main.id, categoryId: s.0, date: Day.add(Day.today, days: -(k * 2)), time: "1\(k % 9):30", title: s.1))
-                }
-                txs.append(Tx(type: .income, amount: 1480, accountId: main.id, categoryId: "i_nomina", date: Day.add(Day.today, days: -22), time: "08:00", title: "Nómina"))
-                txs.append(Tx(type: .transfer, amount: 250, accountId: main.id, toAccountId: save.id, date: Day.add(Day.today, days: -21), time: "09:00", title: "Ahorro del mes"))
-                st.txs = txs
-                st.assets = []
-                st.companies = []; st.shifts = []; st.people = []; st.debts = []; st.recurring = []
-                store.state = st
-            }
         }
     }
 }

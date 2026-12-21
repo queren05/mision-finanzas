@@ -168,8 +168,6 @@ struct AccountDetail: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("\(a.icon) \(a.name)").font(.headline).foregroundStyle(.white.opacity(0.85))
                         AmountText(value: store.balance(a), font: .system(size: 38, weight: .bold, design: .rounded), color: .white)
-                        let inv = store.value(a) - store.balance(a)
-                        if inv > 0 { Text("+ \(Money.eur(inv)) en inversiones").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.8)) }
                     }
                     .padding(20)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -467,143 +465,8 @@ struct RecurringEditor: View {
     }
 }
 
-// MARK: - Objetivos
-
-struct GoalsList: View {
-    @Environment(Store.self) private var store
-    @State private var editing: Goal? = nil
-    @State private var adding = false
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                ForEach(store.state.goals) { g in
-                    Button { editing = g } label: {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text(g.icon).font(.largeTitle)
-                                VStack(alignment: .leading) {
-                                    Text(g.name).font(.headline)
-                                    if !g.deadline.isEmpty { Text("Para el \(Day.header(g.deadline))").font(.caption).foregroundStyle(.secondary) }
-                                }
-                                Spacer()
-                                Text("\(Int((store.saved(g) / max(g.target, 0.01) * 100).rounded())) %").font(.title3.weight(.heavy)).foregroundStyle(Color(hex: g.color))
-                            }
-                            ProgressBar(value: store.saved(g) / max(g.target, 0.01), color: Color(hex: g.color), height: 12)
-                            HStack {
-                                AmountText(value: store.saved(g), font: .subheadline.weight(.semibold))
-                                Spacer()
-                                Text("de \(Money.eur(g.target))").font(.subheadline).foregroundStyle(.secondary)
-                            }
-                            if let id = g.accountId, let a = store.account(id) { Text("Se mide con el saldo de \(a.name)").font(.caption).foregroundStyle(.secondary) }
-                            if !g.deadline.isEmpty, store.saved(g) < g.target {
-                                let months = max(1, Day.cal.dateComponents([.month], from: Date(), to: Day.date(g.deadline)).month ?? 1)
-                                Text("Aparta \(Money.eur((g.target - store.saved(g)) / Double(months))) al mes").font(.footnote.weight(.semibold)).foregroundStyle(Color(hex: g.color))
-                            }
-                        }
-                        .card()
-                    }
-                    .buttonStyle(PressableStyle(scale: 0.97))
-                }
-                if store.state.goals.isEmpty {
-                    ContentUnavailableView("Sin objetivos", systemImage: "target", description: Text("Crea uno con el botón +: un viaje, un coche, un colchón…"))
-                }
-            }
-            .padding(16)
-        }
-        .appBackground()
-        .navigationTitle("Objetivos")
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { adding = true } label: { Image(systemName: "plus") } } }
-        .sheet(item: $editing) { GoalEditor(original: $0) }
-        .sheet(isPresented: $adding) { GoalEditor(original: nil) }
-    }
-}
-
-struct GoalEditor: View {
-    @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    let original: Goal?
-    @State private var g = Goal(name: "", target: 0)
-    @State private var target = ""
-    @State private var add = ""
-    @State private var hasDeadline = false
-    @State private var deadline = Date()
-    @State private var askDelete = false
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    HStack {
-                        TextField("🎯", text: $g.icon).frame(width: 44).font(.title)
-                        TextField("Nombre", text: $g.name).font(.title3.weight(.semibold))
-                    }
-                    LabeledContent("Meta") { TextField("0,00", text: $target).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
-                    Toggle("Con fecha límite", isOn: $hasDeadline.animation())
-                    if hasDeadline { DatePicker("Fecha", selection: $deadline, displayedComponents: .date) }
-                }
-                Section("Se mide con") {
-                    Picker("Origen", selection: Binding(get: { g.accountId ?? "" }, set: { g.accountId = $0.isEmpty ? nil : $0 })) {
-                        Text("Aportaciones a mano").tag("")
-                        ForEach(store.accounts) { Text("\($0.icon) \($0.name)").tag($0.id) }
-                    }
-                }
-                if g.accountId == nil {
-                Section("Ahorrado: \(Money.eur(g.saved))") {
-                    HStack {
-                        TextField("Importe", text: $add).keyboardType(.decimalPad)
-                        Button("Añadir") { if let v = Money.parse(add) { withAnimation { g.saved += v }; add = ""; Haptic.success() } }
-                        Button("Quitar") { if let v = Money.parse(add) { withAnimation { g.saved = max(0, g.saved - v) }; add = ""; Haptic.tap() } }
-                    }
-                    .buttonStyle(.bordered)
-                }
-                }
-                Section("Color") { ColorRow(color: $g.color) }
-                if original != nil { Section { Button("Eliminar objetivo", role: .destructive) { askDelete = true } } }
-            }
-            .navigationTitle(original == nil ? "Nuevo objetivo" : "Objetivo")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Guardar") {
-                        var n = g; n.target = Money.parse(target) ?? 0; n.deadline = hasDeadline ? Day.str(deadline) : ""
-                        store.save(n); Haptic.success(); dismiss()
-                    }.bold().disabled(g.name.isEmpty || (Money.parse(target) ?? 0) <= 0)
-                }
-            }
-            .confirmationDialog("¿Seguro que quieres eliminar este objetivo?", isPresented: $askDelete, titleVisibility: .visible) {
-                Button("Eliminar", role: .destructive) { store.state.goals.removeAll { $0.id == g.id }; dismiss() }
-            }
-            .onAppear {
-                if let original {
-                    g = original; target = Money.num(original.target)
-                    if !original.deadline.isEmpty { hasDeadline = true; deadline = Day.date(original.deadline) }
-                } else { g.color = palette[store.state.goals.count % palette.count] }
-            }
-        }
-    }
-}
-
-
 // MARK: - Emojis
 
-enum Emojis {
-    static let groups: [(String, String)] = [
-        ("Comida", "🛒🍎🥦🥖🧀🥩🍗🍔🍟🍕🌮🥗🍣🍜🍝🥐🍩🍪🍫🍦☕️🧋🍺🍷🥂🍾🥤🧃"),
-        ("Casa", "🏠🏡🛋️🛏️🧹🧺🧼🪴💡🔌🔥💧🚿🧻🔑🛠️🔨🧰"),
-        ("Transporte", "🚗⛽️🚕🚌🚇🚆✈️🛵🚲🛴🅿️🚙🏍️🚦🛞🧾"),
-        ("Ocio", "🎮🎬🍿🎵🎧🎤🎟️🎳🎯🎲📚📖🎨📷🏖️🏕️🎉🎁🎂🎄"),
-        ("Salud y cuidado", "💊🩺🦷👓💇💅🧴🪒🏋️🧘⚽️🏀🎾🏊🚴"),
-        ("Ropa y compras", "👕👖👗👟👠🧥👜🎒💍⌚️🕶️🛍️📦"),
-        ("Tecnología", "📱💻🖥️⌨️🎧📺🔋🖨️📡🌐☁️"),
-        ("Dinero", "💶💰💳🏦📈📉🪙💸🧾📊💼🏧"),
-        ("Personas", "👨‍👩‍👧👶🧒👫❤️🐶🐱🐾🎓🏫✏️"),
-        ("Otros", "⭐️✅❗️❓🔔📌📎🗂️🗓️⏰🚬🍀🎰🙏🚫"),
-    ]
-    /// separa una cadena en emojis sueltos
-    static func split(_ s: String) -> [String] { s.map(String.init) }
-}
-
-/// rejilla de emojis para elegir uno (con un campo para poner cualquier otro)
 struct EmojiGrid: View {
     @Binding var selected: String
     var compact = true

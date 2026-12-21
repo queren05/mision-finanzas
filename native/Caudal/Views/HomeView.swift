@@ -390,8 +390,8 @@ struct HomeView: View {
                 SectionHeader(title: "Próximos cargos")
                 ForEach(up) { u in
                     HStack(spacing: 12) {
-                        Image(systemName: u.r.type == "invest" ? "chart.line.uptrend.xyaxis.circle.fill" : "calendar.circle.fill")
-                            .font(.title).foregroundStyle(u.r.type == "invest" ? Color.income : Color.accentColor)
+                        Image(systemName: "calendar.circle.fill")
+                            .font(.title).foregroundStyle(Color.accentColor)
                         VStack(alignment: .leading) {
                             Text(u.r.name).font(.body.weight(.semibold))
                             Text(Day.header(u.date)).font(.subheadline).foregroundStyle(.secondary)

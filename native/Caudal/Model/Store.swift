@@ -18,7 +18,7 @@ final class Store {
     /// último movimiento borrado (para deshacer)
     var lastDeleted: Tx? = nil
     var refreshing = false
-    /// se oculta el botón + flotante (pantallas que lo tapan, como Horas trabajadas)
+    /// se oculta el botón + flotante (pantallas que lo tapan)
     var hideFAB = false
 
     /// copia elegida en Archivos, esperando a que digas si la recuperas
@@ -74,7 +74,6 @@ final class Store {
     }
     func account(_ id: String?) -> Account? { state.accounts.first { $0.id == id } }
     func category(_ id: String?) -> Category? { state.categories.first { $0.id == id } }
-    func asset(_ id: String?) -> Asset? { state.assets.first { $0.id == id } }
     func categories(_ kind: CatKind) -> [Category] { state.categories.filter { $0.kind == kind && !$0.hidden } }
 
     // MARK: saldos
@@ -99,66 +98,27 @@ final class Store {
             if let d = date, t.date > d { continue }
             b += effect(t, on: a.id)
         }
-        for asset in state.assets {
-            for op in asset.ops where op.cashAccountId == a.id {
-                if let d = date, op.date > d { continue }
-                switch op.side {
-                case .buy: b -= op.qty * op.price + op.fee
-                case .sell: b += op.qty * op.price - op.fee
-                case .reward: break
-                }
-            }
-        }
         return b
     }
 
-    /// valor de la cuenta con sus inversiones
-    func value(_ a: Account) -> Double {
-        balance(a) + state.assets.filter { $0.accountId == a.id && !$0.archived }.reduce(0) { $0 + assetValue($1) }
-    }
+    /// saldo de la cuenta
+    func value(_ a: Account) -> Double { balance(a) }
 
     var netWorth: Double {
         accounts.filter { $0.includeInTotal }.reduce(0) { $0 + value($1) }
     }
     var cashTotal: Double { accounts.filter { $0.includeInTotal }.reduce(0) { $0 + balance($1) } }
 
-    /// patrimonio de los últimos días (cuentas con su historia + inversiones al valor de hoy)
+    /// saldo total de los últimos días
     func netWorthSeries(days: Int = 30) -> [NWPoint] {
-        let invest = state.assets.filter { !$0.archived }.reduce(0) { $0 + assetValue($1) }
         var out: [NWPoint] = []
         for k in stride(from: days, through: 0, by: -1) {
             let d = Day.add(Day.today, days: -k)
             let cash = accounts.filter { $0.includeInTotal }.reduce(0) { $0 + balance($1, upTo: d) }
-            out.append(NWPoint(date: Day.date(d), value: cash + invest))
+            out.append(NWPoint(date: Day.date(d), value: cash))
         }
         return out
     }
-
-    // MARK: inversiones
-
-    func price(_ a: Asset) -> Double { state.quotes[a.ySymbol]?.price ?? a.manualPrice }
-    func dayChange(_ a: Asset) -> Double? {
-        guard let q = state.quotes[a.ySymbol], q.previousClose > 0 else { return nil }
-        return (q.price / q.previousClose - 1) * 100
-    }
-    func position(_ a: Asset) -> (qty: Double, cost: Double, realized: Double) {
-        var qty = 0.0, cost = 0.0, realized = 0.0
-        for op in a.ops.sorted(by: { $0.date < $1.date }) {
-            switch op.side {
-            case .buy: qty += op.qty; cost += op.qty * op.price + op.fee
-            case .reward: qty += op.qty
-            case .sell:
-                let avg = qty > 0 ? cost / qty : 0
-                let q = min(op.qty, qty)
-                realized += q * (op.price - avg) - op.fee
-                cost -= q * avg; qty -= q
-            }
-        }
-        return (qty, cost, realized)
-    }
-    func assetValue(_ a: Asset) -> Double { position(a).qty * price(a) }
-    var investValue: Double { state.assets.filter { !$0.archived }.reduce(0) { $0 + assetValue($1) } }
-    var investCost: Double { state.assets.filter { !$0.archived }.reduce(0) { $0 + position($1).cost } }
 
     // MARK: periodos (mes financiero)
 
@@ -247,17 +207,6 @@ final class Store {
         if let i = state.recurring.firstIndex(where: { $0.id == r.id }) { state.recurring[i] = r } else { state.recurring.append(r) }
         runRecurring()
     }
-    /// lo ahorrado para un objetivo
-    func saved(_ g: Goal) -> Double {
-        if let id = g.accountId, let a = account(id) { return value(a) }
-        return g.saved
-    }
-    func save(_ g: Goal) {
-        if let i = state.goals.firstIndex(where: { $0.id == g.id }) { state.goals[i] = g } else { state.goals.append(g) }
-    }
-    func save(_ a: Asset) {
-        if let i = state.assets.firstIndex(where: { $0.id == a.id }) { state.assets[i] = a } else { state.assets.append(a) }
-    }
 
     /// la categoría que encaja con el concepto (por sus palabras clave)
     func guessCategory(_ text: String, kind: CatKind) -> Category? {
@@ -300,13 +249,8 @@ final class Store {
             var guardN = 0
             while r.next <= today && guardN < 60 {
                 guardN += 1
-                if r.type == "invest", let aid = r.assetId, let ai = state.assets.firstIndex(where: { $0.id == aid }) {
-                    let p = price(state.assets[ai])
-                    if p > 0 { state.assets[ai].ops.append(AssetOp(side: .buy, qty: r.amount / p, price: p, date: r.next, cashAccountId: r.accountId)) }
-                } else {
-                    let type = TxType(rawValue: r.type) ?? .expense
-                    state.txs.append(Tx(type: type, amount: r.amount, accountId: r.accountId, toAccountId: r.toAccountId, categoryId: r.categoryId, date: r.next, time: "08:00", title: r.name, recurringId: r.id))
-                }
+                let type = TxType(rawValue: r.type) ?? .expense
+                state.txs.append(Tx(type: type, amount: r.amount, accountId: r.accountId, toAccountId: r.toAccountId, categoryId: r.categoryId, date: r.next, time: "08:00", title: r.name, recurringId: r.id))
                 r.next = nextDate(r, after: r.next)
             }
             state.recurring[i] = r
@@ -333,17 +277,6 @@ final class Store {
         }
     }
 
-    /// copia de seguridad: la de esta app o la de la versión web (Misión Finanzas / Caudal 2)
-    func importBackup(_ data: Data) throws -> String {
-        if let s = try? JSONDecoder().decode(AppState.self, from: data) {
-            withAnimation { state = s }
-            return "Copia restaurada: \(s.txs.count) movimientos"
-        }
-        let s = try WebImport.convert(data)
-        withAnimation { state = s }
-        runRecurring()
-        return "Importado de la versión web: \(s.accounts.count) cuentas y \(s.txs.count) movimientos"
-    }
 }
 
 
@@ -398,3 +331,4 @@ enum AutoInbox {
         return Double(t)
     }
 }
+

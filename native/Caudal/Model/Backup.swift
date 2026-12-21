@@ -58,7 +58,7 @@ struct BackupSection: View {
             guard case .success(let url) = r else { return }
             let ok = url.startAccessingSecurityScopedResource()
             defer { if ok { url.stopAccessingSecurityScopedResource() } }
-            if let d = try? Data(contentsOf: url), let st = try? JSONDecoder().decode(AppState.self, from: d) {
+            if let d = try? Data(contentsOf: url), let st = try? JSONDecoder().decode(AppState.self, from: d), !st.accounts.isEmpty || !st.categories.isEmpty {
                 store.pendingRestore = st
             } else {
                 message = "Ese archivo no es una copia de Caudal."

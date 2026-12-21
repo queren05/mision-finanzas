@@ -112,70 +112,17 @@ enum Freq: String, Codable, CaseIterable, Identifiable {
 struct Recurring: Codable, Identifiable, Hashable {
     var id: String = UUID().uuidString
     var name: String
-    /// expense / income / transfer / invest (compra de un activo con el dinero de la cuenta)
+    /// expense / income / transfer
     var type: String = "expense"
     var amount: Double
     var accountId: String
     var toAccountId: String? = nil
     var categoryId: String? = nil
-    var assetId: String? = nil
     var freq: Freq = .monthly
     var day: Int = 1
     /// próxima fecha yyyy-MM-dd
     var next: String
     var active: Bool = true
-}
-
-enum OpSide: String, Codable, CaseIterable, Identifiable {
-    case buy, sell, reward
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .buy: "Compra"
-        case .sell: "Venta"
-        case .reward: "Recompensa"
-        }
-    }
-}
-
-struct AssetOp: Codable, Identifiable, Hashable {
-    var id: String = UUID().uuidString
-    var side: OpSide = .buy
-    var qty: Double
-    var price: Double
-    var fee: Double = 0
-    var date: String
-    /// cuenta de la que sale (o a la que entra) el dinero
-    var cashAccountId: String? = nil
-}
-
-struct Asset: Codable, Identifiable, Hashable {
-    var id: String = UUID().uuidString
-    /// "stock" o "crypto"
-    var kind: String = "stock"
-    var symbol: String
-    /// símbolo de Yahoo Finance (p. ej. IUSQ.DE, BTC-EUR)
-    var ySymbol: String
-    var name: String
-    var isin: String = ""
-    var accountId: String? = nil
-    var manualPrice: Double = 0
-    var color: String = "#6fd49b"
-    var archived: Bool = false
-    var ops: [AssetOp] = []
-}
-
-struct Goal: Codable, Identifiable, Hashable {
-    var id: String = UUID().uuidString
-    var name: String
-    var icon: String = "🎯"
-    var color: String = "#f0c46a"
-    var target: Double
-    var saved: Double = 0
-    /// yyyy-MM-dd o vacío
-    var deadline: String = ""
-    /// si está puesto, lo ahorrado es el valor de esa cuenta (si no, las aportaciones a mano)
-    var accountId: String? = nil
 }
 
 struct Settings: Codable, Hashable {
@@ -220,7 +167,7 @@ struct Settings: Codable, Hashable {
 }
 
 extension Settings {
-    // lee copias antiguas (sin los campos nuevos) y las de Android
+    // lee copias antiguas (sin los campos nuevos)
     init(from d: Decoder) throws {
         self.init()
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -237,56 +184,9 @@ extension Settings {
     }
 }
 
-struct Quote: Codable, Hashable {
-    var price: Double
-    var previousClose: Double
-    var currency: String
-    var updated: Date
-}
-
 struct Snapshot: Codable, Hashable {
     var d: String
     var v: Double
-}
-
-// MARK: - Cuentas Claras (deudas con amigos)
-
-struct Person: Codable, Identifiable, Hashable {
-    var id: String = UUID().uuidString
-    var name: String
-    var emoji: String = "😎"
-    var color: String = "#b9a4ff"
-    var nick: String = ""
-    var phone: String = ""
-    var photo: Data? = nil
-}
-
-enum DebtKind: String, Codable, CaseIterable, Identifiable {
-    case owe, debt, split, theypaid, pay, ipay
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .owe: "Te debe"
-        case .debt: "Le debes"
-        case .split: "Gasto a medias"
-        case .theypaid: "Pagó por ti"
-        case .pay: "Te ha pagado"
-        case .ipay: "Le has pagado"
-        }
-    }
-}
-
-/// amount > 0: esa persona te debe; amount < 0: tú le debes
-struct DebtMove: Codable, Identifiable, Hashable {
-    var id: String = UUID().uuidString
-    var personId: String
-    var amount: Double
-    var kind: DebtKind
-    var concept: String = ""
-    var date: String
-    var created: Date = Date()
-    var group: String? = nil
-    var total: Double? = nil
 }
 
 struct AppState: Codable {
@@ -296,28 +196,17 @@ struct AppState: Codable {
     var categories: [Category] = []
     var txs: [Tx] = []
     var recurring: [Recurring] = []
-    var assets: [Asset] = []
-    var goals: [Goal] = []
     var settings = Settings()
-    var quotes: [String: Quote] = [:]
     var snapshots: [Snapshot] = []
-    var people: [Person] = []
-    var debts: [DebtMove] = []
-    var companies: [Company] = []
-    var shifts: [Shift] = []
-    /// contrato indefinido (sueldo fijo al mes)
-    var job: Job? = nil
     /// tarjetas de la pantalla de inicio, en orden (y si se ven o no)
     var home: [HomeItem] = HomeItem.defaults
     /// cómo se ven las cuentas en Inicio: cuadricula, carrusel, lista, pequeno, grande
     var accountsStyle: String = "carrusel"
-    /// nóminas guardadas (sin uso en esta versión)
-    var payslips: [Payslip] = []
 
     init() {}
 
     // lee también los datos guardados por versiones anteriores (a las que les faltan campos nuevos)
-    enum CodingKeys: String, CodingKey { case version, seed, accounts, categories, txs, recurring, assets, goals, settings, quotes, snapshots, people, debts, companies, shifts, job, home, accountsStyle, payslips }
+    enum CodingKeys: String, CodingKey { case version, seed, accounts, categories, txs, recurring, settings, snapshots, home, accountsStyle }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 3
@@ -326,19 +215,10 @@ struct AppState: Codable {
         categories = try c.decodeIfPresent([Category].self, forKey: .categories) ?? []
         txs = try c.decodeIfPresent([Tx].self, forKey: .txs) ?? []
         recurring = try c.decodeIfPresent([Recurring].self, forKey: .recurring) ?? []
-        assets = try c.decodeIfPresent([Asset].self, forKey: .assets) ?? []
-        goals = try c.decodeIfPresent([Goal].self, forKey: .goals) ?? []
         settings = try c.decodeIfPresent(Settings.self, forKey: .settings) ?? Settings()
-        quotes = try c.decodeIfPresent([String: Quote].self, forKey: .quotes) ?? [:]
         snapshots = try c.decodeIfPresent([Snapshot].self, forKey: .snapshots) ?? []
-        people = try c.decodeIfPresent([Person].self, forKey: .people) ?? []
-        debts = try c.decodeIfPresent([DebtMove].self, forKey: .debts) ?? []
-        companies = try c.decodeIfPresent([Company].self, forKey: .companies) ?? []
-        shifts = try c.decodeIfPresent([Shift].self, forKey: .shifts) ?? []
-        job = (try? c.decodeIfPresent(Job.self, forKey: .job)) ?? nil
         home = HomeItem.normalized((try? c.decodeIfPresent([HomeItem].self, forKey: .home)) ?? nil)
         accountsStyle = (try? c.decodeIfPresent(String.self, forKey: .accountsStyle)) ?? "carrusel"
-        payslips = (try? c.decodeIfPresent([Payslip].self, forKey: .payslips)) ?? []
     }
 }
 
