@@ -17,9 +17,9 @@ enum MainTab: String, Hashable, Identifiable {
         }
     }
     static let names: [String: (name: String, icon: String)] = [
-        "movimientos": ("Movimientos", "list.bullet.rectangle.portrait.fill"),
+        "movimientos": ("Gastos", "list.bullet.rectangle.portrait.fill"),
         "cuentas": ("Cuentas", "person.2.fill"),
-        "inversiones": ("Inversiones", "chart.line.uptrend.xyaxis"),
+        "inversiones": ("Fondos", "chart.line.uptrend.xyaxis"),
         "analisis": ("Análisis", "chart.pie.fill"),
         "horas": ("Horas", "briefcase.fill"),
         "objetivos": ("Objetivos", "target"),
@@ -51,37 +51,24 @@ struct RootView: View {
     @State fileprivate var suelta: MainTab? = nil
     @State private var plan = false
 
-    private var strip: [TabStrip<MainTab>.Item] {
-        var out: [TabStrip<MainTab>.Item] = [.init(id: .home, name: "Inicio", icon: "house.fill")]
-        for id in store.state.settings.tabs {
-            if let t = MainTab.of(id), let info = MainTab.names[id] { out.append(.init(id: t, name: info.name, icon: info.icon)) }
-        }
-        out.append(.init(id: .more, name: "Más", icon: "ellipsis.circle.fill"))
-        return out
-    }
-
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             TabView(selection: $tab) {
-                HomeView(tab: $tab).ownTabBar().tag(MainTab.home)
+                HomeView(tab: $tab).tag(MainTab.home)
                     .tabItem { Label("Inicio", systemImage: "house.fill") }
                 ForEach(store.state.settings.tabs, id: \.self) { id in
                     if let t = MainTab.of(id), let info = MainTab.names[id] {
-                        TabScreen(tab: t).ownTabBar().tag(t)
+                        TabScreen(tab: t).tag(t)
                             .tabItem { Label(info.name, systemImage: info.icon) }
                     }
                 }
-                MoreView().ownTabBar().tag(MainTab.more)
+                MoreView().tag(MainTab.more)
                     .tabItem { Label("Más", systemImage: "ellipsis.circle.fill") }
             }
             .onChange(of: tab) { _, _ in Haptic.select() }
             .onChange(of: store.state.settings.tabs) { _, tabs in
                 if tab != .home && tab != .more && !tabs.compactMap(MainTab.of).contains(tab) { tab = .home }
             }
-
-            TabStrip(items: strip, selection: $tab)
-                .frame(maxWidth: .infinity)
-                .ignoresSafeArea(.keyboard)
 
             // botón de apuntar, siempre a mano
             ZStack(alignment: .bottomTrailing) {
@@ -100,7 +87,7 @@ struct RootView: View {
                 }
                 .buttonStyle(PressableStyle(scale: 0.86))
                 .padding(.trailing, 20)
-                .padding(.bottom, 78)
+                .padding(.bottom, 96)
                 .transition(.scale.combined(with: .opacity))
                 .animation(.spring(response: 0.4, dampingFraction: 0.6), value: fabSpin)
             }
