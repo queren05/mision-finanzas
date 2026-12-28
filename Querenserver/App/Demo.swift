@@ -20,7 +20,7 @@ extension Casa {
         guardados = j(#"[{"app":"sonarr","id":1,"titulo":"Shameless","ano":2011,"gb":167,"calidad":"134 capítulos","vista":{"ana":"2026-12-25"},"alta":"2026-08-13","limpiar":false},{"app":"sonarr","id":2,"titulo":"BoJack Horseman","ano":2014,"gb":111,"calidad":"76 capítulos","vista":{},"alta":"2026-08-13","limpiar":true},{"app":"sonarr","id":3,"titulo":"Better Call Saul","ano":2015,"gb":101,"calidad":"63 capítulos","vista":{},"alta":"2026-08-13","limpiar":true},{"app":"radarr","id":4,"titulo":"Dune","ano":2021,"gb":5.9,"calidad":"Bluray-1080p","vista":{},"alta":"2026-12-20","limpiar":false},{"app":"radarr","id":5,"titulo":"Braveheart","ano":1995,"gb":6.2,"calidad":"Bluray-1080p","vista":{},"alta":"2026-12-27","limpiar":false}]"#)
         claude = j(#"{"lista":[{"id":"a","n":"Servidor","estado":"trabajando"},{"id":"b","n":"Web","estado":"lista"},{"id":"c","n":"Juegos","estado":"desconectada"}],"login":14.9,"viejo":false}"#)
         avisos = j(#"{"activo":false}"#)
-        trackers = j(#"[{"n":"Tracker","ratio":1.55,"hnr":0,"siembra":109}]"#)
+        trackers = j(#"[{"n":"Tracker","ratio":1.55,"hnr":0,"siembra":109,"hasta_uno":302.4,"hasta_min":1576.9,"minimo":0.4}]"#)
         let a = ProcessInfo.processInfo.arguments
         if let i = a.firstIndex(of: "-tab"), a.indices.contains(i + 1), let p = Pestana(rawValue: a[i + 1]) { tab = p }
     }

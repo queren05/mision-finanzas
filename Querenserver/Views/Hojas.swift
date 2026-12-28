@@ -183,7 +183,7 @@ struct Sala: View {
             }
             AjusteAvisos().entra(3)
             if let t = casa.trackers {
-                Bloque(cab: Cabecera("Ratio")) { Filas(t, id: \.id, sangria: 0) { x in HStack { VStack(alignment: .leading, spacing: 2) { Text(x.n).font(.headline); Text(x.error != nil ? "No responde ahora" : "\(x.siembra ?? 0) compartiendo · " + ((x.hnr ?? 0) == 0 ? "sin H&R" : Txt.cuantos(x.hnr!, "H&R nuevo", "H&R nuevos"))).font(.subheadline).foregroundStyle(.secondary) }; Spacer(); Text(x.ratio.map { Txt.num($0, 2) } ?? "—").font(.headline).monospacedDigit().foregroundStyle((x.ratio ?? 1) < 1 ? Color.mal : Color.primary) } } }
+                Bloque(cab: Cabecera("Ratio"), pie: "Lo que puedes bajar cambia según subes y bajas. Se actualiza cada 10 minutos.") { Filas(t, id: \.id, sangria: 0) { x in FilaRatio(x: x) } }
             }
             Button { Toque.suave(); iconos = true } label: { HStack(spacing: 14) { Image("logo-" + Iconos.actual).resizable().frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 10.5, style: .continuous)); VStack(alignment: .leading, spacing: 2) { Text("Icono de la app").font(.headline); Text("12 versiones").font(.subheadline).foregroundStyle(.secondary) }; Spacer(minLength: 0); Chevron() }.contentShape(Rectangle()).tarjeta(14) }.buttonStyle(Hunde(escala: 0.98))
             Button("Cerrar sesión", role: .destructive) { sale = true }.font(.headline).foregroundStyle(Color.mal).frame(maxWidth: .infinity).padding(.vertical, 6)
@@ -250,5 +250,22 @@ struct Iconos: View {
     private func pon(_ k: String) {
         guard k != v else { return }; Toque.elige(); fallo = nil
         UIApplication.shared.setAlternateIconName(k == "Anillo" ? nil : "AppIcon-" + k) { e in Task { @MainActor in if e == nil { v = k } else { fallo = "El iPhone no me ha dejado cambiarlo." } } }
+    }
+}
+
+/// ratio de un tracker y lo que aun se puede bajar
+struct FilaRatio: View {
+    var x: Tracker
+    var body: some View {
+        let uno = x.hasta_uno ?? 0, justo = uno < 100
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) { Text(x.n).font(.headline); Text(x.error != nil ? "No responde ahora" : "\(x.siembra ?? 0) compartiendo · " + ((x.hnr ?? 0) == 0 ? "sin H&R" : Txt.cuantos(x.hnr!, "H&R nuevo", "H&R nuevos"))).font(.subheadline).foregroundStyle(.secondary) }
+                Spacer(); Text(x.ratio.map { Txt.num($0, 2) } ?? "—").font(.title3.weight(.heavy)).monospacedDigit().contentTransition(.numericText()).foregroundStyle((x.ratio ?? 1) < 1 ? Color.mal : Color.primary)
+            }
+            if x.hasta_uno != nil {
+                Datos(l: [Dato(t: "Sin caer de 1", v: uno > 0 ? Txt.gb(uno) : "Nada", c: uno <= 0 ? .mal : justo ? .ojo : .bien), Dato(t: "Límite del tracker (\(Txt.num(x.minimo ?? 0.4)))", v: Txt.gb(max(0, x.hasta_min ?? 0)))])
+            }
+        }
     }
 }

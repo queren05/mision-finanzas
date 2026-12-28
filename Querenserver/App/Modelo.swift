@@ -29,7 +29,7 @@ struct Reparto: Decodable { var libre: Double; var partes: [Pieza] }
 struct Conversacion: Decodable, Identifiable { var id: String; var n: String; var estado: String }
 struct Claude: Decodable { var lista: [Conversacion]; var login: Double?; var viejo: Bool }
 struct Avisos: Decodable { var activo: Bool; var canal: String? }
-struct Tracker: Decodable, Identifiable { var n: String; var ratio: Double?; var hnr: Int?; var siembra: Int?; var error: String?; var id: String { n } }
+struct Tracker: Decodable, Identifiable { var n: String; var ratio: Double?; var hnr: Int?; var siembra: Int?; var error: String?; var hasta_uno: Double?; var hasta_min: Double?; var minimo: Double?; var id: String { n } }
 struct Guardado: Decodable, Identifiable, Hashable {
     var app: String; var id: Int; var titulo: String; var ano: String; var gb: Double; var tmdb: Int?; var calidad: String; var vista: [String: String]; var alta: String; var limpiar: Bool
     var clave: String { app + String(id) + titulo }
