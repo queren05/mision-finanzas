@@ -114,7 +114,7 @@ h1.big { font-size: 34px; font-weight: 800; margin: 2px 4px 12px; letter-spacing
 .acc-strip > * { scroll-snap-align: start; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.accard { display: flex; flex-direction: column; text-align: left; border-radius: 24px; padding: 16px; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .15); min-width: 0; }
+.accard { display: flex; flex-direction: column; text-align: left; border-radius: 24px; padding: 16px; min-width: 0; }
 .accard .ico { font-size: 24px; display: flex; justify-content: space-between; align-items: center; }
 .accard .ico svg { font-size: 13px; opacity: .6; }
 .accard .nm { font-size: 15px; font-weight: 600; opacity: .85; margin-top: auto; }
@@ -330,7 +330,6 @@ h1.big { font-size: 34px; font-weight: 800; margin: 2px 4px 12px; letter-spacing
 @media (min-width: 1500px) {
   .stack.home { columns: 3; }
 }
-@media (min-width: 900px) { .gotita-btn { display: none !important; } }
 /* ordenador: pestañas arriba, como una web */
 @media (min-width: 900px) {
   #app { margin: 0 auto; padding: 64px 44px 70px; max-width: 1690px; }

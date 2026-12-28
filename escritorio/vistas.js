@@ -2,7 +2,7 @@
 // ---------- piezas ----------
 const hex2rgba = (h, a) => { let s = (h || "#a9b3c2").replace("#", ""); if (s.length === 3) s = [...s].map((c) => c + c).join(""); const n = parseInt(s, 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
 const bubble = (icon, color, size = 44) => `<span class="iconb" style="width:${size}px;height:${size}px;font-size:${size * 0.48}px;background:${hex2rgba(color, 0.22)};box-shadow:inset 0 0 0 1px ${hex2rgba(color, 0.35)}">${esc(icon)}</span>`;
-const grad = (c) => `background:linear-gradient(135deg, ${hex2rgba(c, 0.95)}, ${hex2rgba(c, 0.45)})`;
+const grad = (c) => `background:${c};color:color-mix(in srgb, ${c} 20%, #000)`;
 const shead = (title, action, act, arg = "") => `<div class="shead"><h3>${esc(title)}</h3>${action ? `<button data-act="${act}" data-arg="${esc(arg)}">${esc(action)}</button>` : ""}</div>`;
 const bar = (v, color, h = 8) => `<div class="bar" style="height:${h}px"><i style="width:${Math.max(0, Math.min(1, v)) * 100}%;background:${color}"></i></div>`;
 
@@ -29,37 +29,14 @@ function txRow(t, showDate = false, acts = true) {
     ${acts ? `<div class="acts"><button data-act="dupTx" data-arg="${t.id}" title="Duplicar">${ic("copy")}</button><button class="del" data-act="askDelTx" data-arg="${t.id}" title="Eliminar">${ic("trash-2")}</button></div>` : ""}</div>`;
 }
 
-// ---------- Gotita ----------
-function gotita(mood = "happy", size = 38, hat = S.settings.mascotHat, color = S.settings.mascotColor || S.settings.accent, blink = false) {
-  const ink = "#2a2030", w = 100, h = 100, er = 4.5, eyeY = 60, lx = 40, rx = 60;
-  const mix = (c, t, k) => { const a = hex2rgba(c, 1).match(/\d+/g).map(Number), b = t === "w" ? [255, 255, 255] : [0, 0, 0]; return `rgb(${a.slice(0, 3).map((v, i) => Math.round(v + (b[i] - v) * k)).join(",")})`; };
-  const id = "g" + Math.random().toString(36).slice(2, 8);
-  let s = `<svg width="${size}" height="${size}" viewBox="0 0 100 100" class="gotita"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(color, "w", 0.35)}"/><stop offset=".5" stop-color="${color}"/><stop offset="1" stop-color="${mix(color, "b", 0.12)}"/></linearGradient></defs>`;
-  s += `<ellipse cx="50" cy="97" rx="20" ry="2" fill="rgba(0,0,0,.12)"/>`;
-  s += `<path d="M50 4 C62 22 88 42 88 62 C88 82 71 93 50 93 C29 93 12 82 12 62 C12 42 38 22 50 4Z" fill="url(#${id})"/>`;
-  s += `<ellipse cx="30" cy="56.5" rx="5" ry="8.5" fill="rgba(255,255,255,.55)"/><circle cx="31" cy="70" r="3" fill="rgba(255,255,255,.55)"/>`;
-  s += `<ellipse cx="30" cy="68.5" rx="5" ry="2.5" fill="rgba(255,128,161,.45)"/><ellipse cx="70" cy="68.5" rx="5" ry="2.5" fill="rgba(255,128,161,.45)"/>`;
-  const closed = (x, happy) => `<path d="M${x - er} ${eyeY} Q${x} ${happy ? eyeY - er * 1.6 : eyeY + er * 1.2} ${x + er} ${eyeY}" stroke="${ink}" stroke-width="2.8" fill="none" stroke-linecap="round"/>`;
-  const open = (x, r) => `<circle cx="${x}" cy="${eyeY}" r="${r}" fill="${ink}"/><circle cx="${x - r * 0.3}" cy="${eyeY - r * 0.35}" r="${r * 0.38}" fill="#fff"/>`;
-  const heart = (x) => { const k = er * 1.3; return `<path d="M${x} ${eyeY + k * 0.8} C${x - k * 1.6} ${eyeY - k * 0.2} ${x - k * 0.6} ${eyeY - k * 1.3} ${x} ${eyeY - k * 0.3} C${x + k * 0.6} ${eyeY - k * 1.3} ${x + k * 1.6} ${eyeY - k * 0.2} ${x} ${eyeY + k * 0.8}Z" fill="#ff4f7a"/>`; };
-  if (mood === "love") s += heart(lx) + heart(rx);
-  else if (blink || mood === "sleepy") s += closed(lx, mood !== "sleepy") + closed(rx, mood !== "sleepy");
-  else if (mood === "wink") s += closed(lx, true) + open(rx, er);
-  else s += `<g class="ojos">${open(lx, er) + open(rx, er)}</g>`;
-  const my = 72;
-  if (mood === "sad") s += `<path d="M45 ${my + 2} Q50 ${my - 2.5} 55 ${my + 2}" stroke="${ink}" stroke-width="2.8" fill="none" stroke-linecap="round"/>`;
-  else if (mood === "sleepy") s += `<path d="M47 ${my} L53 ${my}" stroke="${ink}" stroke-width="2.8" stroke-linecap="round"/><path d="M76 30 L84 30 L76 38 L84 38" stroke="${ink}" stroke-opacity=".6" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
-  else s += `<path d="M44 ${my - 0.5} Q50 ${my + 5} 56 ${my - 0.5}" stroke="${ink}" stroke-width="2.8" fill="none" stroke-linecap="round"/>`;
-  const acc = {
-    gorro: `<path d="M30 30 C32 2 68 2 70 30Z" fill="#ff8fa3"/><rect x="27" y="27" width="46" height="8" rx="4" fill="#ffd1da"/><circle cx="50" cy="6" r="6" fill="#fff"/>`,
-    gafas: `<circle cx="40" cy="60" r="7" fill="rgba(255,255,255,.25)"/><circle cx="60" cy="60" r="7" fill="rgba(255,255,255,.25)"/><circle cx="40" cy="60" r="7.4" stroke="${ink}" stroke-width="2.2" fill="none"/><circle cx="60" cy="60" r="7.4" stroke="${ink}" stroke-width="2.2" fill="none"/><path d="M48.5 60 L51.5 60" stroke="${ink}" stroke-width="2.2"/>`,
-    lazo: `<path d="M50 20 L36 12 L37 30Z M50 20 L64 12 L63 30Z" fill="#ff6b9a"/><circle cx="50" cy="20" r="3.5" fill="#ff3d7f"/>`,
-    corona: `<path d="M34 24 L34 10 L42 17 L50 5 L58 17 L66 10 L66 24Z" fill="#ffc94d"/><circle cx="50" cy="17" r="2.2" fill="#ff6b6b"/>`,
-    auriculares: `<path d="M20.6 61 A32 30 0 0 1 79.4 61" stroke="#8fc8ff" stroke-width="4" fill="none" stroke-linecap="round" transform="translate(0,-14)"/><rect x="11" y="48" width="10" height="18" rx="5" fill="#8fc8ff"/><rect x="79" y="48" width="10" height="18" rx="5" fill="#8fc8ff"/>`,
-    flor: [0, 1, 2, 3, 4].map((i) => `<circle cx="${68 + Math.cos((i * 72 * Math.PI) / 180) * 5}" cy="${36 + Math.sin((i * 72 * Math.PI) / 180) * 5}" r="4.5" fill="#ffb3c7"/>`).join("") + `<circle cx="68" cy="36" r="3.5" fill="#ffd166"/>`,
-  };
-  return s + (acc[hat] || "") + "</svg>";
+// ---------- la marca: una C que es un anillo, con la moneda en el hueco ----------
+/** v = cuánto va lleno (0…1); `line` en % del tamaño */
+function anillo(v = 1, size = 38, { line = 20, color = "var(--accent)", coin = "var(--text)", track = "var(--fill)", centro = "" } = {}) {
+  const r = 50 - line / 2, g = (47 * Math.PI) / 180, x = 50 + r * Math.cos(g), y = r * Math.sin(g), largo = r * (2 * Math.PI - 2 * g), n = Math.max(0, Math.min(1, v));
+  const d = `M${x} ${50 - y} A${r} ${r} 0 1 0 ${x} ${50 + y}`, st = `fill="none" stroke-width="${line}" stroke-linecap="round"`;
+  return `<span style="position:relative;display:inline-grid;place-items:center;flex:none;width:${size}px;height:${size}px"><svg width="${size}" height="${size}" viewBox="0 0 100 100" style="position:absolute;inset:0;overflow:visible"><path d="${d}" ${st} stroke="${track}"/>${n > 0.001 ? `<path d="${d}" ${st} stroke="${color}" stroke-dasharray="${largo * n} 1000"/>` : ""}<circle cx="${50 + r}" cy="50" r="${line * 0.575}" fill="${coin}"/></svg>${centro ? `<span style="position:relative;text-align:center;width:68%">${centro}</span>` : ""}</span>`;
 }
+const marca = (size) => anillo(1, size);
 
 // ---------- gráficos ----------
 /** línea con área (patrimonio); `id` para el puntero */
@@ -104,7 +81,6 @@ const Home = {
     }).join("");
     return {
       title: greet,
-      left: S.settings.mascot ? `<button data-act="wink" class="gotita-btn" style="width:44px;height:44px;display:grid;place-items:center">${gotita(Calc.mood, 38)}</button>` : "",
       right: `<button class="circ" data-act="toggleHide">${ic(UI.hide ? "eye-off" : "eye")}</button>`,
       wide: true,
       body: `<div class="stack home">${cards}<button class="card press" data-act="customize" style="text-align:center;font-size:15px;font-weight:600;padding:14px">${ic("layout-grid")} Personalizar inicio</button></div>`,
@@ -136,8 +112,10 @@ const Home = {
     const bars = w.days.map((d, i) => { const v = Math.max(0, d.amount), now = d.date === today; return `<div style="flex:1;text-align:center;opacity:${d.date > today ? 0.5 : 1}"><div style="height:54px;border-radius:99px;background:rgba(127,127,127,.15);display:flex;align-items:flex-end;overflow:hidden"><div style="width:100%;border-radius:99px;height:${v > 0 ? Math.max(8, (54 * v) / top) : 0}px;background:${v > (w.budget / 7) * 1.5 ? "#ff9f0a" : "var(--accent)"}"></div></div><div class="${now ? "acc" : "sec"}" style="font-size:11px;font-weight:${now ? 800 : 500};margin-top:6px">${"LMXJVSD"[i]}</div></div>`; }).join("");
     const s = Calc.saving(), money = (v) => amt(v);
     const line = !s ? "Esperando la nómina" : s.short > 0.5 ? `<span class="neg">Has sacado ${money(s.short)} del ahorro</span>` : s.toMove > 0.5 && today <= Day.add(s.since, 5) ? `Pasa ${money(s.toMove)} a ${esc(Calc.account(p.spendId)?.name || "tu cuenta")}` : `<span class="inc">Guardados ${money(s.kept)}</span>`;
-    return `<div class="card p20 hero">${shead("Esta semana")}<div class="big ${w.left < 0 ? "neg" : ""}">${amt(Math.abs(w.left))}</div>
-      <div class="sec" style="font-size:15px;margin-bottom:14px">${w.left < 0 ? `te has pasado de ${amt(w.budget)}` : `te quedan de ${amt(w.budget)} · ${amt(w.perDay)} al día`}</div>
+    const dato = (t, v) => `<div><div class="sec" style="font-size:12px">${t}</div><b style="font-size:17px">${v}</b></div>`;
+    const centro = `<b style="font-size:25px" class="${w.left < 0 ? "neg" : ""}">${amt(Math.abs(w.left))}</b><div class="sec" style="font-size:12px">${w.left < 0 ? "de más" : "te quedan"}</div>`;
+    return `<div class="card p20">${shead("Esta semana")}<div style="display:flex;align-items:center;gap:26px;margin:6px 0 18px">${anillo(w.left / Math.max(w.budget, 0.01), 156, { line: 12, color: w.left < w.budget * 0.2 ? "#ff9f0a" : "var(--accent)", coin: w.left < 0 ? "var(--neg)" : "var(--text)", centro })}
+      <div style="display:grid;gap:12px">${dato("Al día", amt(w.perDay))}${dato("Gastado", amt(w.spent))}${dato("Hasta el lunes", w.daysLeft + (w.daysLeft === 1 ? " día" : " días"))}</div></div>
       <div style="display:flex;gap:8px">${bars}</div><div class="hdiv" style="margin:14px 0"></div><div style="font-size:15px;font-weight:600">${line}</div></div>`;
   },
   hero() {
@@ -225,15 +203,8 @@ const Home = {
   allowance() {
     const a = Calc.allowance(), lvl = a.base > 0 ? Math.max(0, Math.min(1, a.left / a.base)) : 0;
     return `<div class="card">${shead("Disponible hoy")}
-      <div class="tank" style="position:relative;height:170px;border-radius:18px;overflow:hidden;background:var(--fill)">
-        <svg viewBox="0 0 400 170" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%">
-          <g style="transform:translateY(${(1 - lvl) * 170}px);transition:transform 2s cubic-bezier(.2,.9,.3,1.1)">
-            <path class="ola2" d="M0 6 Q50 -6 100 6 T200 6 T300 6 T400 6 T500 6 T600 6 T700 6 T800 6 V400 H0Z" fill="${hex2rgba(S.settings.accent, 0.45)}"/>
-            <path class="ola" d="M0 8 Q50 0 100 8 T200 8 T300 8 T400 8 T500 8 T600 8 T700 8 T800 8 V400 H0Z" fill="var(--accent)"/>
-          </g></svg>
-        <div style="position:absolute;left:18px;top:18px;font-size:40px;font-weight:800" class="rnd">${a.base <= 0 ? `<span style="font-size:20px">Sin presupuesto</span>` : amt(a.perDay)}</div>
-        ${S.settings.mascot ? `<div style="position:absolute;right:18px;top:${Math.min(116, Math.max(0, (1 - lvl) * 170 - 40))}px">${gotita(Calc.mood, 54)}</div>` : ""}
-      </div>
+      <div style="display:flex;align-items:center;gap:22px">${anillo(lvl, 104, { line: 13, coin: a.left < 0 ? "var(--neg)" : "var(--text)", centro: `<b>${a.base > 0 ? Math.round(lvl * 100) + " %" : "—"}</b>` })}
+        <div style="font-size:32px;font-weight:800" class="rnd">${a.base <= 0 ? `<span style="font-size:20px">Sin presupuesto</span>` : amt(a.perDay)}</div></div>
       ${a.base > 0 ? `<div style="font-size:15px;font-weight:600;margin-top:10px;padding:0 4px" class="${a.left >= 0 ? "sec" : "neg"}">${UI.hide ? "•••• €" : a.left >= 0 ? `${Money.eur(a.left)} para ${a.daysLeft} días` : `Te has pasado ${Money.eur(-a.left)}`}</div>` : ""}</div>`;
   },
 };

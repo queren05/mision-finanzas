@@ -79,7 +79,7 @@ const App = {
   renderTabs() {
     const tabs = App.tabs();
     if (!tabs.includes(App.tab)) App.tab = "inicio";
-    $("#tabs").innerHTML = `<div class="marca">${gotita(Calc.mood, 34)}Caudal</div>` + tabs.map((t) => `<button class="${t === App.tab ? "on" : ""}" data-act="tab" data-arg="${t}">${ic(TAB_INFO[t][1])}<span>${t === "cuentas" && App.pc() ? "Cuentas claras" : TAB_INFO[t][0]}</span></button>`).join("");
+    $("#tabs").innerHTML = `<div class="marca">${marca(28)}Caudal</div>` + tabs.map((t) => `<button class="${t === App.tab ? "on" : ""}" data-act="tab" data-arg="${t}">${ic(TAB_INFO[t][1])}<span>${t === "cuentas" && App.pc() ? "Cuentas claras" : TAB_INFO[t][0]}</span></button>`).join("");
     const top = App.stack()[App.stack().length - 1].s;
     $("#fab").classList.toggle("hide", !(top === "inicio" || top === "movimientos"));
   },
@@ -103,7 +103,6 @@ const ACT = {
   push: (s) => App.push(s),
   more: () => { App.limit += 200; App.refresh(); },
   toggleHide: () => { UI.hide = !UI.hide; App.refresh(); },
-  wink: (a, el) => { el.innerHTML = gotita("wink", 38); setTimeout(() => (el.innerHTML = gotita(Calc.mood, 38)), 1200); },
   customize: () => Sheet.open(homeCustomizer()),
   newTx: () => Sheet.open(txEditor()),
   editTx: (id) => { const t = findTx(id); if (t) Sheet.open(txEditor(t)); },
