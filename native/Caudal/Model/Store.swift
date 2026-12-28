@@ -64,6 +64,7 @@ final class Store {
     func saveNow() {
         if let data = try? JSONEncoder().encode(state) { try? data.write(to: url, options: .atomic) }
         updateWidgets(now: UIApplication.shared.applicationState != .active)
+        PlanAvisos.programar(state)
     }
     func exportData() -> Data {
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -301,16 +302,7 @@ final class Store {
 
     // MARK: recurrentes
 
-    func nextDate(_ r: Recurring, after d: String) -> String {
-        switch r.freq {
-        case .weekly: return Day.add(d, days: 7)
-        case .yearly: return Day.add(d, months: 12)
-        case .monthly:
-            let n = Day.add(Day.monthStart(d), months: 1)
-            let days = Day.cal.range(of: .day, in: .month, for: Day.date(n))?.count ?? 28
-            return String(n.prefix(8)) + String(format: "%02d", min(r.day, days))
-        }
-    }
+    func nextDate(_ r: Recurring, after d: String) -> String { AppState.next(r, after: d) }
 
     /// apunta los cargos pendientes hasta hoy
     func runRecurring() {
@@ -394,9 +386,10 @@ extension Store {
         w.name = state.settings.name
         let a = allowance()
         w.weekly = a.weekly; w.perDay = a.perDay; w.left = a.left; w.daysLeft = a.daysLeft
-        w.mood = mood.rawValue
-        w.mascotColor = Look.shared.mascotColor.hexString
-        w.mascotHat = state.settings.mascotHat
+        if let wk = state.week(of: Day.today), let p = state.plan, Day.today >= p.start {
+            w.weekBudget = wk.budget; w.weekSpent = wk.spent; w.weekDays = wk.days.map { max(0, $0.amount) }
+        }
+        if let sv = state.saving() { w.saveKept = sv.kept; w.saveTarget = sv.target }
         return w
     }
     /// manda el resumen al servidor (agrupando cambios seguidos) y avisa a los widgets; sigue aunque la app pase a segundo plano

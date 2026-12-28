@@ -30,7 +30,7 @@ struct Shell<C: View>: View {
             if let d = entry.data { content(d) }
             else {
                 VStack(spacing: 6) {
-                    GotitaStill(mood: .sleepy, size: 44, color: Color(wHex: "#e4b3cb"))
+                    Marca(size: 40, ink: Color(wHex: "#F2AFCB"), coin: .white)
                     Text("Abre Caudal").font(.caption.weight(.semibold))
                 }
             }
@@ -46,7 +46,7 @@ struct AllowanceWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "disponible", provider: Provider()) { e in AllowanceView(entry: e) }
             .configurationDisplayName("Disponible hoy")
-            .description("Lo que puedes gastar hoy para llegar a fin de mes, con Gotita.")
+            .description("Lo que puedes gastar hoy sin pasarte.")
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -158,6 +158,7 @@ struct InvestView: View {
 @main
 struct CaudalWidgetBundle: WidgetBundle {
     var body: some Widget {
+        CustomWidget()
         AllowanceWidget()
         BalanceWidget()
         SpentWidget()

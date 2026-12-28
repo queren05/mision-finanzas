@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Personalizar: tema, color, letra, tarjetas, fondo, barra de abajo, Gotita, icono y cómo se siente la app.
+/// Personalizar: tema, color, letra, tarjetas, fondo, barra de abajo, icono y cómo se siente la app.
 /// Por defecto todo está como ha sido siempre.
 struct PersonalizeView: View {
     @Environment(Store.self) private var store
@@ -77,23 +77,6 @@ struct PersonalizeView: View {
                 }
             }
 
-            Section("Gotita") {
-                Toggle(isOn: bind(\.mascot)) {
-                    HStack(spacing: 10) {
-                        Gotita(mood: s.mascot ? .happy : .sleepy, size: 34)
-                        Text("Gotita en Inicio")
-                    }
-                }
-                if s.mascot {
-                    tiles(mascotHats, bind(\.mascotHat)) { id in
-                        Gotita(mood: id == s.mascotHat ? .love : .happy, size: 50, hat: id)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(Color.primary.opacity(0.05))
-                    }
-                    mascotColors
-                }
-            }
-
             Section("Icono") { icons }
 
             Section("Importes") {
@@ -104,7 +87,7 @@ struct PersonalizeView: View {
                 Toggle(isOn: bind(\.haptics)) { Label("Vibración", systemImage: "iphone.radiowaves.left.and.right") }
                 Toggle(isOn: bind(\.sounds)) { Label("Sonidos", systemImage: "speaker.wave.2.fill") }
                     .onChange(of: s.sounds) { _, on in if on { Sound.play("plop") } }
-                Toggle(isOn: bind(\.ripple)) { Label("Onda al tocar", systemImage: "drop.circle") }
+                Toggle(isOn: bind(\.ripple)) { Label("Onda al tocar", systemImage: "circle.circle") }
                 Toggle(isOn: bind(\.reducedMotion)) { Label("Menos animaciones", systemImage: "figure.walk.motion") }
             }
 
@@ -138,7 +121,7 @@ struct PersonalizeView: View {
                             .lineLimit(1).minimumScaleFactor(0.6)
                     }
                     Spacer()
-                    if store.state.settings.mascot { Gotita(mood: .happy, size: 52) }
+                    Marca(size: 44, ink: .appAccent, coin: .primary)
                 }
                 .card()
                 HStack(spacing: 12) {
@@ -173,32 +156,6 @@ struct PersonalizeView: View {
             case "contorno": shape.strokeBorder(Color.primary.opacity(0.3), lineWidth: 1.2)
             default: shape.fill(Color.cardBG)
             }
-        }
-    }
-
-    // MARK: Gotita
-
-    private var mascotColors: some View {
-        let cur = store.state.settings.mascotColor
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                Button { Haptic.select(); withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { store.state.settings.mascotColor = "" } } label: {
-                    Image(systemName: "paintpalette.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
-                        .frame(width: 32, height: 32).background(Color.appAccent, in: Circle())
-                        .overlay(Circle().strokeBorder(Color.primary, lineWidth: cur.isEmpty ? 3 : 0))
-                        .scaleEffect(cur.isEmpty ? 1.15 : 1)
-                }
-                .buttonStyle(.plain)
-                ForEach(palette + ["#7fd3ff", "#ffffff"], id: \.self) { c in
-                    Button { Haptic.select(); withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { store.state.settings.mascotColor = c } } label: {
-                        Circle().fill(Color(hex: c)).frame(width: 32, height: 32)
-                            .overlay(Circle().strokeBorder(Color.primary, lineWidth: cur == c ? 3 : 0))
-                            .scaleEffect(cur == c ? 1.15 : 1)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.vertical, 6).padding(.horizontal, 2)
         }
     }
 

@@ -105,6 +105,97 @@ extension AppState {
         return kept < s.target - 0.5 ? (kept, s.target) : nil
     }
 
+    // MARK: recibos y nóminas
+
+    static func next(_ r: Recurring, after d: String) -> String {
+        switch r.freq {
+        case .weekly: return Day.add(d, days: 7)
+        case .yearly: return Day.add(d, months: 12)
+        case .monthly: return day(r.day, of: Day.add(Day.monthStart(d), months: 1))
+        }
+    }
+    /// ese día del mes (o el último, si el mes es más corto)
+    static func day(_ n: Int, of month: String) -> String {
+        let days = Day.cal.range(of: .day, in: .month, for: Day.date(Day.monthStart(month)))?.count ?? 28
+        return String(month.prefix(8)) + String(format: "%02d", max(1, min(n, days)))
+    }
+
+    /// el reparto de cada nómina, de una a la siguiente
+    struct Payday: Identifiable {
+        var date: String
+        var net: Double
+        var save: Double
+        /// parte de lo guardado que va a los fondos
+        var funds: Double
+        /// recibos y plazos hasta la siguiente
+        var bills: Double
+        /// tope de la semana, llevado a los días que hay
+        var weeks: Double
+        /// guardado entre todas hasta esta
+        var total: Double
+        var id: String { date }
+        var free: Double { net - save - bills - weeks }
+    }
+
+    func paydays(_ count: Int = 12) -> [Payday] {
+        guard let p = plan, p.on else { return [] }
+        let dia = job?.payDay ?? 30, net = job?.net ?? 0
+        var mes = Day.monthStart(p.start)
+        if AppState.day(dia, of: mes) < Day.add(p.start, days: -3) { mes = Day.add(mes, months: 1) }
+        var out: [Payday] = [], total = 0.0
+        for _ in 0..<count {
+            let d = AppState.day(dia, of: mes), sig = AppState.day(dia, of: Day.add(mes, months: 1))
+            let s = p.step(on: Day.add(d, days: 4))
+            var bills = 0.0, funds = 0.0
+            for r in recurring where r.active && (r.type == "expense" || r.type == "invest") {
+                var x = r.next, n = 0
+                while x < sig && x <= (r.until ?? x) && n < 60 {
+                    if x >= d { if r.type == "invest" { funds += r.amount } else { bills += r.amount } }
+                    x = AppState.next(r, after: x); n += 1
+                }
+            }
+            let days = Day.cal.dateComponents([.day], from: Day.date(d), to: Day.date(sig)).day ?? 30
+            total += s.monthly
+            out.append(Payday(date: d, net: net, save: s.monthly, funds: min(funds, s.monthly), bills: bills, weeks: s.weekly * Double(days) / 7, total: total))
+            mes = Day.add(mes, months: 1)
+        }
+        return out
+    }
+
+    // MARK: avisos del plan
+
+    struct PlanNotice: Equatable { var id: String; var date: String; var hour: Int; var minute: Int; var title: String; var body: String }
+
+    /// lo que se avisará los próximos días si no se gasta nada más (se rehace con cada gasto)
+    func planNotices(today: String, hour: Int, minute: Int, eur: (Double) -> String) -> [PlanNotice] {
+        guard let p = plan, p.on else { return [] }
+        var out: [PlanNotice] = []
+        for k in 0..<8 {
+            let d = Day.add(today, days: k)
+            guard d >= p.start, let w = week(of: d, today: d) else { continue }
+            if d == w.start || d == p.start {
+                out.append(.init(id: "plan-lunes-" + d, date: d, hour: 9, minute: 0, title: "Semana nueva: \(eur(w.budget))", body: "Son \(eur(w.budget / Double(w.daysLeft))) al día."))
+            }
+            let t: String, b: String
+            if d == w.end {
+                t = w.left >= 0 ? "Semana conseguida" : "Esta semana te has pasado \(eur(-w.left))"
+                b = w.left >= 0 ? "Te sobran \(eur(w.left)). Al ahorro." : "Mañana empiezas de cero."
+            } else if w.left < 0 {
+                t = "Te has pasado \(eur(-w.left))"; b = "El lunes vuelves a empezar."
+            } else {
+                t = "Te quedan \(eur(w.left)) esta semana"
+                b = w.daysLeft == 2 ? "Solo falta mañana." : "Para \(w.daysLeft - 1) días: \(eur(w.left / Double(max(1, w.daysLeft - 1)))) al día."
+            }
+            out.append(.init(id: "plan-dia-" + d, date: d, hour: hour, minute: minute, title: t, body: b))
+        }
+        let nombre = { (id: String) in accounts.first { $0.id == id }?.name ?? "la cuenta" }
+        for x in paydays(24) where x.date >= today && x.date <= Day.add(today, days: 62) {
+            out.append(.init(id: "plan-nomina-" + x.date, date: x.date, hour: 11, minute: 0, title: "Día de cobro",
+                             body: x.net > 0 ? "Deja \(eur(x.save)) en \(nombre(p.saveId)) y pasa \(eur(x.net - x.save)) a \(nombre(p.spendId))." : "Deja \(eur(x.save)) en \(nombre(p.saveId))."))
+        }
+        return out
+    }
+
     // MARK: categoría automática
 
     /// palabras sueltas, sin acentos: «E.S. Repsol» → « e s repsol »

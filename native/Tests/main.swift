@@ -60,6 +60,27 @@ igual("al fondo no avisa", st.breaksSaving(Tx(type: .transfer, amount: 100, acco
 st.txs.append(Tx(type: .income, amount: 1486.47, accountId: "tr", categoryId: "i_nomina", date: "2027-01-29"))
 igual("nómina de febrero", st.saving(today: "2027-01-30")!.target, 770)
 
+// reparto de las nóminas y avisos
+do {
+    var n = st; n.txs = []
+    n.job = Job(company: "X", start: "2026-11-11", net: 1486.47, payDay: 30, accountId: "tr")
+    n.recurring = [Recurring(name: "Fondo", type: "invest", amount: 100, accountId: "tr", day: 2, next: "2027-01-02"),
+                   Recurring(name: "Música", amount: 16.99, accountId: "r", day: 5, next: "2027-01-05"),
+                   Recurring(name: "Plazo", amount: 119.67, accountId: "r", freq: .yearly, day: 17, next: "2027-01-17", until: "2027-01-17")]
+    let x = n.paydays(14)
+    igual("cobros", x.prefix(4).map(\.date), ["2026-12-30", "2027-01-30", "2027-02-28", "2027-03-30"])
+    igual("recibos de enero", (x[0].bills * 100).rounded(), 13666)
+    igual("recibos de febrero", (x[1].bills * 100).rounded(), 1699)
+    igual("el plazo no vuelve al año", (x[12].bills * 100).rounded(), 1699)
+    igual("fondos", x[0].funds, 100); igual("acumulado", x[1].total, 660 + 770)
+    let a = n.planNotices(today: "2027-01-04", hour: 21, minute: 0) { "\(Int($0.rounded())) €" }
+    igual("aviso de hoy", a.first { $0.id == "plan-dia-2027-01-04" }!.title, "Te quedan 150 € esta semana")
+    igual("lunes", a.filter { $0.id.hasPrefix("plan-lunes") }.map(\.date), ["2027-01-04", "2027-01-11"])
+    igual("domingo", a.first { $0.id == "plan-dia-2027-01-10" }!.title, "Semana conseguida")
+    igual("cobro", a.filter { $0.id.hasPrefix("plan-nomina") }.map(\.date), ["2027-01-30", "2027-02-28"])
+    igual("ids distintos", Set(a.map(\.id)).count, a.count)
+}
+
 // categorías
 igual("mediamarkt no es dia", st.guess("Mediamarkt", kind: .expense)?.id, "c_compras")
 igual("dia", st.guess("DIA Coslada", kind: .expense)?.id, "c_super")

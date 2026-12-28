@@ -25,7 +25,6 @@ final class Look {
         switch s.textSize { case "pequena": .small; case "grande": .xLarge; default: nil }
     }
     var accent: Color { Color(hex: s.accent) }
-    var mascotColor: Color { Color(hex: s.mascotColor.isEmpty ? s.accent : s.mascotColor) }
 
     /// vuelve al estilo de siempre (sin tocar nombre, color, bloqueo ni el día de inicio del mes)
     static func reset(_ s: inout Settings) {
@@ -222,7 +221,7 @@ enum Sound {
 enum AppIcons {
     static let all: [(id: String, name: String)] = [
         ("", "Original"), ("Menta", "Menta"), ("Cielo", "Cielo"), ("Lavanda", "Lavanda"),
-        ("Melocoton", "Melocotón"), ("Oro", "Oro"), ("Claro", "Claro"), ("Gotita", "Gotita"),
+        ("Melocoton", "Melocotón"), ("Oro", "Oro"), ("Claro", "Claro"), ("Noche", "Noche"),
     ]
     static func set(_ id: String) {
         guard UIApplication.shared.supportsAlternateIcons else { return }

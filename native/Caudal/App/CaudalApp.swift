@@ -49,6 +49,7 @@ struct CaudalApp: App {
                     store.runRecurring()
                     store.updateWidgets()
                     Task { await store.checkBackup() }
+                    Task { await PlanAvisos.pedir(store.state) }
                     if locked { unlock() }
                 default: break
                 }
@@ -79,9 +80,7 @@ struct LockView: View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
             VStack(spacing: 18) {
-                Image(systemName: "faceid")
-                    .font(.system(size: 64, weight: .light))
-                    .symbolEffect(.pulse, options: .repeating)
+                Marca(size: 92, ink: .appAccent, coin: .primary)
                 Text("Caudal está bloqueada").font(.title3.weight(.semibold))
                 Button("Desbloquear", action: unlock)
                     .buttonStyle(.borderedProminent).controlSize(.large)

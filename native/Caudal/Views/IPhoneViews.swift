@@ -9,6 +9,16 @@ struct WidgetsGallery: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 steps
+                title("A medida")
+                HStack(spacing: 14) {
+                    propio(.oscuro, "#F2AFCB") { WPropio(d: d, tema: $0) }
+                    propio(.color, d.accent) { WPropio(d: d, como: .barras, tema: $0) }
+                }
+                HStack(spacing: 14) {
+                    propio(.color, "#86DDB4") { WPropio(d: d, que: .ahorro, como: .numero, tema: $0) }
+                    propio(.claro, "#EC5F97") { WPropio(d: d, que: .ahorro, tema: $0) }
+                }
+                propio(.oscuro, "#8CC2FF", ancho: true) { WPropio(d: d, que: .semana, tema: $0, ancho: true) }
                 title("Disponible hoy")
                 HStack(spacing: 14) { box(small: true, d) { WAllowanceSmall(d: d) }; Spacer() }
                 box(d) { WAllowanceMedium(d: d) }
@@ -46,6 +56,12 @@ struct WidgetsGallery: View {
         .card()
     }
     private func title(_ t: String) -> some View { Text(t).font(.headline).padding(.top, 4) }
+    private func propio<C: View>(_ f: WFondo, _ hex: String, ancho: Bool = false, @ViewBuilder _ c: (WTema) -> C) -> some View {
+        let t = WTema(f, hex)
+        return c(t).padding(16)
+            .frame(width: ancho ? nil : 158, height: 158).frame(maxWidth: ancho ? .infinity : nil)
+            .background(t.bg, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
     private func box<C: View>(small: Bool = false, height: CGFloat = 158, _ d: WidgetData, @ViewBuilder _ c: () -> C) -> some View {
         c().padding(16)
             .foregroundStyle(.white)

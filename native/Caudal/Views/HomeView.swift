@@ -11,7 +11,6 @@ struct HomeView: View {
     @State private var showPlan = false
     @State private var customizing = false
     @State private var sheetTab: MainTab? = nil
-    @State private var wink = false
 
     var body: some View {
         NavigationStack {
@@ -36,16 +35,6 @@ struct HomeView: View {
             .refreshable { await Prices.refresh(store) }
             .navigationTitle(greeting)
             .toolbar {
-                if store.state.settings.mascot {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Gotita(mood: wink ? .wink : store.mood, size: 38)
-                            .onTapGesture {
-                                Haptic.soft()
-                                wink = true
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { wink = false }
-                            }
-                    }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         Haptic.tap()
@@ -98,28 +87,20 @@ struct HomeView: View {
 
     private var allowanceCard: some View {
         let a = store.allowance()
-        let L = Look.shared
-        return VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Disponible hoy")
-            WaterTank(level: a.base > 0 ? a.left / a.base : 0, color: L.accent, mood: store.state.settings.mascot ? store.mood : nil) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if a.base <= 0 {
-                        Text("Sin presupuesto").font(.title3.weight(.bold))
-                    } else {
-                        AmountText(value: a.perDay, font: .system(size: 40, weight: .bold, design: .rounded))
-                    }
+        return HStack(spacing: 18) {
+            CoinRing(value: a.base > 0 ? a.left / a.base : 0, size: 104, color: .appAccent, track: .primary.opacity(0.08), coin: a.left < 0 ? .negative : .primary) {
+                Text(a.base > 0 ? "\(Int((max(0, a.left / a.base) * 100).rounded())) %" : "—").font(.headline.weight(.bold)).monospacedDigit()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Disponible hoy").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                if a.base <= 0 { Text("Sin presupuesto").font(.title3.weight(.bold)) }
+                else {
+                    AmountText(value: a.perDay, font: .system(size: 32, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(store.hideAmounts ? "•••• €" : a.left >= 0 ? "\(Money.eur(a.left)) para \(a.daysLeft) \(a.daysLeft == 1 ? "día" : "días")" : "Te has pasado \(Money.eur(-a.left))")
+                        .font(.subheadline).foregroundStyle(a.left >= 0 ? Color.secondary : Color.negative)
                 }
-                .padding(18)
             }
-            .frame(height: 170)
-            .background(Color.primary.opacity(0.04))
-            .clipShape(RoundedRectangle(cornerRadius: 18 * L.cornerScale, style: .continuous))
-            if a.base > 0 {
-                Text(store.hideAmounts ? "•••• €" : a.left >= 0 ? "\(Money.eur(a.left)) para \(a.daysLeft) \(a.daysLeft == 1 ? "día" : "días")" : "Te has pasado \(Money.eur(-a.left))")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(a.left >= 0 ? Color.secondary : Color.negative)
-                    .padding(.horizontal, 4)
-            }
+            Spacer(minLength: 0)
         }
         .card()
     }
@@ -285,8 +266,8 @@ struct HomeView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(a.icon).font(.title3)
                                 Spacer(minLength: 0)
-                                Text(a.name).font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
-                                AmountText(value: store.value(a), font: .subheadline.weight(.bold), color: .white)
+                                Text(a.name).font(.caption.weight(.semibold)).foregroundStyle(ink(a).opacity(0.75)).lineLimit(1)
+                                AmountText(value: store.value(a), font: .subheadline.weight(.bold), color: ink(a))
                                     .lineLimit(1).minimumScaleFactor(0.6)
                             }
                             .padding(11).frame(maxWidth: .infinity, alignment: .leading).frame(height: 92)
@@ -303,15 +284,14 @@ struct HomeView: View {
                                     Text(a.icon).font(.largeTitle)
                                     Spacer()
                                     Text(a.type.label).font(.caption.weight(.bold)).padding(.horizontal, 10).padding(.vertical, 5)
-                                        .background(.white.opacity(0.18), in: Capsule()).foregroundStyle(.white)
+                                        .background(ink(a).opacity(0.12), in: Capsule()).foregroundStyle(ink(a))
                                 }
                                 Spacer(minLength: 0)
-                                Text(a.name).font(.headline).foregroundStyle(.white.opacity(0.85))
-                                AmountText(value: store.value(a), font: .system(size: 34, weight: .bold, design: .rounded), color: .white)
+                                Text(a.name).font(.headline).foregroundStyle(ink(a).opacity(0.75))
+                                AmountText(value: store.value(a), font: .system(size: 34, weight: .bold, design: .rounded), color: ink(a))
                             }
                             .padding(20).frame(maxWidth: .infinity, alignment: .leading).frame(height: 170)
                             .background(gradient(a), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(0.15)))
                         }
                     }
                 }
@@ -332,9 +312,9 @@ struct HomeView: View {
         }
     }
 
-    private func gradient(_ a: Account) -> LinearGradient {
-        LinearGradient(colors: [Color(hex: a.color).opacity(0.95), Color(hex: a.color).opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
+    private func gradient(_ a: Account) -> Color { Color(hex: a.color) }
+    /// tinta oscura del mismo tono, como en el icono
+    private func ink(_ a: Account) -> Color { Color(hex: a.color).mix(.black, 0.8) }
     private func accountLink<C: View>(_ a: Account, @ViewBuilder _ c: () -> C) -> some View {
         NavigationLink(value: a) { c() }.buttonStyle(PressableStyle())
     }
@@ -343,16 +323,15 @@ struct HomeView: View {
             HStack {
                 Text(a.icon).font(.title2)
                 Spacer()
-                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.6))
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(ink(a).opacity(0.5))
             }
             Spacer(minLength: 0)
-            Text(a.name).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
-            AmountText(value: store.value(a), font: .title3.weight(.bold), color: .white).lineLimit(1).minimumScaleFactor(0.6)
+            Text(a.name).font(.subheadline.weight(.semibold)).foregroundStyle(ink(a).opacity(0.75)).lineLimit(1)
+            AmountText(value: store.value(a), font: .title3.weight(.bold), color: ink(a)).lineLimit(1).minimumScaleFactor(0.6)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading).frame(height: height)
         .background(gradient(a), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.15)))
     }
 
     // MARK: el mes

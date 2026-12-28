@@ -85,10 +85,10 @@ struct RootView: View {
                     Image(systemName: "plus")
                         .font(.system(size: 26, weight: .bold))
                         .rotationEffect(.degrees(fabSpin ? 90 : 0))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(Color.appAccent.mix(.black, 0.85))
                         .frame(width: 62, height: 62)
-                        .background(Color.appAccent.gradient, in: Circle())
-                        .shadow(color: Color.appAccent.opacity(0.45), radius: 14, y: 6)
+                        .background(Color.appAccent, in: Circle())
+                        .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
                 }
                 .buttonStyle(PressableStyle(scale: 0.86))
                 .padding(.trailing, 20)
@@ -133,6 +133,7 @@ struct RootView: View {
                 case "invest": go(.invest)
                 case "debts": go(.debts)
                 case "more": go(.more)
+                case "plan": plan = true
                 default: go(.home)
                 }
             default: break
@@ -167,8 +168,6 @@ struct RootView: View {
             if args.contains("-lookdemo") {   // (solo para las capturas del simulador)
                 store.state.settings.background = "agua"
                 store.state.settings.cardStyle = "cristal"
-                store.state.settings.mascot = true
-                store.state.settings.mascotHat = "corona"
                 if let i = store.state.home.firstIndex(where: { $0.id == "disponible" }) {
                     var h = store.state.home
                     var it = h.remove(at: i); it.on = true

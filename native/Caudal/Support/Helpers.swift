@@ -116,6 +116,5 @@ struct IconBubble: View {
             .font(.system(size: size * 0.48))
             .frame(width: size, height: size)
             .background(Color(hex: color).opacity(0.22), in: Circle())
-            .overlay(Circle().strokeBorder(Color(hex: color).opacity(0.35), lineWidth: 1))
     }
 }

@@ -18,9 +18,8 @@ struct MoreView: View {
             List {
                 Section {
                     HStack(spacing: 14) {
-                        Text(String(store.state.settings.name.prefix(1)))
-                            .font(.title.weight(.bold)).foregroundStyle(.black)
-                            .frame(width: 58, height: 58).background(Color.appAccent.gradient, in: Circle())
+                        Marca(size: 34, ink: Color.appAccent.mix(.black, 0.85), coin: .white)
+                            .frame(width: 58, height: 58).background(Color.appAccent, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                         VStack(alignment: .leading) {
                             Text(store.state.settings.name).font(.title3.weight(.bold))
                             AmountText(value: store.netWorth, font: .subheadline)

@@ -32,6 +32,12 @@ struct WidgetData: Codable {
     var daysLeft: Int?
     /// lo disponible es el tope de la semana (plan de ahorro), no el del mes
     var weekly: Bool?
+    var weekBudget: Double?
+    var weekSpent: Double?
+    /// lunes a domingo
+    var weekDays: [Double]?
+    var saveKept: Double?
+    var saveTarget: Double?
 
     /// el servidor de casa (solo se llega por Tailscale y solo responde a los aparatos de David)
     static let server = URL(string: "http://100.99.241.98:8790/caudal/widget")!
@@ -80,7 +86,8 @@ struct WidgetData: Codable {
                Cat(name: "Transporte", icon: "⛽️", color: "#7ac8ff", total: 80), Cat(name: "Ocio", icon: "🎮", color: "#b39cff", total: 45)],
         positions: [Pos(name: "MSCI World", value: 1200, change: 0.9), Pos(name: "Bitcoin", value: 399.82, change: -1.2)],
         recent: [Mov(title: "KFC", icon: "🍔", amount: -10.53, date: "2026-10-20"), Mov(title: "Monster", icon: "☕️", amount: -2, date: "2026-10-20")],
-        name: "David", mood: "happy", perDay: 14.20, left: 127.80, daysLeft: 9)
+        name: "David", perDay: 21.20, left: 84.80, daysLeft: 4, weekly: true,
+        weekBudget: 150, weekSpent: 65.20, weekDays: [12.4, 31, 21.8, 0, 0, 0, 0], saveKept: 560, saveTarget: 560)
 }
 
 enum WMoney {

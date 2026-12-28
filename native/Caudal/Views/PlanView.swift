@@ -34,12 +34,23 @@ struct WeekCard: View {
                     Text("Empieza el \(Day.header(p.start).lowercased())").font(.headline)
                     Text("\(eur(w.budget)) a la semana").font(.subheadline).foregroundStyle(.secondary)
                 } else {
-                    VStack(alignment: .leading, spacing: 2) {
-                        AmountText(value: abs(w.left), font: .system(size: 40, weight: .bold, design: .rounded), color: w.left < 0 ? .negative : nil)
-                        Text(w.left < 0 ? "te has pasado de \(eur(w.budget))"
-                             : "te quedan de \(eur(w.budget)) · \(eur(w.perDay)) al día")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                    HStack(spacing: 20) {
+                        CoinRing(value: w.left / max(w.budget, 0.01), size: 148, color: w.left < w.budget * 0.2 ? .orange : .appAccent,
+                                 track: .primary.opacity(0.08), coin: w.left < 0 ? .negative : .primary) {
+                            VStack(spacing: 0) {
+                                AmountText(value: abs(w.left), font: .system(size: 25, weight: .bold, design: .rounded), color: w.left < 0 ? .negative : nil)
+                                    .lineLimit(1).minimumScaleFactor(0.5)
+                                Text(w.left < 0 ? "de más" : "te quedan").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 12) {
+                            dato("Al día", eur(w.perDay))
+                            dato("Gastado", eur(w.spent))
+                            dato("Hasta el lunes", "\(w.daysLeft) \(w.daysLeft == 1 ? "día" : "días")")
+                        }
+                        Spacer(minLength: 0)
                     }
+                    .animation(Motion.layout, value: w.left)
                     WeekBars(week: w, today: today)
                 }
             }
@@ -51,6 +62,12 @@ struct WeekCard: View {
         .foregroundStyle(Color.primary)
         .card(20)
         .accessibilityElement(children: .combine)
+    }
+    private func dato(_ t: String, _ v: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(t).font(.caption).foregroundStyle(.secondary)
+            Text(v).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+        }
     }
 }
 
@@ -119,6 +136,9 @@ private struct SavingRow: View {
 struct PlanView: View {
     @Environment(Store.self) private var store
     @State private var pendingDelete: Int? = nil
+    @State private var avisos = PlanAvisos.on
+    @State private var hora = PlanAvisos.hora
+    @State private var openPay: String? = nil
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -129,6 +149,17 @@ struct PlanView: View {
                     let weeks = past(p)
                     if !weeks.isEmpty {
                         Section("Semanas anteriores") { ForEach(weeks) { row($0) } }
+                    }
+                }
+                if p.on {
+                    let pays = store.state.paydays()
+                    Section("Cada nómina") { ForEach(pays) { payday($0) } }
+                    Section("Avisos") {
+                        Toggle("Lo que me queda cada día", isOn: $avisos)
+                        if avisos {
+                            DatePicker("Hora", selection: Binding(get: { Day.cal.date(bySettingHour: hora / 60, minute: hora % 60, second: 0, of: Date()) ?? Date() },
+                                                                  set: { hora = Day.cal.component(.hour, from: $0) * 60 + Day.cal.component(.minute, from: $0) }), displayedComponents: .hourAndMinute)
+                        }
                     }
                 }
                 Section("Plan") {
@@ -163,6 +194,8 @@ struct PlanView: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Listo") { typing = false }.bold() } }
+        .onChange(of: avisos) { _, v in PlanAvisos.on = v; PlanAvisos.programar(store.state); if v { Task { await PlanAvisos.pedir(store.state) } } }
+        .onChange(of: hora) { _, v in PlanAvisos.hora = v; PlanAvisos.programar(store.state) }
         .onAppear { store.hideFAB = true }
         .onDisappear { store.hideFAB = false }
         .confirmationDialog("¿Seguro que quieres eliminar este tramo?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
@@ -174,6 +207,46 @@ struct PlanView: View {
     }
 
     // MARK: piezas
+
+    /// una nómina: lo que se guarda y lo acumulado; al tocarla, el reparto entero
+    private func payday(_ x: AppState.Payday) -> some View {
+        let open = openPay == x.id
+        return VStack(alignment: .leading, spacing: 12) {
+            Button { Haptic.select(); withAnimation(Motion.layout) { openPay = open ? nil : x.id } } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Day.header(x.date)).font(.body.weight(.semibold))
+                        Text("Guardas \(money(x.save))").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(money(x.total)).font(.body.weight(.bold)).monospacedDigit().foregroundStyle(Color.income)
+                        Text("en total").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(.tertiary).rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if open {
+                VStack(spacing: 7) {
+                    if x.net > 0 { line("Nómina", x.net) }
+                    line("Efectivo guardado", -(x.save - x.funds))
+                    if x.funds > 0 { line("A tus fondos", -x.funds) }
+                    if x.bills > 0 { line("Recibos y plazos", -x.bills) }
+                    line("Semanas", -x.weeks)
+                    if x.net > 0 { Divider(); line(x.free >= 0 ? "Margen" : "Falta", x.free, bold: true) }
+                }
+                .transition(.opacity)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+    private func money(_ v: Double) -> String { store.hideAmounts ? "•••• €" : Money.eur(v) }
+    private func line(_ t: String, _ v: Double, bold: Bool = false) -> some View {
+        HStack { Text(t).foregroundStyle(bold ? Color.primary : Color.secondary); Spacer(); Text(money(v)).monospacedDigit().foregroundStyle(bold && v < 0 ? Color.negative : Color.primary) }
+            .font(.subheadline.weight(bold ? .bold : .regular))
+    }
 
     private func row(_ w: WeekStatus) -> some View {
         VStack(alignment: .leading, spacing: 6) {

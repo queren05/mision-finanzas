@@ -1,0 +1,62 @@
+import Foundation
+import UserNotifications
+
+/// notificaciones del plan de ahorro: cada noche lo que queda, los lunes la semana nueva, el día de cobro y al pasar del 50, 80 y 100 %
+enum PlanAvisos {
+    private static let d = UserDefaults.standard
+    static var on: Bool {
+        get { d.object(forKey: "plan-avisos") as? Bool ?? true }
+        set { d.set(newValue, forKey: "plan-avisos") }
+    }
+    /// minutos desde las 00:00
+    static var hora: Int {
+        get { d.object(forKey: "plan-hora") as? Int ?? 20 * 60 + 30 }
+        set { d.set(newValue, forKey: "plan-hora") }
+    }
+
+    /// pide permiso la primera vez que hay plan
+    static func pedir(_ st: AppState) async {
+        guard on, st.plan?.on == true, !ProcessInfo.processInfo.arguments.contains("-tab") else { return }
+        let c = UNUserNotificationCenter.current()
+        guard await c.notificationSettings().authorizationStatus == .notDetermined else { return }
+        if (try? await c.requestAuthorization(options: [.alert, .sound])) == true { programar(st) }
+    }
+
+    /// quita los pendientes y los vuelve a poner con los números de ahora
+    static func programar(_ st: AppState) {
+        let c = UNUserNotificationCenter.current()
+        let avisos = on ? st.planNotices(today: Day.today, hour: hora / 60, minute: hora % 60, eur: Money.eur) : []
+        let ahora = Date()
+        var nuevos: [UNNotificationRequest] = []
+        for a in avisos {
+            var f = Day.cal.dateComponents([.year, .month, .day], from: Day.date(a.date))
+            f.hour = a.hour; f.minute = a.minute
+            guard let cuando = Day.cal.date(from: f), cuando > ahora else { continue }
+            nuevos.append(UNNotificationRequest(identifier: a.id, content: texto(a.title, a.body), trigger: UNCalendarNotificationTrigger(dateMatching: f, repeats: false)))
+        }
+        c.getPendingNotificationRequests { l in
+            let ids = Set(nuevos.map(\.identifier))
+            c.removePendingNotificationRequests(withIdentifiers: l.map(\.identifier).filter { $0.hasPrefix("plan-") && !ids.contains($0) })
+            for r in nuevos { c.add(r) }
+        }
+        if on { tope(st, c) }
+    }
+
+    /// avisa una vez por semana al pasar de cada marca
+    private static func tope(_ st: AppState, _ c: UNUserNotificationCenter) {
+        guard let p = st.plan, Day.today >= p.start, let w = st.week(of: Day.today), w.budget > 0 else { return }
+        let clave = "plan-tope-" + w.start
+        let marca = [100, 80, 50].first { w.spent >= w.budget * Double($0) / 100 } ?? 0
+        guard marca > d.integer(forKey: clave) else { return }
+        d.set(marca, forKey: clave)
+        let t = marca == 100 ? "Tope de la semana alcanzado" : "Llevas el \(marca) % de la semana"
+        let b = marca == 100 ? "Has gastado \(Money.eur(w.spent)) de \(Money.eur(w.budget))." : "Te quedan \(Money.eur(w.left)): \(Money.eur(w.perDay)) al día."
+        c.add(UNNotificationRequest(identifier: "aviso-" + clave + "-\(marca)", content: texto(t, b), trigger: UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)))
+    }
+
+    private static func texto(_ t: String, _ b: String) -> UNNotificationContent {
+        let x = UNMutableNotificationContent()
+        x.title = t; x.body = b; x.sound = .default
+        return x
+    }
+}

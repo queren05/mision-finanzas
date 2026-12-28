@@ -8,27 +8,25 @@ enum WLink {
     static func tab(_ t: String) -> URL { URL(string: "caudal://tab/\(t)")! }
 }
 
-/// fondo: oscuro con un brillo suave del color de la app
+/// fondo oscuro liso
 struct WBackground: View {
     var accent: String
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(wHex: "#221f2b"), Color(wHex: "#121116")], startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [Color(wHex: accent).opacity(0.32), .clear], center: .topTrailing, startRadius: 0, endRadius: 170)
-            RadialGradient(colors: [Color(wHex: "#8fc8ff").opacity(0.12), .clear], center: .bottomLeading, startRadius: 0, endRadius: 150)
+            Color(wHex: "#17131B")
         }
     }
 }
 
-/// Gotita con la cara de cómo va el mes
-struct WGotita: View {
+/// la C de Caudal, llena según lo que queda
+struct WMark: View {
     var d: WidgetData
-    var size: CGFloat = 44
-
+    var size: CGFloat = 40
     var body: some View {
-        GotitaStill(mood: Mood(rawValue: d.mood ?? "") ?? .happy, size: size, hat: d.mascotHat ?? "nada",
-                    color: Color(wHex: d.mascotColor ?? d.accent))
+        let v = (d.weekBudget ?? 0) > 0 ? 1 - (d.weekSpent ?? 0) / (d.weekBudget ?? 1) : 1
+        CoinRing(value: v, size: size, color: Color(wHex: d.accent), track: .white.opacity(0.14), coin: .white) { EmptyView() }
+            .accessibilityHidden(true)
     }
 }
 
@@ -98,7 +96,7 @@ struct WAllowanceSmall: View {
                     .foregroundStyle(Color(wHex: d.accent))
                     .lineSpacing(-2)
                 Spacer(minLength: 0)
-                WGotita(d: d, size: 46)
+                WMark(d: d, size: 38)
             }
             Spacer(minLength: 0)
             Text(WMoney.eur(left < 0 ? -left : (d.perDay ?? 0)))
@@ -150,7 +148,7 @@ struct WBalanceSmall: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top) {
-                Label("Patrimonio", systemImage: "drop.fill")
+                Label("Patrimonio", systemImage: "creditcard.fill")
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(Color(wHex: d.accent))
                 Spacer(minLength: 0)
@@ -177,7 +175,7 @@ struct WAccounts: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label("Cuentas", systemImage: "drop.fill").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Color(wHex: d.accent))
+                Label("Cuentas", systemImage: "creditcard.fill").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Color(wHex: d.accent))
                 Spacer()
                 Text(WMoney.eur(d.netWorth)).font(.system(size: 12, weight: .heavy, design: .rounded)).monospacedDigit()
             }
@@ -305,7 +303,7 @@ struct WLarge: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 10) {
-                WGotita(d: d, size: 48)
+                WMark(d: d, size: 44)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(d.name.map { "Hola, \($0)" } ?? "Hola").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Color(wHex: d.accent))
                     Text(WMoney.eur(d.netWorth)).font(.system(size: 24, weight: .heavy, design: .rounded)).minimumScaleFactor(0.6).lineLimit(1)
