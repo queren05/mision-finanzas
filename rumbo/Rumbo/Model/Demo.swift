@@ -24,11 +24,12 @@ enum Demo {
         sm.seen = smokeBadges.filter { badgeProgress($0, sm, Date()) >= 1 }.map(\.id)
         st.smoke = sm
         var y = YearState(); y.start = Day.add(Day.today, days: -60)
+        if !ProcessInfo.processInfo.arguments.contains("-antes") { for i in y.metas.indices { y.metas[i].from = nil } }
         for k in 0..<60 {
             let d = Day.add(Day.today, days: -k), h = (k * 37 + 11) % 10
             if k > 0 { y.set("food", d, h < 7) }
-            if k > 0 || true { y.set("pill:minoxidil", d, k == 0 ? true : h != 3) }
-            if k > 0 { y.set("pill:dutasterida", d, h != 3) }
+            if k > 0 || true { y.set("pill:minoxidil", d, k == 0 ? true : h != 3, time: k == 0 ? "09:12" : "22:0\(h)") }
+            y.set("pill:dutasterida", d, k == 0 ? true : h != 3, time: k == 0 ? "09:12" : "22:0\(h)")
         }
         func gym(_ t: String, _ k: Int) { y.workouts.append(GymParser.parse(t, date: Day.add(Day.today, days: -k), weight: 75)) }
         gym("Press banca 4x10 con 45 kg, jalón al pecho 3x12 con 50 y 20 min de cinta", 0)

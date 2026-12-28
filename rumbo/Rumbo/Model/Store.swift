@@ -24,7 +24,11 @@ final class Store {
     init() {
         if let d = try? Data(contentsOf: url), let st = try? JSONDecoder().decode(RState.self, from: d) { s = st } else { s = Store.starter() }
         UNUserNotificationCenter.current().delegate = NotiDelegate.shared
-        // quita las tarjetas y pestañas que ya no existen
+        if !UserDefaults.standard.bool(forKey: "pastillas-23dic") && !ProcessInfo.processInfo.arguments.contains("-demo") {
+            s.year.startNotes()
+            saveNow()
+            UserDefaults.standard.set(true, forKey: "pastillas-23dic")
+        }
         if !UserDefaults.standard.bool(forKey: "restaurado-24oct") && !ProcessInfo.processInfo.arguments.contains("-demo") {
             Store.restoreLost(&s)
             saveNow()

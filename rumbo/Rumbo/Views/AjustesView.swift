@@ -21,6 +21,7 @@ struct MetasEditor: View {
                     }
                     if m.on {
                         if m.source != .money && m.source != .smoke { Stepper(m.perWeek >= 7 ? "Todos los días" : "\(m.perWeek) \(m.perWeek == 1 ? "día" : "días") por semana", value: $m.perWeek, in: 1...7) }
+                        DatePicker("Empieza", selection: Binding(get: { Day.date(m.from ?? store.s.year.start) }, set: { m.from = Day.str($0) }), displayedComponents: .date)
                         HStack(spacing: 10) {
                             ForEach(Self.colors, id: \.self) { c in
                                 Button { Haptic.select(); m.color = c } label: { Circle().fill(Color(hex: c)).frame(width: 28, height: 28).overlay(Circle().strokeBorder(Color.primary, lineWidth: m.color == c ? 3 : 0)) }.buttonStyle(.plain)

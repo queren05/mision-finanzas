@@ -31,9 +31,10 @@ struct HoyView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     header.appear(0)
-                    ForEach(Array(store.s.year.active.enumerated()), id: \.element.id) { i, m in
+                    ForEach(Array(store.s.year.active(on: Day.today).enumerated()), id: \.element.id) { i, m in
                         MetaCard(meta: m).appear(0.04 * Double(i + 1))
                     }
+                    if store.s.year.active.contains(where: { !$0.started(Day.today) }) { soon.appear(0.2) }
                     if !vital.isEmpty { vitals.appear(0.25) }
                     WinsCard().appear(0.28)
                     NavigationLink { YearView() } label: { YearCard() }.buttonStyle(PressableStyle(scale: 0.97)).appear(0.3)
@@ -65,6 +66,31 @@ struct HoyView: View {
                 before = n
             }
         }
+    }
+
+    /// los que aún no han empezado
+    private var soon: some View {
+        let l = store.s.year.active.filter { !$0.started(Day.today) }, first = l.compactMap(\.from).min() ?? Day.today
+        let n = Day.cal.dateComponents([.day], from: Day.date(Day.today), to: Day.date(first)).day ?? 0
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(n == 1 ? "Empiezas mañana" : "Empiezas en \(n) días").font(.headline)
+                Spacer()
+                Text(Day.header(first)).font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(l) { m in
+                NavigationLink(value: m) {
+                    HStack(spacing: 12) {
+                        Image(systemName: m.icon).font(.footnote.weight(.bold)).foregroundStyle(Color(hex: m.color)).frame(width: 32, height: 32).background(Color(hex: m.color).opacity(0.18), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        Text(m.name).font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text(m.source == .money ? "Cada semana" : m.perWeek >= 7 ? "Todos los días" : "\(m.perWeek) días por semana").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(Color.primary)
+                }
+            }
+        }
+        .card(18)
     }
 
     private func reload() async { await store.syncYear(); let v = await VitalLink.today(); withAnimation { vital = v } }
@@ -103,7 +129,7 @@ struct HoyView: View {
 
     private func cheer(_ n: Int, _ t: Int) -> String {
         if n == t && t > 0 { return "Lo has hecho todo. Mañana, más." }
-        let top = store.s.year.active.map { ($0, store.streak($0)) }.max { $0.1 < $1.1 }
+        let top = store.s.year.active(on: Day.today).map { ($0, store.streak($0)) }.max { $0.1 < $1.1 }
         if let top, top.1 >= 2 { return "\(top.0.name): \(top.1) \(top.0.perWeek >= 7 && top.0.source != .money ? "días seguidos" : "semanas seguidas"). No lo sueltes." }
         return n == 0 ? "Empieza por el más fácil." : "Te \(t - n == 1 ? "queda uno" : "quedan \(t - n)")."
     }
@@ -165,28 +191,42 @@ struct MetaCard: View {
         }
     }
 
+    /// « a las 22:14», si se marcó hoy
+    private func at(_ ids: [String]) -> String { ids.compactMap { store.s.year.time($0, Day.today) }.max().map { " a las \($0)" } ?? "" }
+
+    /// un botón y ya: se marca al tocar y se quita al volver a tocar
+    private func one(_ d: Bool?, _ c: Color, _ ask: String, _ did: String, _ set: @escaping (Bool?) -> Void) -> some View {
+        let on = d == true
+        return Button { set(on ? nil : true) } label: {
+            Label(on ? did : ask, systemImage: on ? "checkmark" : "circle").font(.headline).monospacedDigit()
+                .foregroundStyle(on ? Color.black : c).contentTransition(.opacity)
+                .frame(maxWidth: .infinity).padding(.vertical, 14)
+                .background(on ? AnyShapeStyle(c) : AnyShapeStyle(c.opacity(0.18)), in: Capsule())
+        }
+        .buttonStyle(PressableStyle()).accessibilityAddTraits(on ? .isSelected : [])
+    }
+
     @ViewBuilder private func control(_ c: Color, _ d: Bool?) -> some View {
         switch meta.source {
-        case .hand: YesNo(value: d, color: c) { store.mark(meta.id, Day.today, $0) }
+        case .hand:
+            one(d, c, meta.id == "food" ? "He comido sano" : "Hecho", "Hecho\(at([meta.id]))") { store.mark(meta.id, Day.today, $0) }
         case .pills:
-            VStack(spacing: 10) {
-                ForEach(store.s.year.pills) { p in
-                    HStack(spacing: 10) {
-                        Text(p.name).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
-                        YesNo(value: store.s.year.mark("pill:" + p.id, Day.today), color: c) { store.mark("pill:" + p.id, Day.today, $0) }.frame(width: 178)
-                    }
+            let ids = store.s.year.pills.map { "pill:" + $0.id }
+            one(d, c, ids.count == 1 ? "Me la he tomado" : "Me las he tomado", (ids.count == 1 ? "Tomada" : "Tomadas") + at(ids)) { v in for i in ids { store.mark(i, Day.today, v) } }
+                .contextMenu {
+                    // por si un día solo te tomas una
+                    if ids.count > 1 { ForEach(store.s.year.pills) { p in Button("Solo \(p.name)") { for q in store.s.year.pills { store.mark("pill:" + q.id, Day.today, q.id == p.id) } } } }
                 }
-            }
         case .gym:
             Button { Haptic.tap(); Router.shared.open("gimnasio") } label: {
-                Label(d == true ? "Entreno apuntado" : "Apuntar entreno", systemImage: d == true ? "checkmark" : "plus").font(.subheadline.weight(.bold)).foregroundStyle(d == true ? Color.black : c)
-                    .frame(maxWidth: .infinity).padding(.vertical, 11).background(d == true ? AnyShapeStyle(c) : AnyShapeStyle(c.opacity(0.18)), in: Capsule())
+                Label(d == true ? "Entreno apuntado" : "Apuntar entreno", systemImage: d == true ? "checkmark" : "plus").font(.headline).foregroundStyle(d == true ? Color.black : c)
+                    .frame(maxWidth: .infinity).padding(.vertical, 14).background(d == true ? AnyShapeStyle(c) : AnyShapeStyle(c.opacity(0.18)), in: Capsule())
             }
             .buttonStyle(PressableStyle())
         case .smoke:
             Button { Haptic.tap(); Router.shared.open("humo") } label: {
-                Label(d == true ? "Hoy, sin fumar" : d == false ? "Hoy has fumado" : "Abrir Sin humo", systemImage: d == true ? "checkmark" : "wind").font(.subheadline.weight(.bold)).foregroundStyle(d == true ? Color.black : c)
-                    .frame(maxWidth: .infinity).padding(.vertical, 11).background(d == true ? AnyShapeStyle(c) : AnyShapeStyle(c.opacity(0.18)), in: Capsule())
+                Label(d == true ? "Hoy, sin fumar" : d == false ? "Hoy has fumado" : "Abrir Sin humo", systemImage: d == true ? "checkmark" : "wind").font(.headline).foregroundStyle(d == true ? Color.black : c)
+                    .frame(maxWidth: .infinity).padding(.vertical, 14).background(d == true ? AnyShapeStyle(c) : AnyShapeStyle(c.opacity(0.18)), in: Capsule())
             }
             .buttonStyle(PressableStyle())
         case .money:
@@ -200,26 +240,6 @@ struct MetaCard: View {
                 .frame(height: 10)
             }
         }
-    }
-}
-
-/// Sí y No; volver a tocar lo quita
-struct YesNo: View {
-    var value: Bool?
-    var color: Color
-    var set: (Bool?) -> Void
-    var body: some View {
-        HStack(spacing: 8) { button("Sí", "checkmark", true); button("No", "xmark", false) }
-    }
-    private func button(_ t: String, _ icon: String, _ v: Bool) -> some View {
-        let on = value == v
-        return Button { set(on ? nil : v) } label: {
-            Label(t, systemImage: icon).font(.subheadline.weight(.bold))
-                .foregroundStyle(on ? (v ? Color.black : Color.white) : Color.primary.opacity(0.8))
-                .frame(maxWidth: .infinity).padding(.vertical, 11)
-                .background(on ? (v ? color : Color.negative.opacity(0.75)) : Color.primary.opacity(0.08), in: Capsule())
-        }
-        .buttonStyle(PressableStyle()).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -417,7 +437,7 @@ struct MetaDetail: View {
                         box(m.source == .money ? (store.s.year.money.done[YearState.monday(Day.today)] == false ? "No" : "En marcha") : "\(store.week(m))/\(m.perWeek)", "esta semana", "calendar", c)
                     }
                     if m.source != .money { calendar(m, c) }
-                    if m.source == .pills { pills }
+                    if m.source == .pills { log; pills }
                     if m.source == .money { weeks(c) }
                 }
                 .frame(maxWidth: 700).frame(maxWidth: .infinity)
@@ -462,7 +482,7 @@ struct MetaDetail: View {
                 ForEach(Array(["L", "M", "X", "J", "V", "S", "D"].enumerated()), id: \.offset) { _, l in Text(l).font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
                 ForEach(rows, id: \.self) { d in
                     if d >= month && d < next {
-                        let v = store.done(m, d), edit = m.source != .smoke && d <= Day.today
+                        let v = store.done(m, d), edit = m.source != .smoke && d <= Day.today && m.started(d)
                         Button { if edit { Haptic.tap(); day = d } } label: {
                             Text(String(Int(d.suffix(2)) ?? 0)).font(.subheadline.weight(d == Day.today ? .heavy : .medium)).monospacedDigit()
                                 .foregroundStyle(v == true ? Color.black : d > Day.today ? Color.secondary.opacity(0.5) : Color.primary)
@@ -472,6 +492,31 @@ struct MetaDetail: View {
                         }
                         .buttonStyle(.plain)
                     } else { Color.clear.frame(height: 40) }
+                }
+            }
+        }
+        .card()
+    }
+
+    /// las últimas tomas con su hora
+    private var log: some View {
+        let days = (0..<14).map { Day.add(Day.today, days: -$0) }.filter { d in store.s.year.pills.contains { store.s.year.mark("pill:" + $0.id, d) != nil } }
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Últimas tomas").font(.headline)
+            ForEach(days, id: \.self) { d in
+                HStack(alignment: .top) {
+                    Text(Day.header(d)).font(.subheadline.weight(.semibold))
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 3) {
+                        ForEach(store.s.year.pills) { p in
+                            if let v = store.s.year.mark("pill:" + p.id, d) {
+                                HStack(spacing: 6) {
+                                    Text(v ? "\(p.name)\(store.s.year.time("pill:" + p.id, d).map { ", \($0)" } ?? "")" : "\(p.name), no").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                                    Image(systemName: v ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundStyle(v ? Color.income : Color.negative)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

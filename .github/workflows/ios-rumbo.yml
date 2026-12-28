@@ -78,7 +78,7 @@ jobs:
           shot -demo -tab humo; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/8-sin-humo.png"
           shot -demo -ano; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/9-mi-ano.png"
           shot -demo -meta pills; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/10-pastillas.png"
-          shot -tab hoy; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/11-vacia.png"
+          xcrun simctl uninstall "$DEV" es.david.rumbo; xcrun simctl install "$DEV" "$APP"; shot -tab hoy; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/11-vacia.png"
           ls -la "$GITHUB_WORKSPACE/out"
 
       - name: Guardar el .ipa y las capturas

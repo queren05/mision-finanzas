@@ -124,12 +124,12 @@ extension Store {
 
     /// los propósitos que cuentan hoy y cuántos van
     var todayScore: (done: Int, total: Int) {
-        let l = s.year.active.filter { $0.source != .money }
+        let l = s.year.active(on: Day.today).filter { $0.source != .money }
         return (l.filter { done($0) == true }.count, l.count)
     }
 
     func mark(_ id: String, _ day: String, _ v: Bool?) {
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { s.year.set(id, day, v) }
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { s.year.set(id, day, v, time: day == Day.today ? Day.time(Date()) : nil) }
         if v == true { Haptic.success() } else { Haptic.tap() }
         if day == Day.today { scheduleYear() }
     }
@@ -159,7 +159,7 @@ extension Store {
         let c = UNUserNotificationCenter.current()
         c.setNotificationCategories([
             UNNotificationCategory(identifier: "propositos", actions: [
-                UNNotificationAction(identifier: "PASTILLAS", title: "Pastillas tomadas", options: []),
+                UNNotificationAction(identifier: "PASTILLAS", title: "Me las he tomado", options: []),
                 UNNotificationAction(identifier: "COMIDA", title: "He comido sano", options: []),
                 UNNotificationAction(identifier: "TODO", title: "Las dos cosas", options: []),
             ], intentIdentifiers: [], options: []),
@@ -176,25 +176,26 @@ extension Store {
             n.title = t; n.body = b; n.sound = .default; n.categoryIdentifier = cat; n.userInfo = ["year": day]
             c.add(UNNotificationRequest(identifier: id, content: n, trigger: UNCalendarNotificationTrigger(dateMatching: f, repeats: false)))
         }
-        let best = s.year.active.filter { $0.perWeek >= 7 }.map { ($0, streak($0)) }.max { $0.1 < $1.1 }
+        let best = s.year.active(on: Day.today).filter { $0.perWeek >= 7 }.map { ($0, streak($0)) }.max { $0.1 < $1.1 }
         for k in 0..<7 {
             let d = Day.add(Day.today, days: k)
             // hoy, solo lo que falta por contestar
-            let left = s.year.active.filter { $0.source != .money && $0.source != .smoke && $0.perWeek >= 5 && (k > 0 || done($0) == nil) }
+            let left = s.year.active(on: d).filter { $0.source != .money && $0.source != .smoke && $0.perWeek >= 5 && (k > 0 || done($0) == nil) }
             if left.isEmpty { continue }
             let extra = best.map { $0.1 >= 2 ? " \($0.0.name): llevas \($0.1 + k) días." : "" } ?? ""
             add("year-\(k)", d, s.year.hour, "¿Qué tal el día?", left.map(\.name).joined(separator: " · ") + "." + extra, cat: "propositos")
         }
         let sun = Day.add(YearState.monday(Day.today), days: 6)
-        add("year-domingo", sun, 20 * 60, "Tu semana", s.year.active.filter { $0.source != .money }.map { "\($0.name) \(week($0))/\($0.perWeek)" }.joined(separator: " · "))
+        add("year-domingo", sun, 20 * 60, "Tu semana", s.year.active(on: Day.today).filter { $0.source != .money }.map { "\($0.name) \(week($0))/\($0.perWeek)" }.joined(separator: " · "))
         for p in s.year.pills { if let e = p.ends { add("year-caja-" + p.id, Day.add(e, days: -10), 12 * 60, "Quedan 10 días de \(p.name.lowercased())", "La caja llega hasta el \(Day.header(e))." ) } }
     }
 
     /// botones del aviso
     func answer(_ action: String, _ info: [AnyHashable: Any]) {
         guard let day = info["year"] as? String else { return }
-        if action == "PASTILLAS" || action == "TODO" { for p in s.year.pills { s.year.set("pill:" + p.id, day, true) } }
-        if action == "COMIDA" || action == "TODO" { s.year.set("food", day, true) }
+        let hora = day == Day.today ? Day.time(Date()) : nil
+        if action == "PASTILLAS" || action == "TODO" { for p in s.year.pills { s.year.set("pill:" + p.id, day, true, time: hora) } }
+        if action == "COMIDA" || action == "TODO" { s.year.set("food", day, true, time: hora) }
         if action == UNNotificationDefaultActionIdentifier { Router.shared.open("hoy") }
         saveNow(); scheduleYear()
     }

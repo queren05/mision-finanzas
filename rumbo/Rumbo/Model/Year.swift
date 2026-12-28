@@ -13,12 +13,16 @@ struct Meta: Codable, Identifiable, Hashable {
     var perWeek: Int = 7
     var source: Source = .hand
     var on: Bool = true
+    /// primer día que cuenta (sin poner: desde siempre)
+    var from: String? = nil
+    func started(_ day: String) -> Bool { day >= (from ?? "") }
 
+    static let year = "2027-01-01"
     static let defaults: [Meta] = [
-        Meta(id: "gym", name: "Gimnasio", icon: "dumbbell.fill", color: "#8cc2ff", perWeek: 3, source: .gym),
-        Meta(id: "smoke", name: "Sin fumar", icon: "wind", color: "#86ddb4", source: .smoke),
-        Meta(id: "food", name: "Comer sano", icon: "fork.knife", color: "#ffa983", perWeek: 5),
-        Meta(id: "pills", name: "Pastillas", icon: "pills.fill", color: "#bfaeff", source: .pills),
+        Meta(id: "gym", name: "Gimnasio", icon: "dumbbell.fill", color: "#8cc2ff", perWeek: 3, source: .gym, from: year),
+        Meta(id: "smoke", name: "Sin fumar", icon: "wind", color: "#86ddb4", source: .smoke, from: year),
+        Meta(id: "food", name: "Comer sano", icon: "fork.knife", color: "#ffa983", perWeek: 5, from: year),
+        Meta(id: "pills", name: "Pastillas", icon: "pills.fill", color: "#bfaeff", source: .pills, from: "2026-12-23"),
         Meta(id: "money", name: "Ahorro", icon: "eurosign.circle.fill", color: "#f6c850", perWeek: 1, source: .money),
     ]
 }
@@ -54,6 +58,8 @@ struct YearState: Codable, Hashable {
     var metas: [Meta] = Meta.defaults
     /// «propósito|día» → 1 sí, 0 no
     var marks: [String: Int] = [:]
+    /// a qué hora se marcó (misma clave que `marks`)
+    var times: [String: String] = [:]
     var pills: [Pill] = [Pill(id: "minoxidil", name: "Minoxidil", count: 100, from: "2026-12-23"), Pill(id: "dutasterida", name: "Dutasterida")]
     var wins: [Win] = []
     var workouts: [Workout] = []
@@ -74,7 +80,7 @@ struct YearState: Codable, Hashable {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self), x = YearState()
         func v<T: Decodable>(_ k: CodingKeys, _ def: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? def }
-        metas = v(.metas, x.metas); marks = v(.marks, [:]); pills = v(.pills, x.pills); wins = v(.wins, []); workouts = v(.workouts, [])
+        metas = v(.metas, x.metas); marks = v(.marks, [:]); times = v(.times, [:]); pills = v(.pills, x.pills); wins = v(.wins, []); workouts = v(.workouts, [])
         healthDays = v(.healthDays, []); money = v(.money, x.money); food = v(.food, x.food); start = v(.start, x.start)
         notify = v(.notify, true); hour = v(.hour, x.hour); weight = v(.weight, x.weight); seen = v(.seen, []); health = v(.health, false)
     }
@@ -84,10 +90,22 @@ struct YearState: Codable, Hashable {
     // MARK: marcar
 
     func mark(_ id: String, _ day: String) -> Bool? { marks[id + "|" + day].map { $0 == 1 } }
-    mutating func set(_ id: String, _ day: String, _ v: Bool?) { marks[id + "|" + day] = v.map { $0 ? 1 : 0 } }
+    func time(_ id: String, _ day: String) -> String? { times[id + "|" + day] }
+    mutating func set(_ id: String, _ day: String, _ v: Bool?, time: String? = nil) {
+        marks[id + "|" + day] = v.map { $0 ? 1 : 0 }
+        times[id + "|" + day] = v == true ? time : nil
+    }
+    /// las pastillas ya iban desde el 23 de diciembre, todos los días hasta el 28; lo demás empieza el 1 de enero
+    mutating func startNotes() {
+        for i in metas.indices where metas[i].from == nil { metas[i].from = Meta.defaults.first { $0.id == metas[i].id }?.from }
+        for p in pills where p.id == "minoxidil" || p.id == "dutasterida" {
+            for d in 23...28 where mark("pill:" + p.id, "2026-12-\(d)") == nil { set("pill:" + p.id, "2026-12-\(d)", true) }
+        }
+    }
 
     /// hecho, no hecho o sin decir. `smoke`: qué pasó ese día según Sin humo
     func done(_ m: Meta, _ day: String, smoke: (String) -> Bool?) -> Bool? {
+        guard m.started(day) else { return nil }
         switch m.source {
         case .hand: return mark(m.id, day)
         case .smoke: return smoke(day)
@@ -102,6 +120,8 @@ struct YearState: Codable, Hashable {
         case .money: return money.done[YearState.monday(day)]
         }
     }
+    /// los que ya cuentan ese día
+    func active(on day: String) -> [Meta] { active.filter { $0.started(day) } }
 
     static func monday(_ d: String) -> String { Day.add(d, days: -((Day.cal.component(.weekday, from: Day.date(d)) + 5) % 7)) }
 
@@ -140,7 +160,7 @@ struct YearState: Codable, Hashable {
 
     /// 0…1: cuánto se hizo ese día (para los cuadritos del año)
     func level(_ day: String, smoke: (String) -> Bool?) -> Double {
-        let l = active.filter { $0.source != .money }
+        let l = active(on: day).filter { $0.source != .money }
         let d = l.filter { done($0, day, smoke: smoke) == true }.count
         // los de varios días por semana no restan si ese día no tocaba
         let tocan = l.filter { $0.perWeek >= 7 || done($0, day, smoke: smoke) != nil }.count

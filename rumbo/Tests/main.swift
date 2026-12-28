@@ -22,6 +22,7 @@ igual("primera vez", [a].change(a.items[0], before: a) == nil, true)
 
 // rachas
 var y = YearState(); let nada: (String) -> Bool? = { _ in nil }
+for i in y.metas.indices { y.metas[i].from = nil }
 let food = y.metas[2], daily = Meta(id: "x", name: "X", icon: "", color: "")
 for d in 1...10 { y.set("x", String(format: "2027-01-%02d", d), true) }
 igual("racha", y.streak(daily, today: "2027-01-10", smoke: nada), 10)
@@ -49,6 +50,18 @@ let ds = try! JSONDecoder().decode([Deseo].self, from: Data(js.utf8))
 igual("deseo", ds[0].historial.count, 2); igual("bajada", ds[0].senal, .minimo(10)); igual("dominio", ds[0].dominio, "tienda.es")
 igual("se guarda el deseo", try! JSONDecoder().decode([Deseo].self, from: JSONEncoder().encode(ds)), ds)
 igual("enlace en un texto", Deseo.enlace("Mira esto: https://amzn.eu/d/abc123 me encanta"), "https://amzn.eu/d/abc123")
+
+// lo que ya iba desde diciembre
+var z = YearState(); z.startNotes()
+igual("pastillas desde el 23", z.streak(z.metas[3], today: "2026-12-28", smoke: nada), 6)
+igual("mañana sin marcar", z.streak(z.metas[3], today: "2026-12-29", smoke: nada), 6)
+igual("antes del 23 nada", z.done(z.metas[3], "2026-12-22", smoke: nada), nil)
+igual("lo demás no cuenta aún", z.active(on: "2026-12-29").map(\.id), ["pills", "money"])
+igual("en enero, todo", z.active(on: "2027-01-01").count, 5)
+z.set("food", "2026-12-29", true); igual("comer, antes de enero", z.done(z.metas[2], "2026-12-29", smoke: nada), nil)
+z.set("pill:minoxidil", "2026-12-29", true, time: "22:14"); igual("hora", z.time("pill:minoxidil", "2026-12-29"), "22:14")
+z.set("pill:minoxidil", "2026-12-29", nil); igual("hora fuera", z.time("pill:minoxidil", "2026-12-29"), nil)
+igual("fumar en diciembre", z.streak(z.metas[1], today: "2026-12-29", smoke: { _ in true }), 0)
 
 // comida
 igual("ids", Set(Recipes.all.map(\.id)).count, Recipes.all.count)
