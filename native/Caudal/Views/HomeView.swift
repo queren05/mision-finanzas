@@ -298,20 +298,6 @@ struct HomeView: View {
     private var accountsStrip: some View {
         let style = store.state.accountsStyle
         return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Cuentas").font(.title3.weight(.bold))
-                Spacer()
-                Menu {
-                    Picker("Estilo", selection: Binding(get: { store.state.accountsStyle }, set: { v in Haptic.select(); withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { store.state.accountsStyle = v } })) {
-                        ForEach(HomeView.accountStyles, id: \.id) { Label($0.name, systemImage: $0.icon).tag($0.id) }
-                    }
-                    Button { customizing = true } label: { Label("Ordenar cuentas", systemImage: "arrow.up.arrow.down") }
-                } label: {
-                    Image(systemName: HomeView.accountStyles.first { $0.id == style }?.icon ?? "square.grid.2x2")
-                        .font(.subheadline.weight(.semibold)).frame(width: 34, height: 34)
-                        .background(Color.cardBG, in: Circle())
-                }
-            }
             switch style {
             case "cuadricula":
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
