@@ -15,7 +15,7 @@ import WidgetKit
     }
     var body: some Scene {
         WindowGroup {
-            Group { if casa.token == nil { Entrada() } else { Raiz() } }
+            Group { if casa.token == nil { Entrada().transition(.opacity) } else { Raiz().transition(.opacity.combined(with: .scale(scale: 1.04))) } }.animation(.smooth(duration: 0.45), value: casa.token == nil)
                 .environmentObject(casa).fontDesign(.rounded).tint(Color.acento).preferredColorScheme(.dark)
                 .onOpenURL { casa.abre($0) }
                 .onChange(of: fase) { _, f in if f == .background { WidgetCenter.shared.reloadAllTimelines() } }
@@ -28,23 +28,33 @@ struct Raiz: View {
     @EnvironmentObject private var casa: Casa
     @Environment(\.scenePhase) private var fase
     @Namespace private var ns
-    @State private var muestra = false
+    @State private var muestra = false; @State private var vistas: Set<Pestana> = [.inicio]
+    @Environment(\.accessibilityReduceMotion) private var quieto
+    private func sitio(_ p: Pestana) -> Int { Pestana.allCases.firstIndex(of: p) ?? 0 }
+    @ViewBuilder private func pantalla(_ p: Pestana) -> some View {
+        switch p {
+        case .inicio: Inicio()
+        case .pedir: Pedir()
+        case .descargas: Bajando()
+        case .biblioteca: Biblioteca()
+        case .servidor: Sala()
+        }
+    }
+    private func globo(_ p: Pestana) -> Int { p == .descargas ? casa.descargas?.lista.count ?? 0 : p == .inicio ? casa.peticiones.count : 0 }
     var body: some View {
         ZStack(alignment: .bottom) {
-            Group {
-                switch casa.tab {
-                case .inicio: Inicio()
-                case .pedir: Pedir()
-                case .descargas: Bajando()
-                case .biblioteca: Biblioteca()
-                case .servidor: Sala()
+            ForEach(Pestana.allCases) { p in
+                if vistas.contains(p) || p == casa.tab {
+                    let si = p == casa.tab
+                    pantalla(p).opacity(si ? 1 : 0).offset(x: si || quieto ? 0 : (sitio(p) < sitio(casa.tab) ? -34 : 34)).scaleEffect(si || quieto ? 1 : 0.985)
+                        .allowsHitTesting(si).accessibilityHidden(!si).zIndex(si ? 1 : 0).transition(.opacity)
                 }
-            }
+            }.animation(.smooth(duration: 0.3), value: casa.tab)
             if muestra, let a = casa.aviso {
-                Text(a).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.vertical, 13).cristal(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .padding(.horizontal, 24).padding(.bottom, 82).transition(.move(edge: .bottom).combined(with: .opacity)).onTapGesture { withAnimation { muestra = false } }
+                HStack(spacing: 10) { Image(systemName: casa.avisoMal ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").foregroundStyle(casa.avisoMal ? Color.ojo : Color.bien).symbolEffect(.bounce, value: a); Text(a).font(.subheadline.weight(.semibold)).contentTransition(.opacity) }.padding(.horizontal, 20).padding(.vertical, 13).cristal(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .padding(.horizontal, 24).padding(.bottom, 82).transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.9))).zIndex(5).onTapGesture { withAnimation { muestra = false } }
             }
-            barra
+            barra.zIndex(6)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .task(id: "\(casa.tab.rawValue)-\(fase == .active)") {
@@ -56,6 +66,7 @@ struct Raiz: View {
             withAnimation(.spring(duration: 0.4)) { muestra = true }; UIAccessibility.post(notification: .announcement, argument: a)
             Task { try? await Task.sleep(for: .seconds(max(3, Double(a.count) * 0.065))); if casa.aviso == a { withAnimation { muestra = false }; casa.aviso = nil } }
         }
+        .onChange(of: casa.tab) { a, b in vistas.formUnion([a, b]) }
         .sheet(item: $casa.subida) { EligeTitulo(t: $0) }
     }
     private var barra: some View {
@@ -63,7 +74,7 @@ struct Raiz: View {
             ForEach(Pestana.allCases) { t in
                 let si = t == casa.tab
                 Button { if !si { Toque.elige(); casa.tab = t } } label: {
-                    VStack(spacing: 3) { Image(systemName: t.icono).font(.system(size: 19, weight: .semibold)).frame(height: 24); Text(t.nombre).font(.system(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7) }
+                    VStack(spacing: 3) { Image(systemName: t.icono).font(.system(size: 19, weight: .semibold)).symbolVariant(si ? .fill : .none).symbolEffect(.bounce, value: si).frame(height: 24).overlay(alignment: .topTrailing) { if globo(t) > 0 { Text("\(globo(t))").font(.system(size: 10, weight: .heavy, design: .rounded)).monospacedDigit().contentTransition(.numericText()).foregroundStyle(.black).padding(.horizontal, 5).frame(minWidth: 16, minHeight: 16).background(t == .inicio ? Color.rosa : Color.acento, in: Capsule()).offset(x: 11, y: -5).transition(.scale) } }.animation(.spring(duration: 0.4, bounce: 0.4), value: globo(t)); Text(t.nombre).font(.system(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7) }
                         .foregroundStyle(si ? Color.acento : Color.primary).frame(maxWidth: .infinity).frame(height: 54)
                         .background { if si { Capsule().fill(Color.primary.opacity(0.13)).matchedGeometryEffect(id: "t", in: ns) } }.contentShape(Capsule())
                 }.buttonStyle(.plain).accessibilityAddTraits(si ? [.isSelected] : [])
@@ -77,8 +88,8 @@ struct Entrada: View {
     @State private var u = ""; @State private var c = ""; @State private var e: String?; @State private var va = false
     var body: some View {
         VStack(spacing: 18) {
-            Spacer(); Marca(size: 84)
-            Text("Querenserver").font(.largeTitle.weight(.heavy))
+            Spacer(); Marca(size: 84).entra(0)
+            Text("Querenserver").font(.largeTitle.weight(.heavy)).entra(1)
             Text("Entra con tu usuario de Jellyfin.").foregroundStyle(.secondary)
             VStack(spacing: 0) {
                 TextField("Usuario", text: $u).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled().frame(height: 54)

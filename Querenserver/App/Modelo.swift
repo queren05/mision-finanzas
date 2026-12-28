@@ -97,6 +97,7 @@ enum Pestana: String, CaseIterable, Identifiable {
     @Published var tab: Pestana = .inicio
     @Published var orden = "gb"
     @Published var aviso: String?
+    var avisoMal = false
     @Published var sinRed: String?
     @Published var subida: Subida?
 
@@ -196,11 +197,11 @@ enum Pestana: String, CaseIterable, Identifiable {
         var d = mas; d["accion"] = accion
         do {
             let r: [String: String] = try await pide("/api/accion", try JSONSerialization.data(withJSONObject: d), espera: 200)
-            aviso = r["ok"]; UINotificationFeedbackGenerator().notificationOccurred(.success)
+            avisoMal = false; aviso = r["ok"]; UINotificationFeedbackGenerator().notificationOccurred(.success)
             for n in ["pesados", "reparto", "atascadas", "peticiones"] { ultimo[n] = nil }
             await refresca(todo: true); return true
         } catch is CancellationError { return false }
-        catch { aviso = error.localizedDescription; UINotificationFeedbackGenerator().notificationOccurred(.warning); return false }
+        catch { avisoMal = true; aviso = error.localizedDescription; UINotificationFeedbackGenerator().notificationOccurred(.warning); return false }
     }
     func entra(_ usuario: String, _ clave: String) async -> String? {
         do {
@@ -218,9 +219,9 @@ enum Pestana: String, CaseIterable, Identifiable {
     /// un .torrent elegido o compartido desde Safari
     func recibe(_ url: URL) async {
         let abierto = url.startAccessingSecurityScopedResource(); defer { if abierto { url.stopAccessingSecurityScopedResource() } }
-        guard let d = try? Data(contentsOf: url) else { aviso = "No puedo abrir ese archivo."; return }
-        if d.count > 10_485_760 { aviso = "Eso no es un .torrent: es demasiado grande."; return }
-        do { subida = try await pide("/api/torrent", d, tipo: "application/octet-stream", como: Subida.self) } catch { aviso = error.localizedDescription }
+        guard let d = try? Data(contentsOf: url) else { avisoMal = true; aviso = "No puedo abrir ese archivo."; return }
+        if d.count > 10_485_760 { avisoMal = true; aviso = "Eso no es un .torrent: es demasiado grande."; return }
+        do { subida = try await pide("/api/torrent", d, tipo: "application/octet-stream", como: Subida.self) } catch { avisoMal = true; aviso = error.localizedDescription }
     }
     func abre(_ url: URL) {
         if url.isFileURL { Task { await recibe(url) }; return }

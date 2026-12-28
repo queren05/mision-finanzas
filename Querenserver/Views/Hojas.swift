@@ -15,7 +15,7 @@ struct Hoja<C: View>: View {
                 c()
             }.padding(.horizontal, 20).padding(.bottom, 28)
         }
-        .background(Color.black).overlay(alignment: .topTrailing) { Button { cierra() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 38, height: 38).cristal(Circle()) }.buttonStyle(.plain).padding(14).accessibilityLabel("Cerrar") }
+        .background(Color.black).overlay(alignment: .topTrailing) { Button { cierra() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 38, height: 38).cristal(Circle()) }.buttonStyle(Toca()).padding(14).accessibilityLabel("Cerrar") }
         .presentationDragIndicator(.visible).presentationCornerRadius(30).presentationBackground(.black).fontDesign(.rounded).tint(Color.acento)
     }
 }
@@ -40,8 +40,8 @@ struct HojaFicha: View {
                         Espera { if x.tipo == "tv" { await trae() } else if await casa.orden("pedir", ["tipo": "movie", "id": x.id]) { cierra() } } label: { Text(x.tipo == "tv" ? "Elegir temporadas" : "Pedir") }.buttonStyle(Grande(tipo: e >= 4 && e <= 5 ? 1 : 0))
                     }
                 }
-            } else if let fallo { Text(fallo).foregroundStyle(Color.mal) } else { ProgressView().frame(maxWidth: .infinity).padding(30) }
-        }
+            } else if let fallo { Text(fallo).foregroundStyle(Color.mal) } else { VStack(alignment: .leading, spacing: 12) { ForEach(0..<4, id: \.self) { i in Capsule().frame(maxWidth: i == 3 ? 180 : .infinity).frame(height: 12) } }.foregroundStyle(Color.primary.opacity(0.13)).modifier(Brillo()).padding(.vertical, 10) }
+        }.animation(.smooth(duration: 0.35), value: f == nil)
         .task {
             if Casa.demo { f = Ficha(titulo: x.titulo, ano: x.ano, sinopsis: "Una historia de ejemplo para ver cómo queda la ficha con un texto de varias líneas, como los que vienen de verdad.", nota: 7.8, generos: ["Drama", "Intriga"], min: 118, estado: 1); return }
             do { f = try await casa.pide("/api/ficha?tipo=\(x.tipo)&id=\(x.id)") } catch is CancellationError {} catch { fallo = error.localizedDescription }
@@ -57,10 +57,10 @@ struct HojaFicha: View {
         Filas(t, id: \.id, sangria: 0) { x in
             Button { Toque.elige(); if si.contains(x.n) { si.remove(x.n) } else { si.insert(x.n) } } label: {
                 HStack { VStack(alignment: .leading, spacing: 2) { Text("Temporada \(x.n)").font(.headline); Text(Txt.junta(x.ano, Txt.cuantos(x.caps, "capítulo", "capítulos"), est[x.estado])).font(.subheadline).foregroundStyle(.secondary) }; Spacer()
-                    if x.estado < 2 { Image(systemName: si.contains(x.n) ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(si.contains(x.n) ? Color.acento : Color.secondary) } }.contentShape(Rectangle())
-            }.buttonStyle(.plain).disabled(x.estado >= 2).accessibilityAddTraits(si.contains(x.n) ? .isSelected : [])
+                    if x.estado < 2 { Image(systemName: si.contains(x.n) ? "checkmark.circle.fill" : "circle").contentTransition(.symbolEffect(.replace)).font(.title2).foregroundStyle(si.contains(x.n) ? Color.acento : Color.secondary) } }.contentShape(Rectangle())
+            }.buttonStyle(Toca()).disabled(x.estado >= 2).accessibilityAddTraits(si.contains(x.n) ? .isSelected : [])
         }
-        if !l.isEmpty { Espera { if await casa.orden("pedir", ["tipo": "tv", "id": x.id, "temporadas": si.sorted()]) { cierra() } } label: { Text(si.isEmpty ? "Elige alguna" : "Pedir " + Txt.cuantos(si.count, "temporada", "temporadas")) }.buttonStyle(Grande()).disabled(si.isEmpty) }
+        if !l.isEmpty { Espera { if await casa.orden("pedir", ["tipo": "tv", "id": x.id, "temporadas": si.sorted()]) { cierra() } } label: { Text(si.isEmpty ? "Elige alguna" : "Pedir " + Txt.cuantos(si.count, "temporada", "temporadas")).contentTransition(.numericText()).animation(.smooth, value: si.count) }.buttonStyle(Grande()).disabled(si.isEmpty) }
     }
 }
 
@@ -150,10 +150,10 @@ struct EligeTitulo: View {
 
 struct Sala: View {
     @EnvironmentObject private var casa: Casa
-    @State private var ve: Direccion?; @State private var revisa = false; @State private var sale = false; @State private var apaga: Grupo?
+    @State private var ve: Direccion?; @State private var revisa = false; @State private var sale = false; @State private var apaga: Grupo?; @Namespace private var ns
     var body: some View {
         Pantalla(titulo: "Servidor") {
-            Button { Toque.suave(); revisa = true } label: { HStack(spacing: 14) { Redondo(icono: "checklist", color: .acento); VStack(alignment: .leading, spacing: 2) { Text("Revisar todo").font(.headline); Text("Servicios, internet, discos y copias").font(.subheadline).foregroundStyle(.secondary) }; Spacer(minLength: 0); Chevron() }.contentShape(Rectangle()).tarjeta(14) }.buttonStyle(Hunde(escala: 0.98))
+            Button { Toque.suave(); revisa = true } label: { HStack(spacing: 14) { Redondo(icono: "checklist", color: .acento); VStack(alignment: .leading, spacing: 2) { Text("Revisar todo").font(.headline); Text("Servicios, internet, discos y copias").font(.subheadline).foregroundStyle(.secondary) }; Spacer(minLength: 0); Chevron() }.contentShape(Rectangle()).tarjeta(14) }.buttonStyle(Hunde(escala: 0.98)).origen("revisa", ns, 22).entra(0)
             if let d = casa.direcciones {
                 Bloque(cab: Cabecera("Servicios"), pie: "Las direcciones de fuera necesitan Tailscale encendido.") { Filas(d.lista, id: \.id) { x in
                     let s = casa.servicios?.lista.first { $0.n == x.n }
@@ -161,9 +161,9 @@ struct Sala: View {
                         HStack(spacing: 14) { Logo(n: x.n)
                             VStack(alignment: .leading, spacing: 1) { Text(x.n).font(.headline); Group { Text("Casa \(d.lan):\(String(x.p))"); Text("Fuera \(d.fuera):\(String(x.p))") }.font(.footnote).foregroundStyle(.secondary).monospacedDigit() }
                             Spacer(minLength: 0); Circle().fill(s?.bien == false ? Color.mal : Color.bien).frame(width: 9, height: 9).accessibilityLabel(s?.bien == false ? "parado" : "funciona"); Chevron() }.contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                } }
-            }
+                    }.buttonStyle(Toca())
+                } }.entra(1)
+            } else { Hueso(n: 6) }
             if let g = casa.servicios?.grupos {
                 Bloque(cab: Cabecera("Encender y apagar")) { Filas(g, id: \.id) { x in
                     HStack(spacing: 14) { Logo(n: x.n, apagado: !x.si); VStack(alignment: .leading, spacing: 2) { Text(x.n).font(.headline); Text(x.q).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
@@ -183,15 +183,15 @@ struct Sala: View {
                 Bloque(cab: Cabecera("Avisos")) { Filas(a.activo ? [0, 1, 2] : [0], id: \.self) { i in
                     if i == 0 { HStack(spacing: 14) { Redondo(icono: "bell"); VStack(alignment: .leading, spacing: 2) { Text("Avisos en el móvil").font(.headline); Text("Llegadas, peticiones y fallos").font(.subheadline).foregroundStyle(.secondary) }; Spacer(minLength: 0)
                         Toggle("Avisos", isOn: Binding(get: { a.activo }, set: { v in Task { await casa.orden(v ? "avisos_si" : "avisos_no") } })).labelsHidden().tint(.green) } }
-                    else { Button { if i == 1 { UIPasteboard.general.string = a.canal; casa.aviso = "Copiado. Pégalo en la app ntfy, en «+»." } else { Task { await casa.orden("avisos_prueba") } } } label: { HStack(spacing: 14) { Redondo(icono: i == 1 ? "doc.on.doc" : "paperplane"); Text(i == 1 ? "Copiar canal para ntfy" : "Enviar una prueba").font(.headline); Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain) }
+                    else { Button { if i == 1 { UIPasteboard.general.string = a.canal; casa.aviso = "Copiado. Pégalo en la app ntfy, en «+»." } else { Task { await casa.orden("avisos_prueba") } } } label: { HStack(spacing: 14) { Redondo(icono: i == 1 ? "doc.on.doc" : "paperplane"); Text(i == 1 ? "Copiar canal para ntfy" : "Enviar una prueba").font(.headline); Spacer() }.contentShape(Rectangle()) }.buttonStyle(Toca()) }
                 } }
             }
             if let t = casa.trackers {
-                Bloque(cab: Cabecera("Ratio")) { Filas(t, id: \.id, sangria: 0) { x in HStack { VStack(alignment: .leading, spacing: 2) { Text(x.n).font(.headline); Text(x.error != nil ? "No responde ahora" : "\(x.siembra ?? 0) compartiendo · \(x.hnr ?? 0) H&R").font(.subheadline).foregroundStyle(.secondary) }; Spacer(); Text(x.ratio.map { Txt.num($0, 2) } ?? "—").font(.headline).monospacedDigit().foregroundStyle((x.ratio ?? 1) < 1 ? Color.mal : Color.primary) } } }
+                Bloque(cab: Cabecera("Ratio")) { Filas(t, id: \.id, sangria: 0) { x in HStack { VStack(alignment: .leading, spacing: 2) { Text(x.n).font(.headline); Text(x.error != nil ? "No responde ahora" : "\(x.siembra ?? 0) compartiendo · " + ((x.hnr ?? 0) == 0 ? "sin H&R" : Txt.cuantos(x.hnr!, "H&R nuevo", "H&R nuevos"))).font(.subheadline).foregroundStyle(.secondary) }; Spacer(); Text(x.ratio.map { Txt.num($0, 2) } ?? "—").font(.headline).monospacedDigit().foregroundStyle((x.ratio ?? 1) < 1 ? Color.mal : Color.primary) } } }
             }
             Button("Cerrar sesión", role: .destructive) { sale = true }.font(.headline).foregroundStyle(Color.mal).frame(maxWidth: .infinity).padding(.vertical, 6)
         }
-        .sheet(item: $ve) { HojaServicio(x: $0) }.sheet(isPresented: $revisa) { HojaRevision() }
+        .sheet(item: $ve) { HojaServicio(x: $0) }.sheet(isPresented: $revisa) { HojaRevision().crece("revisa", ns) }
         .confirmationDialog("¿Cerrar sesión?", isPresented: $sale, titleVisibility: .visible) { Button("Cerrar sesión", role: .destructive) { Task { await casa.cierra() } } }
         .alert("¿Apagar \(apaga?.n ?? "")?", isPresented: Binding(get: { apaga != nil }, set: { if !$0 { apaga = nil } }), presenting: apaga) { g in Button("Apagar", role: .destructive) { casa.aviso = "Apagando \(g.n)…"; Task { await casa.orden("apagar", ["id": g.id]) } }; Button("Cancelar", role: .cancel) {} } message: { _ in Text("Sus datos se quedan. Lo puedes encender cuando quieras.") }
     }
@@ -222,8 +222,8 @@ struct HojaRevision: View {
         let mal = (l ?? []).filter { !$0.ok }.count
         Hoja(titulo: l == nil ? "Revisando…" : mal == 0 ? "Todo bien" : Txt.cuantos(mal, "cosa por mirar", "cosas por mirar"), sub: l == nil && fallo == nil ? "Tarda unos segundos." : "") {
             if let fallo { Text(fallo).foregroundStyle(Color.mal) }
-            if let l { Filas(l, id: \.id, sangria: 36) { x in HStack(alignment: .top, spacing: 13) { Image(systemName: x.ok ? "checkmark.circle" : "exclamationmark.triangle").font(.title3).foregroundStyle(x.ok ? Color.bien : Color.ojo); Text(x.t).font(.subheadline); Spacer(minLength: 0) } } } else if fallo == nil { ProgressView().frame(maxWidth: .infinity).padding(30) }
+            if let l { Filas(l, id: \.id, sangria: 36) { x in HStack(alignment: .top, spacing: 13) { Image(systemName: x.ok ? "checkmark.circle" : "exclamationmark.triangle").symbolEffect(.bounce, value: l.count).font(.title3).foregroundStyle(x.ok ? Color.bien : Color.ojo); Text(x.t).font(.subheadline); Spacer(minLength: 0) } } } else if fallo == nil { Hueso(n: 6) }
             if l != nil || fallo != nil { Button { l = nil; fallo = nil; vez += 1 } label: { Label("Revisar otra vez", systemImage: "arrow.clockwise") }.buttonStyle(Grande(tipo: 1)) }
-        }.task(id: vez) { do { l = try await casa.pide("/api/revision", espera: 90) } catch is CancellationError {} catch { fallo = error.localizedDescription } }
+        }.task(id: vez) { do { let r: [Prueba] = try await casa.pide("/api/revision", espera: 90); withAnimation(.smooth) { l = r }; UINotificationFeedbackGenerator().notificationOccurred(r.allSatisfy(\.ok) ? .success : .warning) } catch is CancellationError {} catch { fallo = error.localizedDescription } }
     }
 }

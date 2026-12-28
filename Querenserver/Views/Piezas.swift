@@ -8,7 +8,83 @@ struct Hunde: ButtonStyle {
         c.label.scaleEffect(c.isPressed ? escala : 1).animation(.spring(response: 0.25, dampingFraction: 0.6), value: c.isPressed)
     }
 }
+/// filas y botones sueltos: se hunden un poco y se apagan al tocarlos
+struct Toca: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View { c.label.scaleEffect(c.isPressed ? 0.975 : 1).opacity(c.isPressed ? 0.6 : 1).animation(.spring(response: 0.28, dampingFraction: 0.7), value: c.isPressed) }
+}
+
+/// cada bloque entra desde abajo, uno detras de otro
+struct Entra: ViewModifier {
+    var i: Int
+    @State private var si = false
+    @Environment(\.accessibilityReduceMotion) private var quieto
+    func body(content: Content) -> some View {
+        content.opacity(si ? 1 : 0).offset(y: si || quieto ? 0 : 26).scaleEffect(si || quieto ? 1 : 0.97, anchor: .top)
+            .onAppear { guard !si else { return }; withAnimation(.spring(duration: 0.6, bounce: 0.2).delay(Double(min(i, 8)) * 0.055)) { si = true } }
+    }
+}
+
+/// hueco gris con un brillo que pasa, mientras llegan los datos
+struct Brillo: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var quieto
+    func body(content: Content) -> some View {
+        if quieto { content.opacity(0.6) }
+        else { TimelineView(.animation(minimumInterval: 1 / 30)) { t in
+            let x = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.5) / 1.5
+            content.mask(LinearGradient(stops: [.init(color: .black.opacity(0.45), location: x * 1.6 - 0.6), .init(color: .black, location: x * 1.6 - 0.3), .init(color: .black.opacity(0.45), location: x * 1.6)], startPoint: .leading, endPoint: .trailing))
+        } }
+    }
+}
+struct Hueso: View {
+    var n = 4
+    var body: some View {
+        VStack(spacing: 20) { ForEach(0..<n, id: \.self) { i in HStack(spacing: 14) { RoundedRectangle(cornerRadius: 9).frame(width: 44, height: 62); VStack(alignment: .leading, spacing: 9) { Capsule().frame(width: 150 - CGFloat(i % 3) * 28, height: 13); Capsule().frame(width: 100 + CGFloat(i % 2) * 34, height: 10) }; Spacer() } } }
+            .foregroundStyle(Color.primary.opacity(0.13)).modifier(Brillo()).tarjeta(16).accessibilityLabel("Cargando")
+    }
+}
+struct HuesoCarteles: View {
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12, alignment: .top)], spacing: 18) { ForEach(0..<9, id: \.self) { _ in VStack(alignment: .leading, spacing: 8) { RoundedRectangle(cornerRadius: 16, style: .continuous).aspectRatio(2 / 3, contentMode: .fit); Capsule().frame(width: 70, height: 10) } } }
+            .foregroundStyle(Color.primary.opacity(0.13)).modifier(Brillo()).accessibilityLabel("Cargando")
+    }
+}
+
+/// grafica viva: se dibuja al entrar, late en el ultimo punto y se recorre dejando el dedo
+struct GraficaViva: View {
+    var v: [Double]; @Binding var toca: Int?
+    @State private var hasta = 0.0
+    @Environment(\.accessibilityReduceMotion) private var quieto
+    var body: some View {
+        GeometryReader { g in
+            let r = CGRect(origin: .zero, size: g.size), p = Onda.puntos(v, r)
+            ZStack {
+                Onda(v: v, cerrada: true).fill(LinearGradient(colors: [Color.acento.opacity(0.42), Color.acento.opacity(0)], startPoint: .top, endPoint: .bottom)).opacity(hasta)
+                Onda(v: v).trim(from: 0, to: hasta).stroke(Color.acento, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                if let i = toca, p.indices.contains(i) {
+                    Rectangle().fill(Color.primary.opacity(0.3)).frame(width: 1, height: g.size.height).position(x: p[i].x, y: g.size.height / 2)
+                    Circle().fill(Color.primary).frame(width: 11, height: 11).position(p[i])
+                } else if let u = p.last, hasta > 0.99 {
+                    if !quieto { Circle().fill(Color.acento).frame(width: 9, height: 9).phaseAnimator([0.0, 1.0]) { c, f in c.scaleEffect(1 + f * 2.6).opacity(0.5 * (1 - f)) } animation: { $0 == 0 ? nil : .easeOut(duration: 1.7) }.position(u) }
+                    Circle().fill(Color.acento).frame(width: 9, height: 9).position(u).transition(.scale)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(LongPressGesture(minimumDuration: 0.16).sequenced(before: DragGesture(minimumDistance: 0)).onChanged { x in
+                guard case .second(true, let d) = x, v.count > 1 else { return }
+                let i = min(v.count - 1, max(0, Int(((d?.location.x ?? g.size.width) / max(1, g.size.width) * CGFloat(v.count - 1)).rounded())))
+                if toca != i { toca = i; Toque.elige() }
+            }.onEnded { _ in withAnimation(.easeOut(duration: 0.2)) { toca = nil } })
+        }
+        .animation(.smooth(duration: 0.7), value: v)
+        .onChange(of: v.isEmpty, initial: true) { _, no in if !no { withAnimation(quieto ? nil : .easeInOut(duration: 1.15).delay(0.15)) { hasta = 1 } } }
+    }
+}
+
 extension View {
+    func entra(_ i: Int = 0) -> some View { modifier(Entra(i: i)) }
+    /// el cartel crece hasta convertirse en la ficha (iOS 18)
+    @ViewBuilder func origen(_ id: String, _ ns: Namespace.ID, _ radio: CGFloat = 16) -> some View { if #available(iOS 18.0, *) { matchedTransitionSource(id: id, in: ns) { $0.clipShape(RoundedRectangle(cornerRadius: radio, style: .continuous)) } } else { self } }
+    @ViewBuilder func crece(_ id: String, _ ns: Namespace.ID) -> some View { if #available(iOS 18.0, *) { navigationTransition(.zoom(sourceID: id, in: ns)) } else { self } }
     func tarjeta(_ p: CGFloat = 18) -> some View {
         padding(p).frame(maxWidth: .infinity, alignment: .leading)
             .background { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.16), lineWidth: 1.2) }
@@ -40,17 +116,21 @@ struct Bloque<C: View>: View {
         }
     }
 }
-/// filas con raya fina entre ellas
+/// filas con raya fina entre ellas; al cambiar la lista, se mueven en vez de saltar
 struct Filas<D: RandomAccessCollection, ID: Hashable, C: View>: View {
+    private struct Una: Identifiable { var i: Int; var x: D.Element; var id: ID }
     var d: D; var id: KeyPath<D.Element, ID>; var sangria: CGFloat = 58; @ViewBuilder var fila: (D.Element) -> C
     init(_ d: D, id: KeyPath<D.Element, ID>, sangria: CGFloat = 58, @ViewBuilder fila: @escaping (D.Element) -> C) { self.d = d; self.id = id; self.sangria = sangria; self.fila = fila }
     var body: some View {
+        let l = d.enumerated().map { Una(i: $0.offset, x: $0.element, id: $0.element[keyPath: id]) }
         LazyVStack(spacing: 0) {
-            ForEach(Array(d.enumerated()), id: \.offset) { i, x in
-                if i > 0 { Rectangle().fill(Color.primary.opacity(0.13)).frame(height: 0.5).padding(.leading, sangria).padding(.trailing, -16) }
-                fila(x).padding(.vertical, 10)
+            ForEach(l) { u in
+                VStack(spacing: 0) {
+                    Rectangle().fill(Color.primary.opacity(u.i > 0 ? 0.13 : 0)).frame(height: 0.5).padding(.leading, sangria).padding(.trailing, -16)
+                    fila(u.x).padding(.vertical, 10)
+                }.transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
-        }.padding(.vertical, -10).tarjeta(16)
+        }.padding(.vertical, -10).tarjeta(16).animation(.smooth(duration: 0.35), value: l.map(\.id))
     }
 }
 
@@ -112,7 +192,7 @@ struct Barra: View {
 struct Chevron: View { var body: some View { Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(.tertiary) } }
 struct Dato: View {
     var t: String; var v: String; var c: Color = .primary
-    var body: some View { VStack(alignment: .leading, spacing: 1) { Text(t).font(.footnote).foregroundStyle(.secondary); Text(v).font(.headline).monospacedDigit().foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.7) }.frame(maxWidth: .infinity, alignment: .leading) }
+    var body: some View { VStack(alignment: .leading, spacing: 1) { Text(t).font(.footnote).foregroundStyle(.secondary); Text(v).font(.headline).monospacedDigit().foregroundStyle(c).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText()).animation(.smooth, value: v) }.frame(maxWidth: .infinity, alignment: .leading) }
 }
 struct Datos: View {
     var l: [Dato]
@@ -175,11 +255,14 @@ struct Pantalla<C: View>: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
-                    if let s = casa.sinRed { Label(s, systemImage: "wifi.slash").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ojo) }
+                    if let s = casa.sinRed { Label(s, systemImage: "wifi.slash").symbolEffect(.pulse).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ojo).transition(.move(edge: .top).combined(with: .opacity)) }
                     c()
-                }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 96).frame(maxWidth: 700).frame(maxWidth: .infinity)
+                }.animation(.smooth, value: casa.sinRed).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 96).frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
-            .background(Color.black).refreshable { await casa.refresca(todo: true) }.navigationTitle(titulo).scrollDismissesKeyboard(.immediately)
+            .background(Color.black).refreshable { await casa.refresca(todo: true); Toque.suave() }.navigationTitle(titulo).scrollDismissesKeyboard(.immediately)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            // el contenido se desvanece al pasar por debajo del titulo, sin franja; en reposo no tapa nada
+            .overlay(alignment: .top) { VStack(spacing: 0) { Color.black.frame(height: 160); LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 34) }.offset(y: -190).frame(height: 0, alignment: .top).allowsHitTesting(false) }
         }
     }
 }

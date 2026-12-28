@@ -48,14 +48,31 @@ enum Txt {
     }
 }
 
+/// lista de numeros que se puede animar de una forma a otra
+struct Serie: VectorArithmetic {
+    var v: [Double]
+    static var zero: Serie { Serie(v: []) }
+    private static func junta(_ a: Serie, _ b: Serie, _ f: (Double, Double) -> Double) -> Serie {
+        Serie(v: (0..<max(a.v.count, b.v.count)).map { f($0 < a.v.count ? a.v[$0] : 0, $0 < b.v.count ? b.v[$0] : 0) })
+    }
+    static func + (a: Serie, b: Serie) -> Serie { junta(a, b, +) }
+    static func - (a: Serie, b: Serie) -> Serie { junta(a, b, -) }
+    mutating func scale(by r: Double) { v = v.map { $0 * r } }
+    var magnitudeSquared: Double { v.reduce(0) { $0 + $1 * $1 } }
+}
+
 /// linea suave con area
 struct Onda: Shape {
     var v: [Double]
     var cerrada = false
-    func path(in r: CGRect) -> Path {
-        guard v.count > 1, let hi = v.max(), let lo = v.min() else { return Path() }
+    var animatableData: Serie { get { Serie(v: v) } set { v = newValue.v } }
+    static func puntos(_ v: [Double], _ r: CGRect) -> [CGPoint] {
+        guard v.count > 1, let hi = v.max(), let lo = v.min() else { return [] }
         let sp = max(24, hi - lo), base = max(0, lo - sp * 0.15), alto = sp * 1.25
-        let p = v.enumerated().map { CGPoint(x: r.minX + r.width * CGFloat($0.offset) / CGFloat(v.count - 1), y: r.minY + r.height * CGFloat(1 - ($0.element - base) / alto) * 0.92 + r.height * 0.04) }
+        return v.enumerated().map { CGPoint(x: r.minX + r.width * CGFloat($0.offset) / CGFloat(v.count - 1), y: r.minY + r.height * CGFloat(1 - ($0.element - base) / alto) * 0.92 + r.height * 0.04) }
+    }
+    func path(in r: CGRect) -> Path {
+        let p = Onda.puntos(v, r); guard !p.isEmpty else { return Path() }
         var c = Path(); c.move(to: p[0])
         for i in 1..<p.count { let m = (p[i - 1].x + p[i].x) / 2; c.addCurve(to: p[i], control1: CGPoint(x: m, y: p[i - 1].y), control2: CGPoint(x: m, y: p[i].y)) }
         if cerrada { c.addLine(to: CGPoint(x: r.maxX, y: r.maxY)); c.addLine(to: CGPoint(x: r.minX, y: r.maxY)); c.closeSubpath() }
