@@ -142,7 +142,7 @@ struct BiteRow: View {
     var body: some View {
         HStack {
             Text(b.name).font(.subheadline.weight(.medium)).lineLimit(1)
-            Text("\(b.exact ? "" : "≈ ")\(Int(b.grams.rounded())) g\(b.raw ? " en crudo" : "")").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            Text("\(b.exact ? "" : "≈ ")\(Int(b.grams.rounded())) \(b.unidad)\(b.raw ? " en crudo" : "")").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
             Spacer(minLength: 6)
             Text("\(Int(b.macros.kcal.rounded())) kcal").font(.subheadline.weight(.semibold)).monospacedDigit()
         }
@@ -181,7 +181,7 @@ private struct MealEditor: View {
                     ForEach($meal.items) { $b in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack { Text(b.name).font(.headline); Spacer(); Text("\(Int(b.macros.kcal.rounded())) kcal").monospacedDigit().foregroundStyle(.secondary) }
-                            Stepper(value: Binding(get: { b.grams }, set: { g in let k = g / max(b.grams, 1); b.macros = b.macros * k; b.grams = g; b.exact = true }), in: 5...2000, step: b.grams >= 100 ? 10 : 5) { Text("\(Int(b.grams.rounded())) g").monospacedDigit() }
+                            Stepper(value: Binding(get: { b.grams }, set: { g in let k = g / max(b.grams, 1); b.macros = b.macros * k; b.grams = g; b.exact = true }), in: 5...2000, step: b.grams >= 100 ? 10 : 5) { Text("\(Int(b.grams.rounded())) \(b.unidad)").monospacedDigit() }
                             if let f = Alimentos.by(b.name), f.grow > 1 {
                                 Toggle("Pesado en crudo", isOn: Binding(get: { b.raw }, set: { v in let id = b.id; b = Alimentos.make(f, grams: b.grams, exact: b.exact, raw: v); b.id = id })).font(.subheadline)
                             }
@@ -260,7 +260,7 @@ struct BodySetup: View {
 private struct ScanSheet: View {
     @Environment(\.dismiss) private var dismiss
     var done: (Bocado) -> Void
-    @State private var found: (name: String, per: Macros)? = nil
+    @State private var found: (name: String, per: Macros, pack: Envase)? = nil
     @State private var grams = 100.0
     @State private var fail: String? = nil
     @State private var key = 0
@@ -273,8 +273,18 @@ private struct ScanSheet: View {
                 if let f = found {
                     VStack(alignment: .leading, spacing: 14) {
                         Text(f.name).font(.headline)
-                        Stepper(value: $grams, in: 5...1500, step: 5) { Text("\(Int(grams)) g · \(Int((f.per.kcal * grams / 100).rounded())) kcal").monospacedDigit() }
-                        Button { done(Bocado(name: f.name, grams: grams, macros: f.per * (grams / 100), exact: true)); dismiss() } label: { Text("Apuntar").font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity).padding(.vertical, 14).background(foodColor, in: Capsule()) }.buttonStyle(PressableStyle())
+                        let m = f.per * (grams / 100)
+                        if !f.pack.opciones.isEmpty {
+                            HStack(spacing: 8) {
+                                ForEach(f.pack.opciones, id: \.nombre) { o in
+                                    let on = abs(o.cantidad - grams) < 0.5
+                                    Button { Haptic.select(); withAnimation(.snappy) { grams = o.cantidad } } label: { Text(o.nombre).font(.subheadline.weight(.semibold)).foregroundStyle(on ? Color.black : Color.primary).frame(maxWidth: .infinity).frame(height: 40).background(on ? foodColor : Color.primary.opacity(0.1), in: Capsule()) }.buttonStyle(PressableStyle())
+                                }
+                            }
+                        }
+                        Stepper(value: $grams, in: 1...5000, step: grams >= 100 ? 10 : 5) { Text("\(Int(grams.rounded())) \(f.pack.ml ? "ml" : "g") · \(Int(m.kcal.rounded())) kcal").font(.headline).monospacedDigit().contentTransition(.numericText()) }
+                        Text("\(Int(m.prot.rounded())) g prot. · \(Int(m.carb.rounded())) g hid. · \(Int(m.fat.rounded())) g grasa").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                        Button { done(Bocado(name: f.name, grams: grams, macros: m, exact: true, ml: f.pack.ml ? true : nil)); dismiss() } label: { Text("Apuntar").font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity).padding(.vertical, 14).background(foodColor, in: Capsule()) }.buttonStyle(PressableStyle())
                     }
                     .padding(18).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous)).padding(16).transition(.move(edge: .bottom))
                 } else if let fail { Text(fail).font(.headline).padding(16).background(.regularMaterial, in: Capsule()).padding(30) }
@@ -283,15 +293,17 @@ private struct ScanSheet: View {
         }
     }
     private func look(_ code: String) async {
-        struct R: Decodable { struct P: Decodable { var product_name: String?; var product_name_es: String?; var brands: String?; var nutriments: [String: V]? }; var product: P? }
+        struct R: Decodable { struct P: Decodable { var product_name: String?; var product_name_es: String?; var brands: String?; var nutriments: [String: V]?; var quantity: String?; var product_quantity: V?; var product_quantity_unit: String?; var serving_size: String?; var serving_quantity: V?; var serving_quantity_unit: String? }; var product: P? }
         enum V: Decodable { case n(Double), s; init(from d: Decoder) throws { let c = try d.singleValueContainer(); if let x = try? c.decode(Double.self) { self = .n(x) } else if let t = try? c.decode(String.self), let x = Double(t) { self = .n(x) } else { self = .s } }; var v: Double { if case .n(let x) = self { x } else { 0 } } }
         let digits = code.filter(\.isNumber)
-        var r = URLRequest(url: URL(string: "https://world.openfoodfacts.org/api/v2/product/\(digits).json?fields=product_name,product_name_es,brands,nutriments")!); r.timeoutInterval = 15
+        var r = URLRequest(url: URL(string: "https://world.openfoodfacts.org/api/v2/product/\(digits).json?fields=product_name,product_name_es,brands,nutriments,quantity,product_quantity,product_quantity_unit,serving_size,serving_quantity,serving_quantity_unit")!); r.timeoutInterval = 15
         r.setValue("RecipePhotos/1.0", forHTTPHeaderField: "User-Agent")
-        if let (d, _) = try? await URLSession.shared.data(for: r), let p = try? JSONDecoder().decode(R.self, from: d).product, let n = p.nutriments, let k = n["energy-kcal_100g"]?.v, k > 0 {
+        if let (d, _) = try? await URLSession.shared.data(for: r), let p = try? JSONDecoder().decode(R.self, from: d).product, let n = p.nutriments, let k = n["energy-kcal_100g"]?.v ?? n["energy_100g"].map({ $0.v / 4.184 }) {
             let name = [p.product_name_es, p.product_name].compactMap { $0 }.first { !$0.isEmpty } ?? p.brands ?? "Producto"
             fail = nil
-            withAnimation(.spring) { found = (name, Macros(kcal: k, prot: n["proteins_100g"]?.v ?? 0, carb: n["carbohydrates_100g"]?.v ?? 0, fat: n["fat_100g"]?.v ?? 0, fiber: n["fiber_100g"]?.v ?? 0)) }
+            let pack = Envase.leer(texto: p.quantity, cantidad: p.product_quantity?.v, unidad: p.product_quantity_unit, racion: p.serving_quantity?.v, textoRacion: p.serving_size, unidadRacion: p.serving_quantity_unit)
+            grams = pack.normal
+            withAnimation(.spring) { found = (name, Macros(kcal: k, prot: n["proteins_100g"]?.v ?? 0, carb: n["carbohydrates_100g"]?.v ?? 0, fat: n["fat_100g"]?.v ?? 0, fiber: n["fiber_100g"]?.v ?? 0), pack) }
         } else {
             Haptic.warning(); fail = "No lo encuentro"
             try? await Task.sleep(nanoseconds: 1_800_000_000); fail = nil; key += 1

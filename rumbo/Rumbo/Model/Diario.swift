@@ -17,6 +17,48 @@ struct Bocado: Codable, Hashable, Identifiable {
     var exact: Bool = false
     /// pesado en crudo (pasta, arroz, legumbre)
     var raw: Bool = false
+    /// es bebida: la cantidad va en mililitros
+    var ml: Bool? = nil
+    var unidad: String { ml == true ? "ml" : "g" }
+}
+
+/// cuánto trae un envase, para no tener que ponerlo a mano al leer el código de barras
+struct Envase: Equatable {
+    /// una unidad entera: la lata, la botella, la bolsa
+    var entero: Double? = nil
+    var racion: Double? = nil
+    var ml = false
+
+    /// `texto` es lo que pone en el envase («500 ml», «6 x 33 cl», «0,5 L»)
+    static func leer(texto: String?, cantidad: Double?, unidad: String?, racion: Double?, textoRacion: String?, unidadRacion: String?) -> Envase {
+        var e = Envase()
+        if let (v, ml) = medida(texto ?? "") { e.entero = v; e.ml = ml }
+        else if let q = cantidad, q > 0 { e.entero = q; e.ml = unidad?.lowercased() == "ml" }
+        if let r = racion, r > 0 { e.racion = r; if e.entero == nil { e.ml = unidadRacion?.lowercased() == "ml" } }
+        else if let (v, ml) = medida(textoRacion ?? "") { e.racion = v; if e.entero == nil { e.ml = ml } }
+        if let r = e.racion, r > 3000 || r > (e.entero ?? r) { e.racion = nil }
+        return e
+    }
+    /// la cantidad de una unidad: en un paquete de varias, lo que trae cada una
+    private static func medida(_ s: String) -> (Double, Bool)? {
+        let t = s.lowercased().replacingOccurrences(of: ",", with: ".")
+        guard let re = try? NSRegularExpression(pattern: "(\\d+(?:\\.\\d+)?)\\s*(kg|gr|g|ml|cl|dl|l)\\b"), let m = re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)),
+              let n = Range(m.range(at: 1), in: t), let u = Range(m.range(at: 2), in: t), let v = Double(t[n]), v > 0 else { return nil }
+        let k: [String: (Double, Bool)] = ["kg": (1000, false), "gr": (1, false), "g": (1, false), "ml": (1, true), "cl": (10, true), "dl": (100, true), "l": (1000, true)]
+        guard let (f, ml) = k[String(t[u])] else { return nil }
+        return (v * f, ml)
+    }
+    /// lo que se suele tomar de una vez: la lata entera, pero no la botella de dos litros
+    var normal: Double {
+        if let e = entero, e <= (ml ? 750 : 150) { return e }
+        return racion ?? (ml ? 250 : 100)
+    }
+    var opciones: [(nombre: String, cantidad: Double)] {
+        var l: [(String, Double)] = []
+        if let e = entero { l += [("Entero", e), ("Medio", e / 2)] }
+        if let r = racion, r != entero { l.append(("Ración", r)) }
+        return l
+    }
 }
 
 struct Comida: Codable, Hashable, Identifiable {

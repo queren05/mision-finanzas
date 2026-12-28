@@ -148,4 +148,15 @@ mm = []; _ = Buzon.juntar(fuera, en: &mm, hechas: &hh); igual("borrada en la app
 var f2 = fuera; f2[0].rev = 2; f2[0].text = "Pasta corregida"; _ = Buzon.juntar(f2, en: &mm, hechas: &hh); igual("corrige", mm.first?.text, "Pasta corregida")
 f2[0].rev = 3; f2[0].borrada = true; _ = Buzon.juntar(f2, en: &mm, hechas: &hh); igual("borra", mm.count, 0)
 print(Recipes.all.count, "recetas; primeras:", first.prefix(5)); print("semana:", f.menu.sorted { $0.key < $1.key }.map(\.value), f.cost(from: "2027-01-04"))
+// envases del código de barras
+func en(_ t: String?, _ c: Double? = nil, _ u: String? = nil, _ r: Double? = nil, _ tr: String? = nil) -> String { let e = Envase.leer(texto: t, cantidad: c, unidad: u, racion: r, textoRacion: tr, unidadRacion: nil); return "\(Int(e.normal))\(e.ml ? "ml" : "g") " + e.opciones.map { "\($0.nombre) \(Int($0.cantidad))" }.joined(separator: ", ") }
+igual("monster", en("500ml", 500, "ml", 500, "500 ml"), "500ml Entero 500, Medio 250")
+igual("monster l", en("0,5 l", 500, "ml", 500, "500 ml"), "500ml Entero 500, Medio 250")
+igual("pack de latas", en("6 x 33 cl", 1980, "ml"), "330ml Entero 330, Medio 165")
+igual("botella", en("2 L", 2000, "ml", 250, "250 ml"), "250ml Entero 2000, Medio 1000, Ración 250")
+igual("galletas", en("400 g", 400, "g", 30, "30 g"), "30g Entero 400, Medio 200, Ración 30")
+igual("yogur", en("4 x 125 g", 500, "g"), "125g Entero 125, Medio 62")
+igual("sin datos", en(nil), "100g ")
+igual("sin texto", en(nil, 330, "ml"), "330ml Entero 330, Medio 165")
+igual("bocado antiguo", try! JSONDecoder().decode(Bocado.self, from: Data(#"{"id":"a","name":"Pan","grams":50,"macros":{"kcal":1,"prot":0,"carb":0,"fat":0,"fiber":0},"exact":true,"raw":false}"#.utf8)).unidad, "g")
 print(fallos == 0 ? "Pruebas: todo bien" : "Pruebas: \(fallos) fallos"); exit(fallos == 0 ? 0 : 1)
