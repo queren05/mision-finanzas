@@ -9,7 +9,7 @@ enum Backup {
     /// los datos y, metidas dentro, las claves
     static func pack(_ s: RState) -> Data? {
         guard let d = try? JSONEncoder().encode(s), var root = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
-        root["_claves"] = ["claude": Keychain.apiKey, "jellyfin": Keychain.jellyfinToken]
+        root["_claves"] = ["claude": Keychain.apiKey, "jellyfin": Keychain.jellyfinToken, "deseos": Keychain.deseos, "deseosYo": UserDefaults.standard.string(forKey: "deseos-yo") ?? ""]
         return try? JSONSerialization.data(withJSONObject: root)
     }
     static func keys(in d: Data) -> [String: String] {
@@ -54,6 +54,10 @@ extension Store {
         s = st
         if let k = pendingKeys["claude"], !k.isEmpty { Keychain.apiKey = k }
         if let k = pendingKeys["jellyfin"], !k.isEmpty { Keychain.jellyfinToken = k }
+        if let k = pendingKeys["deseos"], !k.isEmpty {
+            Keychain.deseos = k; Deseos.shared.token = k
+            if let y = pendingKeys["deseosYo"], !y.isEmpty { UserDefaults.standard.set(y, forKey: "deseos-yo"); Deseos.shared.yo = y }
+        }
         saveNow()
         ServerCopy.ready = true
         pendingRestore = nil

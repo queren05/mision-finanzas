@@ -73,6 +73,8 @@ jobs:
           shot -demo -tab comida -compra; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/5-compra.png"
           shot -demo -tab cine; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/6-cine.png"
           shot -demo -tab deseos; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/7-deseos.png"
+          shot -demo -tab deseos -deseo; sleep 4; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/12-deseo.png"
+          shot -tab deseos -entrar; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/13-entrar.png"
           shot -demo -tab humo; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/8-sin-humo.png"
           shot -demo -ano; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/9-mi-ano.png"
           shot -demo -meta pills; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/10-pastillas.png"

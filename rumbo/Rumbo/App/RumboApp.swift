@@ -39,10 +39,10 @@ struct RumboApp: App {
                         Task { await store.backup(); UIApplication.shared.endBackgroundTask(id) }
                     }
                     if store.s.settings.faceID { locked = true }
-                    if store.jellyfinLinked { Jellyfin.scheduleRefresh() }
+                    if store.jellyfinLinked || !Deseos.shared.token.isEmpty { Jellyfin.scheduleRefresh() }
                 }
                 if p == .active {
-                    Task { await store.syncYear(); _ = try? await store.syncJellyfin() }
+                    Task { await store.syncYear(); _ = try? await store.syncJellyfin(); await Deseos.shared.vigilar() }
                     if !ProcessInfo.processInfo.arguments.contains("-demo") { Task { await store.checkBackup() } }
                     if locked { unlock() }
                 }
@@ -51,6 +51,7 @@ struct RumboApp: App {
         .backgroundTask(.appRefresh(Jellyfin.refreshTask)) {
             await MainActor.run { Jellyfin.scheduleRefresh() }
             _ = try? await Store.shared.syncJellyfin()
+            await Deseos.shared.vigilar()
             await MainActor.run { Store.shared.saveNow() }
         }
     }

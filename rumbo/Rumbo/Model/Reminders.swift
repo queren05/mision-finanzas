@@ -11,6 +11,7 @@ final class NotiDelegate: NSObject, UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         await MainActor.run {
             if let id = info["film"] as? String { Router.shared.rateFilm = id }
+            if info["deseo"] != nil { Router.shared.open("deseos") }
             if info["smoke"] != nil { Router.shared.open("humo") }
             Store.shared.answer(response.actionIdentifier, info)
         }

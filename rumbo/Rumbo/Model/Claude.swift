@@ -9,6 +9,11 @@ enum Keychain {
         get { read("anthropic-api-key") }
         set { write("anthropic-api-key", newValue) }
     }
+    /// sesión de la lista de deseos
+    static var deseos: String {
+        get { read("deseos-token") }
+        set { write("deseos-token", newValue) }
+    }
     /// sesión de Jellyfin
     static var jellyfinToken: String {
         get { read("jellyfin-token") }

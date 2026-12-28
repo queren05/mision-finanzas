@@ -41,6 +41,15 @@ igual("medalla que no se pierde", { y.seen = ["x-30"]; y.metas.append(daily); re
 igual("se guarda", try! JSONDecoder().decode(YearState.self, from: JSONEncoder().encode(y)), y)
 igual("vacío se lee", try! JSONDecoder().decode(YearState.self, from: Data("{}".utf8)).metas.count, 5)
 
+// deseos: como llegan de la base de datos
+let js = """
+[{"id":"1","url":"https://www.tienda.es/x","dueno":"a","fecha":null,"ganas":4,"padre":null,"creado":"2026-12-13T21:18:09+00:00","cuando":"reyes","estado":"quiero","imagen":null,"precio":90.0,"tienda":null,"titulo":"Bici","opciones":"","categoria":"Deporte","historial":[["2026-12-13T21:18:09+00:00",100],["2026-12-20T21:18:09+00:00",90.0]],"pendiente":false,"descripcion":"","porque":"","precio_manual":false,"reservado_por":null,"precio_objetivo":null}]
+"""
+let ds = try! JSONDecoder().decode([Deseo].self, from: Data(js.utf8))
+igual("deseo", ds[0].historial.count, 2); igual("bajada", ds[0].senal, .minimo(10)); igual("dominio", ds[0].dominio, "tienda.es")
+igual("se guarda el deseo", try! JSONDecoder().decode([Deseo].self, from: JSONEncoder().encode(ds)), ds)
+igual("enlace en un texto", Deseo.enlace("Mira esto: https://amzn.eu/d/abc123 me encanta"), "https://amzn.eu/d/abc123")
+
 // comida
 igual("ids", Set(Recipes.all.map(\.id)).count, Recipes.all.count)
 var f = FoodState(); let first = f.deck().map(\.id)
