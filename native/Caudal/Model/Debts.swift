@@ -4,13 +4,6 @@ import SwiftUI
 extension Store {
     func person(_ id: String?) -> Person? { state.people.first { $0.id == id } }
 
-    func debtBalance(_ pid: String) -> Double {
-        let v = state.debts.filter { $0.personId == pid }.reduce(0) { $0 + $1.amount }
-        return (v * 100).rounded() / 100
-    }
-    var owedToMe: Double { state.people.map { debtBalance($0.id) }.filter { $0 > 0 }.reduce(0, +) }
-    var iOwe: Double { -state.people.map { debtBalance($0.id) }.filter { $0 < 0 }.reduce(0, +) }
-
     func lastDebt(_ pid: String) -> DebtMove? {
         state.debts.filter { $0.personId == pid }.max { ($0.date, $0.created) < ($1.date, $1.created) }
     }

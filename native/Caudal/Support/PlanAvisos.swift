@@ -16,7 +16,7 @@ enum PlanAvisos {
 
     /// avisar también cada vez que se apunta un gasto solo
     static var cadaGasto: Bool {
-        get { d.bool(forKey: "avisos-cada-gasto") }
+        get { d.object(forKey: "avisos-cada-gasto") as? Bool ?? true }
         set { d.set(newValue, forKey: "avisos-cada-gasto") }
     }
     /// el último día repasado: esa noche ya no se avisa

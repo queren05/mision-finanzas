@@ -300,6 +300,8 @@ struct DebtMove: Codable, Identifiable, Hashable {
 
 /// un aviso del banco que no se ha podido apuntar solo: se resuelve en el repaso
 struct Duda: Codable, Identifiable, Hashable {
+    /// el saldo del banco no cuadra
+    static let sale = "saldo-sale", entra = "saldo-entra"
     var id: String = UUID().uuidString
     var date: String
     var time: String = "12:00"

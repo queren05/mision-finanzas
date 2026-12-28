@@ -85,12 +85,12 @@ struct RepasoView: View {
 
     private func doubt(_ x: Duda) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(x.text).font(.subheadline.weight(.semibold))
+            Text(x.text + (x.amount > 0 && (x.id == Duda.sale || x.id == Duda.entra) ? ": " + Money.eur(x.amount) : "")).font(.subheadline.weight(.semibold))
             Text(Day.header(x.date) + " · " + x.time).font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 if x.amount > 0 {
-                    Button { solve(x, .expense) } label: { chip("Gasto", "arrow.up.right", .orange) }
-                    Button { solve(x, .income) } label: { chip("Ingreso", "arrow.down.left", .green) }
+                    if x.id != Duda.entra { Button { solve(x, .expense) } label: { chip("Gasto", "arrow.up.right", .orange) } }
+                    if x.id != Duda.sale { Button { solve(x, .income) } label: { chip("Ingreso", "arrow.down.left", .green) } }
                 } else {
                     Button { nuevo = true } label: { chip("Apuntarlo", "plus", .orange) }
                 }
@@ -101,8 +101,8 @@ struct RepasoView: View {
         .padding(.vertical, 4)
     }
     private func solve(_ x: Duda, _ type: TxType) {
-        guard let acc = store.accounts.first(where: { $0.type == .corriente }) ?? store.accounts.first else { return }
-        let t = Tx(type: type, amount: x.amount, accountId: acc.id, categoryId: store.guessCategory(x.text, kind: type == .income ? .income : .expense)?.id, date: x.date, time: x.time, title: "", note: x.text)
+        guard let acc = store.account(store.state.plan?.spendId) ?? store.accounts.first(where: { $0.type == .corriente }) ?? store.accounts.first else { return }
+        let t = Tx(type: type, amount: x.amount, accountId: acc.id, categoryId: store.guessCategory(x.text, kind: type == .income ? .income : .expense)?.id, date: x.date, time: x.time, title: "", note: x.id == Duda.sale || x.id == Duda.entra ? "" : x.text)
         store.save(t); remove(x)
         editing = t
     }

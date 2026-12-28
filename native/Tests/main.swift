@@ -83,7 +83,7 @@ do {
     igual("tocaba", n.progress(today: "2027-01-08")!.goal, 660)
     n.txs = []
     let a = n.planNotices(today: "2027-01-04", hour: 21, minute: 0) { "\(Int($0.rounded())) €" }
-    igual("aviso de hoy", a.first { $0.id == "plan-dia-2027-01-04" }!.body, "Te quedan 150 € esta semana.")
+    igual("aviso de hoy", a.first { $0.id == "plan-dia-2027-01-04" }!.body, "Vas bien: te quedan 150 € esta semana.")
     igual("lunes", a.filter { $0.id.hasPrefix("plan-lunes") }.map(\.date), ["2027-01-04", "2027-01-11"])
     igual("dos semanas", a.filter { $0.id.hasPrefix("plan-dia") }.count, 14)
     igual("domingo", a.first { $0.id == "plan-dia-2027-01-10" }!.body.hasPrefix("Semana conseguida"), true)
@@ -128,6 +128,24 @@ do {
     x.devolver("i", de: "g", eur: e)
     igual("neto", x.txs[0].amount, 13.29); igual("ingreso fuera", x.txs.count, 2); igual("mismo saldo", abs(-x.txs[0].amount - antes) < 0.001, true)
     let y = try! JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(x)); igual("dudas guardadas", y.dudas, x.dudas)
+}
+
+// saldo del banco
+igual("saldo", Aviso.saldo("🛒 Has gastado 2,75\u{a0}€\nSaldo de EUR: 38,16\u{a0}€"), 38.16)
+igual("saldo mil", Aviso.saldo("Pagaste 3 €. Tu saldo es de 1.038,16 €"), 1038.16)
+igual("sin saldo", Aviso.saldo("Pagaste 3 € en Saldos Paco"), nil)
+do {
+    var x = AppState(); x.accounts = [Account(id: "r", name: "Revolut", type: .corriente, initial: 50)]
+    x.txs = [Tx(type: .expense, amount: 5, accountId: "r", date: "2026-12-20"), Tx(type: .expense, amount: 9, accountId: "r", date: "2027-02-01")]
+    let s = Store(x); func d(_ v: Double, _ n: String? = nil) -> [Duda] { s.dudasTras(v, cuenta: "r", fecha: "2026-12-28", hora: "18:00", nueva: n) }
+    igual("cuadra", d(45).count, 0)
+    igual("bizum enviado", d(35).map(\.amount), [10]); igual("sale", d(35)[0].id, Duda.sale); igual("entra", d(50)[0].id, Duda.entra)
+    s.state.dudas = d(35); igual("no se repite", d(35).count, 1); igual("al cuadrar se quita", d(45).count, 0)
+    s.state.dudas = [Duda(id: "u", date: "2026-12-28", text: "12 $")]
+    igual("dólares", d(34.2, "u").map(\.amount), [10.8]); s.state.dudas = d(34.2, "u"); igual("sin doblar", d(34.2).count, 1)
+    igual("dólares y bizum", d(24.2).map(\.amount), [10.8, 10])
+    s.state.dudas = d(24.2) + [Duda(id: "v", date: "2026-12-28", text: "4 $")]
+    igual("tres", d(20.7, "v").map(\.amount), [10.8, 3.5, 10])
 }
 
 // el plan se guarda y se lee, y los datos antiguos sin plan también

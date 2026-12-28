@@ -4,19 +4,35 @@ import Foundation
 
 struct Pide: Decodable { var state: AppState; var titulo: String?; var mensaje: String; var fecha: String; var hora: String }
 struct Recu: Encodable { var id: String; var next: String; var active: Bool }
-struct Da: Encodable { var frase: String; var tx: Tx?; var recurrente: Recu?; var importe: Double? }
+struct Da: Encodable { var dudas: [Duda]? = nil; var frase: String; var tx: Tx?; var recurrente: Recu? }
 
 func eur(_ v: Double) -> String { String(format: "%.2f", abs(v)).replacingOccurrences(of: ".", with: ",") + " €" }
+/// `apuntador resumen`: del estado sale el resumen de los widgets, con las mismas cuentas que la app
+if CommandLine.arguments.last == "resumen" {
+    do {
+        let s = Store(try JSONDecoder().decode(AppState.self, from: FileHandle.standardInput.readDataToEndOfFile()))
+        FileHandle.standardOutput.write(try JSONEncoder().encode(s.widgetData())); exit(0)
+    } catch { FileHandle.standardError.write("\(error)\n".data(using: .utf8)!); exit(1) }
+}
+
 func di(_ d: Da) -> Never { FileHandle.standardOutput.write(try! JSONEncoder().encode(d)); exit(0) }
 
 do {
     let p = try JSONDecoder().decode(Pide.self, from: FileHandle.standardInput.readDataToEndOfFile())
     var st = p.state
     let leido = Aviso.leer(titulo: p.titulo, mensaje: p.mensaje)
+    /// lo que queda por aclarar, comparando con el saldo que trae el aviso
+    func cuadre(_ st: AppState, _ cuenta: String?, nueva: String? = nil) -> [Duda]? {
+        guard let s = Aviso.saldo(p.mensaje), let c = cuenta ?? st.plan?.spendId else { return nil }
+        return Store(st).dudasTras(s, cuenta: c, fecha: p.fecha, hora: p.hora, nueva: nueva)
+    }
     switch st.movimiento(leido, cuenta: nil, fecha: p.fecha, hora: p.hora) {
     case .nada: di(Da(frase: "Nada que apuntar"))
-    case .repetido: di(Da(frase: "Ya estaba apuntado"))
-    case .duda: di(Da(frase: "Sin entender", importe: leido.importe))
+    case .repetido: di(Da(dudas: cuadre(st, nil), frase: "Ya estaba apuntado"))
+    case .duda: 
+        let x = Duda(date: p.fecha, time: p.hora, text: [p.titulo ?? "", p.mensaje].filter { !$0.isEmpty }.joined(separator: ". "), amount: leido.importe)
+        st.dudas.append(x)
+        di(Da(dudas: cuadre(st, nil, nueva: x.id) ?? st.dudas, frase: "Sin entender"))
     case .apuntado(var t):
         var recu: Recu? = nil
         // un recibo fijo que iba a apuntarse estos días: cuenta como ese recibo y no se repite
@@ -33,6 +49,6 @@ do {
         if t.type != .transfer, let w = st.week(of: t.date), let pl = st.plan, t.date >= pl.start, st.weekly(t, pl) != 0 {
             f += w.left >= 0 ? ". Te quedan \(eur(w.left)) esta semana" : ". Te has pasado \(eur(w.left)) esta semana"
         }
-        di(Da(frase: f, tx: t, recurrente: recu))
+        di(Da(dudas: cuadre(st, t.type == .transfer ? t.toAccountId : t.accountId), frase: f, tx: t, recurrente: recu))
     }
 } catch { FileHandle.standardError.write("\(error)\n".data(using: .utf8)!); exit(1) }

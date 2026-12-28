@@ -207,8 +207,9 @@ extension AppState {
                     out.append(.init(id: "plan-lunes-" + d, date: d, hour: 9, minute: 0, title: "Semana nueva: \(eur(w.budget))", body: "Son \(eur(w.budget / Double(w.daysLeft))) al día."))
                 }
                 if d == w.end { partes.append(w.left >= 0 ? "Semana conseguida: te sobran \(eur(w.left))." : "Esta semana te has pasado \(eur(-w.left)).") }
-                else if w.left < 0 { partes.append("Te has pasado \(eur(-w.left)) esta semana.") }
-                else { partes.append("Te quedan \(eur(w.left)) esta semana.") }
+                else if w.left < 0 { partes.append("Cuidado: te has pasado \(eur(-w.left)) esta semana.") }
+                else if k == 0, w.spent > w.budget * Double(8 - w.daysLeft) / 7 * 1.15 { partes.append("Cuidado: te quedan \(eur(w.left)) para \(w.daysLeft - 1) \(w.daysLeft == 2 ? "día" : "días").") }
+                else { partes.append((k == 0 ? "Vas bien: te" : "Te") + " quedan \(eur(w.left)) esta semana.") }
             }
             out.append(.init(id: "plan-dia-" + d, date: d, hour: hour, minute: minute, title: "¿Repasas los gastos de hoy?",
                              body: partes.isEmpty ? "Mira si falta alguno y si están en su categoría." : partes.joined(separator: " ")))

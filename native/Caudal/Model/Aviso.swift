@@ -59,6 +59,14 @@ struct Aviso: Equatable {
         return nil
     }
 
+    /// el saldo en euros que queda según el propio aviso
+    static func saldo(_ s: String) -> Double? {
+        let p = "(?:saldo|balance)(?: de)?(?: EUR)?(?: es)?(?: de)?\\s*:?\\s*(-)?(\(numero))\\s?(?:€|EUR)"
+        guard let re = try? NSRegularExpression(pattern: p, options: .caseInsensitive), let x = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)),
+              let r = Range(x.range(at: 2), in: s), let v = valor(String(s[r])) else { return nil }
+        return Range(x.range(at: 1), in: s) == nil ? v : -v
+    }
+
     static func valor(_ s: String) -> Double? {
         guard let i = s.lastIndex(where: { $0 == "," || $0 == "." }) else { return Double(s) }
         let dec = s[s.index(after: i)...]
