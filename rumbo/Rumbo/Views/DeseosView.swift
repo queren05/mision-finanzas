@@ -40,6 +40,7 @@ final class WebModel: NSObject, WKNavigationDelegate, WKUIDelegate {
         view = WKWebView(frame: .zero, configuration: c)
         super.init()
         view.navigationDelegate = self; view.uiDelegate = self
+        view.scrollView.contentInset.bottom = 72
         view.isOpaque = false; view.backgroundColor = .clear; view.allowsBackForwardNavigationGestures = true
         load()
     }

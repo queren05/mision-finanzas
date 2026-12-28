@@ -45,6 +45,6 @@ private struct StripBackground: ViewModifier {
 extension View {
     /// esconde la barra del sistema y deja sitio para la nuestra
     func ownTabBar() -> some View {
-        toolbar(.hidden, for: .tabBar).safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 58) }
+        toolbar(.hidden, for: .tabBar).contentMargins(.bottom, 72, for: .scrollContent)
     }
 }

@@ -112,7 +112,8 @@ enum Health {
 extension Store {
     /// qué pasó ese día según Sin humo
     func smoked(_ day: String) -> Bool? {
-        guard let st = s.smoke.start, day >= Day.str(st), day <= Day.today else { return nil }
+        // el día en que lo dejaste aún fumaste
+        guard let st = s.smoke.start, day > Day.str(st), day <= Day.today else { return nil }
         return !s.smoke.slipsNow.contains { Day.str($0) == day }
     }
     func done(_ m: Meta, _ day: String = Day.today) -> Bool? { s.year.done(m, day, smoke: smoked) }

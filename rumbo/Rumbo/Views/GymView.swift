@@ -73,7 +73,7 @@ struct GymView: View {
         return HStack(spacing: 12) {
             stat("\(Set(wk.map(\.date)).count)", "días", nil)
             stat("\(Int(kcal))", "kcal ≈", nil)
-            stat(weight(v), "levantados", pv > 0 && v > 0 ? (v / pv - 1) * 100 : nil)
+            stat(weight(v), "levantados", pv > 0 && v > pv ? (v / pv - 1) * 100 : nil)
         }
         .card(14)
     }

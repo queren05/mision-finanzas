@@ -10,7 +10,7 @@ struct Ring: View {
     var body: some View {
         ZStack {
             Circle().stroke(Color.primary.opacity(0.1), lineWidth: line)
-            Circle().trim(from: 0, to: max(0.001, min(1, value))).stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90))
+            if value > 0.001 { Circle().trim(from: 0, to: min(1, value)).stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90)) }
         }
         .padding(line / 2).frame(width: size, height: size)
         .animation(.spring(response: 0.6, dampingFraction: 0.8), value: value)
@@ -104,7 +104,7 @@ struct HoyView: View {
     private func cheer(_ n: Int, _ t: Int) -> String {
         if n == t && t > 0 { return "Lo has hecho todo. Mañana, más." }
         let top = store.s.year.active.map { ($0, store.streak($0)) }.max { $0.1 < $1.1 }
-        if let top, top.1 >= 2 { return "\(top.0.name): \(top.1) \(top.0.perWeek >= 7 && top.0.source != .money ? "días" : "semanas") seguidas. No lo sueltes." }
+        if let top, top.1 >= 2 { return "\(top.0.name): \(top.1) \(top.0.perWeek >= 7 && top.0.source != .money ? "días seguidos" : "semanas seguidas"). No lo sueltes." }
         return n == 0 ? "Empieza por el más fácil." : "Te \(t - n == 1 ? "queda uno" : "quedan \(t - n)")."
     }
 

@@ -80,7 +80,7 @@ private struct Deck: View {
                 }
             }
         }
-        .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 18)
+        .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 82)
     }
 
     private var stamp: some View {
