@@ -60,6 +60,21 @@ jobs:
           (cd "$RUNNER_TEMP/pkg" && zip -qry "$GITHUB_WORKSPACE/out/Caudal.ipa" Payload)
           ls -la out
 
+      - name: Guardar ya el .ipa (sin esperar a las capturas)
+        uses: actions/upload-artifact@v4
+        with:
+          name: caudal-ipa
+          path: out/*.ipa
+          retention-days: 3
+
+      - name: Publicar ya el .ipa
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete caudal-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create caudal-latest out/Caudal.ipa --target "$GITHUB_SHA" --title "Caudal 3 (nativa) · IPA sin firmar" --notes "Build ${{ github.run_number }}"
+
       - name: Capturas en el simulador
         working-directory: native
         continue-on-error: true
@@ -115,12 +130,3 @@ jobs:
           name: caudal
           path: out/
           retention-days: 3
-
-      - name: Publicar el .ipa como descarga directa
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete caudal-latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create caudal-latest out/Caudal.ipa $(ls out/*.png 2>/dev/null) --target "$GITHUB_SHA" --title "Caudal 3 (nativa) · IPA sin firmar" \
-            --notes "Build ${{ github.run_number }} · instálala con KSign o Sideloadly"

@@ -16,6 +16,11 @@ struct WTema {
     var bg: LinearGradient, ink: Color, sub: Color, main: Color, track: Color, good: Color, bad: Color, tile: Color
     var hide = false
     private var mono = false
+    /// el elegido para ese widget
+    init(_ kind: String, _ d: WidgetData?) {
+        let l = d?.looks?[kind] ?? WLook()
+        self.init(WFondo(rawValue: l.fondo) ?? .noche, l.color.isEmpty ? d?.accent ?? "#F2AFCB" : l.color, hide: l.hide)
+    }
     init(_ f: WFondo, _ hex: String, hide: Bool = false) {
         self.hide = hide; mono = f == .color
         let c = Color(wHex: hex), dark = WTema.shade(hex, 0.17), darker = WTema.shade(hex, 0.07)

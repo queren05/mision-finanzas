@@ -221,6 +221,8 @@ struct Settings: Codable, Hashable {
     /// las cuentas de Inicio: con su emoji y con qué fondo (color, suave, oscuro)
     var accountIcons: Bool = true
     var accountFill: String = "color"
+    /// aspecto de cada widget
+    var widgets: [String: WLook] = [:]
 
     static let defaultTabs = ["movimientos", "cuentas", "inversiones"]
     static let allTabs = ["movimientos", "cuentas", "inversiones", "analisis", "horas", "objetivos"]
@@ -240,7 +242,7 @@ extension Settings {
         sounds = v(.sounds, sounds); ripple = v(.ripple, ripple); reducedMotion = v(.reducedMotion, reducedMotion)
         tabs = v(.tabs, tabs).filter { Settings.allTabs.contains($0) }
         mascot = v(.mascot, mascot); mascotHat = v(.mascotHat, mascotHat); mascotColor = v(.mascotColor, mascotColor)
-        appIcon = v(.appIcon, appIcon); glass = v(.glass, glass); accountIcons = v(.accountIcons, accountIcons); accountFill = v(.accountFill, accountFill)
+        appIcon = v(.appIcon, appIcon); glass = v(.glass, glass); accountIcons = v(.accountIcons, accountIcons); accountFill = v(.accountFill, accountFill); widgets = v(.widgets, widgets)
     }
 }
 

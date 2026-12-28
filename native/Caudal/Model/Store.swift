@@ -405,6 +405,7 @@ extension Store {
         w.bills = upcoming(days: 45).filter { $0.r.type != "invest" }.prefix(5).map { WidgetData.Bill(name: $0.r.name, amount: $0.r.amount, date: $0.date) }
         w.series = netWorthSeries(days: 30).map { ($0.value * 100).rounded() / 100 }
         w.debts = owedToMe - iOwe
+        w.looks = state.settings.widgets
         if let sv = state.saving() { w.saveKept = sv.kept; w.saveTarget = sv.target }
         if w.weekly == nil { let a = allowance(); w.weekly = a.weekly; w.perDay = a.perDay; w.left = a.left; w.daysLeft = a.daysLeft }
         return w

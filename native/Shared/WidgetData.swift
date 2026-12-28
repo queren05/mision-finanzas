@@ -1,6 +1,9 @@
 import SwiftUI
 import UIKit
 
+/// aspecto de un widget: fondo (noche, negro, color, claro), color ("" = el de la app) y si oculta los importes
+struct WLook: Codable, Hashable { var fondo = "noche"; var color = ""; var hide = false }
+
 /// Lo que la app manda al servidor de casa para los widgets de la pantalla de inicio
 struct WidgetData: Codable {
     struct Acc: Codable, Hashable { var name: String; var icon: String; var color: String; var value: Double }
@@ -39,6 +42,8 @@ struct WidgetData: Codable {
     var saveKept: Double?
     var saveTarget: Double?
     // Widgets de dic 2026
+    /// el aspecto de cada uno, elegido en la app
+    var looks: [String: WLook]?
     struct Bill: Codable, Hashable { var name: String; var amount: Double; var date: String }
     var today: Double?
     /// semana pasada y mes pasado (hasta el mismo día), para comparar
