@@ -29,7 +29,7 @@ do {
         }
         st.txs.append(t)
         var f = t.type == .transfer ? "Traspaso de \(eur(t.amount))" : "\(t.title): \(t.type == .income ? "+" : "")\(eur(t.amount))"
-        if t.type != .transfer, let w = st.week(of: t.date), let pl = st.plan, st.weekly(t, pl) != 0 {
+        if t.type != .transfer, let w = st.week(of: t.date), let pl = st.plan, t.date >= pl.start, st.weekly(t, pl) != 0 {
             f += w.left >= 0 ? ". Te quedan \(eur(w.left)) esta semana" : ". Te has pasado \(eur(w.left)) esta semana"
         }
         di(Da(frase: f, tx: t, recurrente: recu))
