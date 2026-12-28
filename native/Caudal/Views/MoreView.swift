@@ -33,7 +33,7 @@ struct MoreView: View {
                     NavigationLink { AccountsList() } label: { row("Cuentas", "building.columns.fill", .blue, "\(store.accounts.count)") }
                     NavigationLink { CategoriesList() } label: { row("Categorías y presupuestos", "square.grid.2x2.fill", .orange, "\(store.state.categories.count)") }
                     NavigationLink { RecurringList() } label: { row("Recurrentes", "repeat.circle.fill", .purple, "\(store.state.recurring.filter(\.active).count)") }
-                    NavigationLink { GoalsList() } label: { row("Objetivos", "target", .pink, "\(store.state.goals.count)") }
+                    NavigationLink { GoalsList() } label: { row("Objetivos", "target", .pink, "\(store.state.goals.count + (store.state.plan?.on == true ? 3 : 0))") }
                 }
                 Section("iPhone") {
                     NavigationLink { WidgetsGallery() } label: { row("Widgets", "square.grid.3x3.square", .indigo, "") }
@@ -517,6 +517,7 @@ struct GoalsList: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
+                PlanGoals()
                 ForEach(store.state.goals) { g in
                     Button { editing = g } label: {
                         VStack(alignment: .leading, spacing: 10) {
@@ -545,7 +546,7 @@ struct GoalsList: View {
                     }
                     .buttonStyle(PressableStyle(scale: 0.97))
                 }
-                if store.state.goals.isEmpty {
+                if store.state.goals.isEmpty && store.state.plan?.on != true {
                     ContentUnavailableView("Sin objetivos", systemImage: "target", description: Text("Crea uno con el botón +: un viaje, un coche, un colchón…"))
                 }
             }

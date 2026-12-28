@@ -238,7 +238,7 @@ enum Sound {
 
 enum AppIcons {
     static let all: [(id: String, name: String)] = [
-        ("", "Original"), ("Menta", "Menta"), ("Cielo", "Cielo"), ("Lavanda", "Lavanda"),
+        ("", "Negro"), ("Rosa", "Rosa"), ("Menta", "Menta"), ("Cielo", "Cielo"), ("Lavanda", "Lavanda"),
         ("Melocoton", "Melocotón"), ("Oro", "Oro"), ("Claro", "Claro"), ("Noche", "Noche"),
     ]
     static func set(_ id: String) {

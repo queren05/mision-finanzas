@@ -101,6 +101,7 @@ jobs:
           shot -tab home -portfolio -plan; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/29-plan.png"
           shot -tab stats -portfolio; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/30-analisis.png"
           shot -tab more -autogastos; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/31-automaticos.png"
+          shot -tab goals -portfolio; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/35-objetivos.png"
           ls -la "$GITHUB_WORKSPACE/out"
 
       - name: Guardar el .ipa y las capturas

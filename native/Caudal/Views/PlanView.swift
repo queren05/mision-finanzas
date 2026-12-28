@@ -393,3 +393,65 @@ private struct PaySplit: View {
         .padding(.vertical, 6)
     }
 }
+
+/// los objetivos que salen del plan: la semana, la nómina de este mes y lo ahorrado de aquí a fin de 2027. Se completan solos.
+struct PlanGoals: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        if let p = store.state.plan, p.on {
+            let today = Day.today, pays = store.state.paydays(24)
+            let sv = store.state.saving(), pr = store.state.progress()
+            let year = String(max(p.start, today).prefix(4)) == "2026" ? "2027" : String(today.prefix(4))
+            let inYear = pays.filter { $0.date <= year + "-12-29" }
+            VStack(spacing: 14) {
+                NavigationLink { PlanView() } label: {
+                    card("Ahorrar este mes", "leaf.fill", .income, sv.map { max(0, min($0.kept, $0.target)) } ?? 0, sv?.target ?? pays.first?.save ?? 0,
+                         sv.map { $0.short > 0.5 ? "Has sacado \(eur($0.short))" : "Conseguido, no lo toques" } ?? pays.first.map { "Empieza el \(Day.header($0.date).lowercased())" } ?? "", bad: (sv?.short ?? 0) > 0.5)
+                }
+                NavigationLink { PlanView() } label: {
+                    card("Ahorro de \(year)", "flag.checkered", Color(hex: "#f6c850"), max(0, pr?.real ?? 0), inYear.last?.total ?? 0, "\(inYear.count) nóminas")
+                }
+                if today >= p.start, let w = store.state.week(of: today) {
+                    NavigationLink { PlanView() } label: {
+                        card("No pasarme esta semana", "calendar", .appAccent, w.spent, w.budget, w.left >= 0 ? "Quedan \(eur(w.left))" : "Te has pasado \(eur(-w.left))", bad: w.left < 0)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Mes a mes").font(.headline)
+                    ForEach(pays.prefix(12)) { x in
+                        let ok = sv.map { x.date <= Day.add($0.since, days: 5) && $0.short <= 0.5 } ?? false
+                        HStack(spacing: 12) {
+                            Image(systemName: ok ? "checkmark.circle.fill" : "circle").foregroundStyle(ok ? Color.income : Color.secondary)
+                            Text(Day.monthYearLabel(Day.add(x.date, days: 4)))
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 1) {
+                                Text(eur(x.save)).font(.body.weight(.semibold)).monospacedDigit()
+                                Text("\(eur(x.total)) en total").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                        }
+                    }
+                }
+                .card()
+            }
+            .buttonStyle(PressableStyle(scale: 0.97))
+        }
+    }
+
+    private func eur(_ v: Double) -> String { store.hideAmounts ? "•••• €" : Money.eur(v) }
+    private func card(_ t: String, _ icon: String, _ c: Color, _ v: Double, _ goal: Double, _ sub: String, bad: Bool = false) -> some View {
+        let col = bad ? Color.negative : c
+        return HStack(spacing: 16) {
+            CoinRing(value: goal > 0 ? v / goal : 0, size: 74, color: col, track: .primary.opacity(0.1), coin: .primary) { Image(systemName: icon).font(.headline).foregroundStyle(col) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(t).font(.headline)
+                Text("\(eur(v)) de \(eur(goal))").font(.subheadline.weight(.semibold)).monospacedDigit()
+                Text(sub).font(.caption).foregroundStyle(bad ? Color.negative : Color.secondary)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+        }
+        .foregroundStyle(Color.primary)
+        .card()
+    }
+}

@@ -15,6 +15,7 @@ struct HomeView: View {
     /// editando las tarjetas (se entra dejando pulsada una)
     @State private var edit = false
     @State private var options: HomeItem? = nil
+    @State private var account: Account? = nil
     @State private var width: CGFloat = 360
     @State private var sheetTab: MainTab? = nil
 
@@ -61,7 +62,7 @@ struct HomeView: View {
                     }
                 }
             }
-            .navigationDestination(for: Account.self) { AccountDetail(accountId: $0.id) }
+            .navigationDestination(item: $account) { AccountDetail(accountId: $0.id) }
             .navigationDestination(isPresented: $showStats) { StatsView(embedded: true) }
             .navigationDestination(isPresented: $showWork) { WorkView() }
             .navigationDestination(isPresented: $showPlan) { PlanView() }
@@ -116,7 +117,11 @@ struct HomeView: View {
         }
     }
 
+    /// al soltar después de dejar pulsada una tarjeta ya se está editando: ese toque no abre nada
+    private func tap(_ f: () -> Void) { if !edit { f() } }
+
     private func open(_ id: String) {
+        guard !edit else { return }
         switch id {
         case "semana", "disponible": showPlan = true
         case "horas": showWork = true
@@ -131,10 +136,10 @@ struct HomeView: View {
 
     @ViewBuilder private func card(_ id: String) -> some View {
         switch id {
-        case "semana": WeekCard { showPlan = true }
+        case "semana": WeekCard { tap { showPlan = true } }
         case "patrimonio": hero
         case "cuentas": accountsStrip
-        case "horas": if !store.state.companies.isEmpty || store.state.job != nil { WorkCard { showWork = true } }
+        case "horas": if !store.state.companies.isEmpty || store.state.job != nil { WorkCard { tap { showWork = true } } }
         case "mes": monthCard
         case "categorias": categoriesCard
         case "proximos": upcomingCard
@@ -148,6 +153,7 @@ struct HomeView: View {
 
     /// a la pestaña si está en la barra; si no, en una hoja
     private func go(_ t: MainTab) {
+        guard !edit else { return }
         if store.state.settings.tabs.compactMap(MainTab.of).contains(t) { tab = t } else { sheetTab = t }
     }
 
@@ -391,7 +397,7 @@ struct HomeView: View {
     /// tinta oscura del mismo tono, como en el icono
     private func ink(_ a: Account) -> Color { store.state.settings.accountFill == "color" ? Color(hex: a.color).mix(.black, 0.8) : .primary }
     private func accountLink<C: View>(_ a: Account, @ViewBuilder _ c: () -> C) -> some View {
-        NavigationLink(value: a) { c() }.buttonStyle(PressableStyle())
+        Button { tap { Haptic.tap(); account = a } } label: { c() }.buttonStyle(PressableStyle())
     }
     private func accountCard(_ a: Account, height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -470,7 +476,7 @@ struct HomeView: View {
         let cats = Array(store.byCategory(in: r).prefix(6))
         let total = cats.reduce(0) { $0 + $1.total }
         return VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: "En qué gastas", action: "Análisis") { showStats = true }
+            SectionHeader(title: "En qué gastas", action: "Análisis") { tap { showStats = true } }
             if cats.isEmpty {
                 Text("Aún no hay gastos este mes").foregroundStyle(.secondary)
             } else {
@@ -528,7 +534,7 @@ struct HomeView: View {
         return VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "Últimos movimientos", action: "Ver todos") { go(.txs) }
             ForEach(recent) { t in
-                Button { editing = t } label: { TxRow(tx: t, showDate: true) }
+                Button { tap { editing = t } } label: { TxRow(tx: t, showDate: true) }
                     .buttonStyle(.plain)
                     .transition(.asymmetric(insertion: .push(from: .top), removal: .opacity))
                 if t.id != recent.last?.id { Divider().padding(.leading, 58) }

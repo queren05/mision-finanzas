@@ -114,10 +114,14 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var router = router
+        ZStack(alignment: .bottom) {
         TabView(selection: $router.tab) {
             ForEach(Page.tabs) { p in
-                p.view.tag(p.rawValue).tabItem { Label(p.label, systemImage: p.icon) }
+                p.view.ownTabBar().tag(p.rawValue).tabItem { Label(p.label, systemImage: p.icon) }
             }
+        }
+        TabStrip(items: Page.tabs.map { .init(id: $0.rawValue, name: $0.label, icon: $0.icon) }, selection: $router.tab)
+            .ignoresSafeArea(.keyboard)
         }
         .onChange(of: router.tab) { _, _ in Haptic.select() }
         .sheet(item: Binding(get: { router.sheetPage.flatMap(Page.init(rawValue:)) }, set: { router.sheetPage = $0?.rawValue })) { p in
