@@ -19,15 +19,15 @@ extension Color {
     static let bien = Color(0x4AD68F), mal = Color(0xFF6B6B), ojo = Color(0xFFB04D)
 }
 
-/// la marca: el anillo de Caudal, cerrado y con su rabito
+/// la marca: una Q hecha de un anillo, de un solo color y con el rabito corto
 struct Marca: View {
     var size: CGFloat = 40
+    var color: Color = .acento
     var body: some View {
-        let g = size * 0.17
-        ZStack(alignment: .topLeading) {
-            Circle().inset(by: g / 2).stroke(Color.acento, lineWidth: g).frame(width: size * 0.87, height: size * 0.87)
-            Path { p in p.move(to: CGPoint(x: size * 0.62, y: size * 0.62)); p.addLine(to: CGPoint(x: size * 0.88, y: size * 0.88)) }
-                .stroke(Color.primary, style: StrokeStyle(lineWidth: g, lineCap: .round))
+        let e = size / 66, g = 12 * e   // el dibujo ocupa de 16 a 80 en una caja de 100
+        ZStack {
+            Circle().stroke(color, lineWidth: g).frame(width: 54 * e, height: 54 * e).position(x: 33 * e, y: 33 * e)
+            Path { p in p.move(to: CGPoint(x: 46 * e, y: 46 * e)); p.addLine(to: CGPoint(x: 57.5 * e, y: 57.5 * e)) }.stroke(color, style: StrokeStyle(lineWidth: g, lineCap: .round))
         }
         .frame(width: size, height: size).accessibilityHidden(true)
     }

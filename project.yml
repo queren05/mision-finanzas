@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.2"
+    MARKETING_VERSION: "1.3"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
     DEVELOPMENT_LANGUAGE: es
@@ -52,6 +52,8 @@ targets:
         PRODUCT_NAME: Querenserver
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Blanco AppIcon-Punto AppIcon-Play AppIcon-Fino AppIcon-Cielo AppIcon-Rosa AppIcon-Menta AppIcon-Arena AppIcon-Claro AppIcon-Aurora AppIcon-Bloque"
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Querenserver

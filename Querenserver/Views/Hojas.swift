@@ -152,7 +152,7 @@ struct EligeTitulo: View {
 
 struct Sala: View {
     @Environment(Casa.self) private var casa
-    @State private var ve: Direccion?; @State private var revisa = false; @State private var sale = false; @State private var apaga: Grupo?; @Namespace private var ns
+    @State private var ve: Direccion?; @State private var revisa = false; @State private var sale = false; @State private var apaga: Grupo?; @State private var iconos = false; @Namespace private var ns
     var body: some View {
         Pantalla(titulo: "Servidor") {
             Button { Toque.suave(); revisa = true } label: { HStack(spacing: 14) { Redondo(icono: "checklist", color: .acento); VStack(alignment: .leading, spacing: 2) { Text("Revisar todo").font(.headline); Text("Servicios, internet, discos y copias").font(.subheadline).foregroundStyle(.secondary) }; Spacer(minLength: 0); Chevron() }.contentShape(Rectangle()).tarjeta(14) }.buttonStyle(Hunde(escala: 0.98)).origen("revisa", ns, 22).entra(0)
@@ -185,9 +185,10 @@ struct Sala: View {
             if let t = casa.trackers {
                 Bloque(cab: Cabecera("Ratio")) { Filas(t, id: \.id, sangria: 0) { x in HStack { VStack(alignment: .leading, spacing: 2) { Text(x.n).font(.headline); Text(x.error != nil ? "No responde ahora" : "\(x.siembra ?? 0) compartiendo · " + ((x.hnr ?? 0) == 0 ? "sin H&R" : Txt.cuantos(x.hnr!, "H&R nuevo", "H&R nuevos"))).font(.subheadline).foregroundStyle(.secondary) }; Spacer(); Text(x.ratio.map { Txt.num($0, 2) } ?? "—").font(.headline).monospacedDigit().foregroundStyle((x.ratio ?? 1) < 1 ? Color.mal : Color.primary) } } }
             }
+            Button { Toque.suave(); iconos = true } label: { HStack(spacing: 14) { Image("logo-" + Iconos.actual).resizable().frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 10.5, style: .continuous)); VStack(alignment: .leading, spacing: 2) { Text("Icono de la app").font(.headline); Text("12 versiones").font(.subheadline).foregroundStyle(.secondary) }; Spacer(minLength: 0); Chevron() }.contentShape(Rectangle()).tarjeta(14) }.buttonStyle(Hunde(escala: 0.98))
             Button("Cerrar sesión", role: .destructive) { sale = true }.font(.headline).foregroundStyle(Color.mal).frame(maxWidth: .infinity).padding(.vertical, 6)
         }
-        .sheet(item: $ve) { HojaServicio(x: $0) }.sheet(isPresented: $revisa) { HojaRevision().crece("revisa", ns) }
+        .sheet(item: $ve) { HojaServicio(x: $0) }.sheet(isPresented: $iconos) { Iconos() }.sheet(isPresented: $revisa) { HojaRevision().crece("revisa", ns) }
         .confirmationDialog("¿Cerrar sesión?", isPresented: $sale, titleVisibility: .visible) { Button("Cerrar sesión", role: .destructive) { Task { await casa.cierra() } } }
         .alert("¿Apagar \(apaga?.n ?? "")?", isPresented: Binding(get: { apaga != nil }, set: { if !$0 { apaga = nil } }), presenting: apaga) { g in Button("Apagar", role: .destructive) { casa.aviso = "Apagando \(g.n)…"; Task { await casa.orden("apagar", ["id": g.id]) } }; Button("Cancelar", role: .cancel) {} } message: { _ in Text("Sus datos se quedan. Lo puedes encender cuando quieras.") }
     }
@@ -221,5 +222,33 @@ struct HojaRevision: View {
             if let l { Filas(l, id: \.id, sangria: 36) { x in HStack(alignment: .top, spacing: 13) { Image(systemName: x.ok ? "checkmark.circle" : "exclamationmark.triangle").symbolEffect(.bounce, value: l.count).font(.title3).foregroundStyle(x.ok ? Color.bien : Color.ojo); Text(x.t).font(.subheadline); Spacer(minLength: 0) } } } else if fallo == nil { Hueso(n: 6) }
             if l != nil || fallo != nil { Button { l = nil; fallo = nil; vez += 1 } label: { Label("Revisar otra vez", systemImage: "arrow.clockwise") }.buttonStyle(Grande(tipo: 1)) }
         }.task(id: vez) { do { let r: [Prueba] = try await casa.pide("/api/revision", espera: 90); withAnimation(.smooth) { l = r }; UINotificationFeedbackGenerator().notificationOccurred(r.allSatisfy(\.ok) ? .success : .warning) } catch is CancellationError {} catch { fallo = error.localizedDescription } }
+    }
+}
+
+/// elegir el icono de la pantalla de inicio
+struct Iconos: View {
+    static let l = ["Anillo", "Blanco", "Punto", "Play", "Fino", "Aurora", "Cielo", "Rosa", "Menta", "Arena", "Claro", "Bloque"]
+    @MainActor static var actual: String { UIApplication.shared.alternateIconName.map { String($0.dropFirst("AppIcon-".count)) } ?? "Anillo" }
+    @State private var v = Iconos.actual; @State private var fallo: String?
+    var body: some View {
+        Hoja(titulo: "Icono de la app", sub: "Toca uno y se cambia al momento.") {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 16)], spacing: 20) {
+                ForEach(Iconos.l, id: \.self) { k in
+                    Button { pon(k) } label: {
+                        VStack(spacing: 9) {
+                            Image("logo-" + k).resizable().aspectRatio(1, contentMode: .fit).frame(maxWidth: 88).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.primary.opacity(0.16), lineWidth: 1) }
+                                .padding(4).overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.acento, lineWidth: v == k ? 3 : 0) }
+                            Text(k).font(.subheadline.weight(v == k ? .bold : .medium)).foregroundStyle(v == k ? Color.primary : Color.secondary)
+                        }
+                    }.buttonStyle(Hunde()).accessibilityAddTraits(v == k ? .isSelected : [])
+                }
+            }.animation(.spring(duration: 0.3), value: v)
+            if let fallo { Text(fallo).font(.subheadline).foregroundStyle(Color.ojo) }
+        }
+    }
+    private func pon(_ k: String) {
+        guard k != v else { return }; Toque.elige(); fallo = nil
+        UIApplication.shared.setAlternateIconName(k == "Anillo" ? nil : "AppIcon-" + k) { e in Task { @MainActor in if e == nil { v = k } else { fallo = "El iPhone no me ha dejado cambiarlo." } } }
     }
 }

@@ -273,7 +273,7 @@ struct Pantalla<C: View>: View {
                 VStack(alignment: .leading, spacing: 26) {
                     if let s = casa.sinRed { Label(s, systemImage: "wifi.slash").symbolEffect(.pulse).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ojo).transition(.move(edge: .top).combined(with: .opacity)) }
                     c()
-                }.animation(.smooth, value: casa.sinRed).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 96).frame(maxWidth: 700).frame(maxWidth: .infinity)
+                }.animation(.smooth, value: casa.sinRed).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 28).frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden).background(Color.black).refreshable { await casa.refresca(todo: true); Toque.suave() }.navigationTitle(titulo).scrollDismissesKeyboard(.immediately)
             .toolbarBackground(.hidden, for: .navigationBar)

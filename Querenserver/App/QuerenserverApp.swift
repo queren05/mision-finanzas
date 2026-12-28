@@ -26,39 +26,29 @@ import WidgetKit
     }
 }
 
+/// la barra es la del sistema: Liquid Glass de verdad en iOS 26, y se encoge al bajar
 struct Raiz: View {
     @Environment(Casa.self) private var casa
     @Environment(\.scenePhase) private var fase
-    @Namespace private var ns
-    @State private var muestra = false; @State private var vistas: Set<Pestana> = [.inicio]
-    @Environment(\.accessibilityReduceMotion) private var quieto
-    private func sitio(_ p: Pestana) -> Int { Pestana.allCases.firstIndex(of: p) ?? 0 }
-    @ViewBuilder private func pantalla(_ p: Pestana) -> some View {
-        switch p {
-        case .inicio: Inicio()
-        case .pedir: Pedir()
-        case .descargas: Bajando()
-        case .biblioteca: Biblioteca()
-        case .servidor: Sala()
-        }
-    }
+    @State private var muestra = false
     private func globo(_ p: Pestana) -> Int { p == .descargas ? casa.descargas?.lista.count ?? 0 : p == .inicio ? casa.peticiones.count : 0 }
     var body: some View {
-        ZStack(alignment: .bottom) {
-            ForEach(Pestana.allCases) { p in
-                if vistas.contains(p) || p == casa.tab {
-                    let si = p == casa.tab
-                    pantalla(p).opacity(si ? 1 : 0).offset(x: si || quieto ? 0 : (sitio(p) < sitio(casa.tab) ? -34 : 34)).scaleEffect(si || quieto ? 1 : 0.985)
-                        .allowsHitTesting(si).accessibilityHidden(!si).zIndex(si ? 1 : 0).transition(.opacity)
-                }
-            }.animation(.smooth(duration: 0.3), value: casa.tab)
-            if muestra, let a = casa.aviso {
-                HStack(spacing: 10) { Image(systemName: casa.avisoMal ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").foregroundStyle(casa.avisoMal ? Color.ojo : Color.bien).symbolEffect(.bounce, value: a); Text(a).font(.subheadline.weight(.semibold)).contentTransition(.opacity) }.padding(.horizontal, 20).padding(.vertical, 13).cristal(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .padding(.horizontal, 24).padding(.bottom, 82).transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.9))).zIndex(5).onTapGesture { withAnimation { muestra = false } }
-            }
-            barra.zIndex(6)
+        TabView(selection: Binding(get: { casa.tab }, set: { casa.tab = $0 })) {
+            Inicio().tabItem { Label("Inicio", systemImage: "house") }.badge(globo(.inicio)).tag(Pestana.inicio)
+            Pedir().tabItem { Label("Pedir", systemImage: "plus.circle") }.tag(Pestana.pedir)
+            Bajando().tabItem { Label("Descargas", systemImage: "arrow.down.circle") }.badge(globo(.descargas)).tag(Pestana.descargas)
+            Biblioteca().tabItem { Label("Biblioteca", systemImage: "film.stack") }.tag(Pestana.biblioteca)
+            Sala().tabItem { Label("Servidor", systemImage: "server.rack") }.tag(Pestana.servidor)
         }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .modifier(Encoge())
+        .sensoryFeedback(.selection, trigger: casa.tab)
+        .overlay(alignment: .bottom) {
+            if muestra, let a = casa.aviso {
+                HStack(spacing: 10) { Image(systemName: casa.avisoMal ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").foregroundStyle(casa.avisoMal ? Color.ojo : Color.bien).symbolEffect(.bounce, value: a); Text(a).font(.subheadline.weight(.semibold)).contentTransition(.opacity) }
+                    .padding(.horizontal, 20).padding(.vertical, 13).cristal(RoundedRectangle(cornerRadius: 24, style: .continuous)).padding(.horizontal, 24).padding(.bottom, 64)
+                    .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.9))).onTapGesture { withAnimation { muestra = false } }
+            }
+        }
         .task(id: "\(casa.tab.rawValue)-\(fase == .active)") {
             guard fase == .active else { return }
             var n = 0
@@ -69,21 +59,11 @@ struct Raiz: View {
             withAnimation(.spring(duration: 0.4)) { muestra = true }; UIAccessibility.post(notification: .announcement, argument: a)
             Task { try? await Task.sleep(for: .seconds(max(3, Double(a.count) * 0.065))); if casa.aviso == a { withAnimation { muestra = false }; casa.aviso = nil } }
         }
-        .onChange(of: casa.tab) { a, b in vistas.formUnion([a, b]) }
         .sheet(item: Binding(get: { casa.subida }, set: { casa.subida = $0 })) { EligeTitulo(t: $0) }
     }
-    private var barra: some View {
-        HStack(spacing: 0) {
-            ForEach(Pestana.allCases) { t in
-                let si = t == casa.tab
-                Button { if !si { Toque.elige(); casa.tab = t } } label: {
-                    VStack(spacing: 3) { Image(systemName: t.icono).font(.system(size: 19, weight: .semibold)).symbolVariant(si ? .fill : .none).symbolEffect(.bounce, value: si).frame(height: 24).overlay(alignment: .topTrailing) { if globo(t) > 0 { Text("\(globo(t))").font(.system(size: 10, weight: .heavy, design: .rounded)).monospacedDigit().contentTransition(.numericText()).foregroundStyle(.black).padding(.horizontal, 5).frame(minWidth: 16, minHeight: 16).background(t == .inicio ? Color.rosa : Color.acento, in: Capsule()).offset(x: 11, y: -5).transition(.scale) } }.animation(.spring(duration: 0.4, bounce: 0.4), value: globo(t)); Text(t.nombre).font(.system(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7) }
-                        .foregroundStyle(si ? Color.acento : Color.primary).frame(maxWidth: .infinity).frame(height: 54)
-                        .background { if si { Capsule().fill(Color.primary.opacity(0.13)).matchedGeometryEffect(id: "t", in: ns) } }.contentShape(Capsule())
-                }.buttonStyle(.plain).accessibilityAddTraits(si ? [.isSelected] : [])
-            }
-        }.padding(4).cristal(Capsule()).frame(maxWidth: 520).padding(.horizontal, 18).animation(.spring(response: 0.32, dampingFraction: 0.82), value: casa.tab).dynamicTypeSize(.large)
-    }
+}
+private struct Encoge: ViewModifier {
+    func body(content: Content) -> some View { if #available(iOS 26.0, *) { content.tabBarMinimizeBehavior(.onScrollDown) } else { content } }
 }
 
 struct Entrada: View {
