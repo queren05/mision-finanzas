@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoKit
 
 /// copia de seguridad en el servidor de casa: todos los datos, los archivos (fotos, PDFs, carátulas)
 /// y las claves del Llavero (Claude y Jellyfin)
@@ -22,10 +23,16 @@ extension Store {
     @MainActor
     func backup(force: Bool = false) async {
         guard ServerCopy.ready || force else { return }
+        await Sync.shared.flush()
         if !force, let l = lastBackup, Date().timeIntervalSince(l) < 600 { return }
         guard let d = Backup.pack(s) else { return }
+        // los datos ya van al momento (Sync); la copia entera, solo si ha cambiado una clave
+        let k = Backup.keys(in: d).sorted { $0.key < $1.key }.map { $0.key + $0.value }.joined(separator: "|"), mark = SHA256.hash(data: Data(k.utf8)).description
         do {
-            try await Backup.server.upload(d)
+            if force || Sync.shared.rev == 0 || UserDefaults.standard.string(forKey: "copia-claves") != mark {
+                try await Backup.server.upload(d)
+                UserDefaults.standard.set(mark, forKey: "copia-claves")
+            }
             try await Backup.server.uploadFiles(in: Backup.files)
             lastBackup = Date()
             ServerCopy.last = lastBackup
@@ -68,6 +75,7 @@ extension Store {
             if let y = pendingKeys["deseosYo"], !y.isEmpty { UserDefaults.standard.set(y, forKey: "deseos-yo"); Deseos.shared.yo = y }
         }
         saveNow()
+        Sync.shared.rev = 0
         ServerCopy.ready = true
         pendingRestore = nil
         pendingKeys = [:]

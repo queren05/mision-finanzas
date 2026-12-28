@@ -9,6 +9,7 @@ final class Store {
         didSet {
             // los ajustes se guardan al momento; lo demás, un instante después
             if oldValue.settings != s.settings { Look.shared.s = s.settings; saveNow() } else { scheduleSave() }
+            if !Sync.applying { Task { @MainActor in Sync.shared.localChange() } }
         }
     }
     /// el día que enseña la app

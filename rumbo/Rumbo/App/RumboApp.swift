@@ -37,6 +37,7 @@ struct RumboApp: App {
             .onChange(of: phase) { _, p in
                 if p == .background {
                     store.saveNow()
+                    Sync.shared.stopListening()
                     if !ProcessInfo.processInfo.arguments.contains("-demo") {
                         let id = UIApplication.shared.beginBackgroundTask()
                         Task { await store.backup(); UIApplication.shared.endBackgroundTask(id) }
@@ -48,7 +49,7 @@ struct RumboApp: App {
                     store.newDay()
                     Task { await store.startHealth() }
                     Task { await store.syncYear(); _ = try? await store.syncJellyfin(); await Deseos.shared.vigilar() }
-                    if !ProcessInfo.processInfo.arguments.contains("-demo") { Task { await store.checkBackup(); await store.recogerComidas() } }
+                    if !ProcessInfo.processInfo.arguments.contains("-demo") { Task { await store.checkBackup(); await store.recogerComidas(); await Sync.shared.pull(); Sync.shared.listen() } }
                     if locked { unlock() }
                 }
             }
@@ -251,7 +252,7 @@ struct SettingsView: View {
                     if !(st.docs.isEmpty && st.tasks.isEmpty && st.wishes.isEmpty && st.library.isEmpty) { NavigationLink { OldData() } label: { Label("Lo de antes", systemImage: "archivebox.fill") } }
                 }
                 BackupSettings()
-                Section { LabeledContent("Versión", value: "2.1") }
+                Section { LabeledContent("Versión", value: "2.2") }
             }
             .navigationTitle("Ajustes")
             .navigationBarTitleDisplayMode(.inline)
