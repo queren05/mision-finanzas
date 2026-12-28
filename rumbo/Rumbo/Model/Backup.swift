@@ -36,6 +36,15 @@ extension Store {
         }
     }
 
+    /// comidas apuntadas desde la conversación de Claude
+    @MainActor
+    func recogerComidas() async {
+        guard pendingRestore == nil, let d = try? await CaudalLink.get("rumbo/entrada"), let l = try? JSONDecoder().decode([ComidaFuera].self, from: d) else { return }
+        var hechas = s.year.recogidas, meals = s.year.meals
+        guard Buzon.juntar(l, en: &meals, hechas: &hechas) > 0 else { return }
+        withAnimation { s.year.meals = meals; s.year.recogidas = hechas }
+    }
+
     /// al abrir: si es la primera vez y hay copia en el servidor, pregunta si recuperarla
     @MainActor
     func checkBackup() async {

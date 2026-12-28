@@ -97,5 +97,13 @@ igual("menú", f.menu.count, 7); igual("sin huevo", f.menu.values.flatMap { $0 }
 igual("variado", Set(f.menu.values.flatMap { $0 }).count >= 7, true)
 igual("sin repetir el mismo día", f.menu.values.allSatisfy { Set($0).count == $0.count }, true)
 igual("compra", f.shopping(from: "2027-01-04").isEmpty, false)
+let fuera = try! JSONDecoder().decode([ComidaFuera].self, from: Data("""
+[{"id":"A","rev":1,"date":"2026-12-28","time":"14:30","text":"Pasta","items":[{"id":"x","name":"Pasta","grams":220,"macros":{"kcal":341,"prot":12,"carb":66,"fat":2.2,"fiber":4},"exact":false,"raw":false}]}]
+""".utf8))
+var mm: [Comida] = [], hh: [String: Int] = [:]
+igual("recoge", Buzon.juntar(fuera, en: &mm, hechas: &hh), 1); igual("no repite comida", Buzon.juntar(fuera, en: &mm, hechas: &hh), 0)
+mm = []; _ = Buzon.juntar(fuera, en: &mm, hechas: &hh); igual("borrada en la app no vuelve", mm.count, 0)
+var f2 = fuera; f2[0].rev = 2; f2[0].text = "Pasta corregida"; _ = Buzon.juntar(f2, en: &mm, hechas: &hh); igual("corrige", mm.first?.text, "Pasta corregida")
+f2[0].rev = 3; f2[0].borrada = true; _ = Buzon.juntar(f2, en: &mm, hechas: &hh); igual("borra", mm.count, 0)
 print(Recipes.all.count, "recetas; primeras:", first.prefix(5)); print("semana:", f.menu.sorted { $0.key < $1.key }.map(\.value), f.cost(from: "2027-01-04"))
 print(fallos == 0 ? "Pruebas: todo bien" : "Pruebas: \(fallos) fallos"); exit(fallos == 0 ? 0 : 1)

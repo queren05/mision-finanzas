@@ -38,6 +38,23 @@ struct Comida: Codable, Hashable, Identifiable {
     }
 }
 
+/// comidas que apunta Claude desde fuera: vienen con número de versión para poder corregirlas
+struct ComidaFuera: Codable { var id: String; var rev: Int; var date: String; var time: String; var text: String; var items: [Bocado]; var borrada: Bool? }
+
+enum Buzon {
+    /// junta lo que llega; `hechas` guarda la última versión recogida de cada una, para no pisar lo que cambies tú
+    static func juntar(_ fuera: [ComidaFuera], en meals: inout [Comida], hechas: inout [String: Int]) -> Int {
+        var n = 0
+        for f in fuera where f.rev > hechas[f.id] ?? 0 {
+            hechas[f.id] = f.rev; n += 1
+            let c = Comida(id: f.id, date: f.date, time: f.time, text: f.text, items: f.items)
+            if let i = meals.firstIndex(where: { $0.id == f.id }) { if f.borrada == true { meals.remove(at: i) } else { meals[i] = c } }
+            else if f.borrada != true { meals.append(c) }
+        }
+        return n
+    }
+}
+
 struct Alimento {
     var name: String
     var words: [String]

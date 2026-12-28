@@ -45,7 +45,7 @@ struct RumboApp: App {
                 }
                 if p == .active {
                     Task { await store.syncYear(); _ = try? await store.syncJellyfin(); await Deseos.shared.vigilar() }
-                    if !ProcessInfo.processInfo.arguments.contains("-demo") { Task { await store.checkBackup() } }
+                    if !ProcessInfo.processInfo.arguments.contains("-demo") { Task { await store.checkBackup(); await store.recogerComidas() } }
                     if locked { unlock() }
                 }
             }
