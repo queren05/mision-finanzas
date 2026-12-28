@@ -39,7 +39,7 @@ struct WeekCard: View {
                     let fit = type >= .accessibility1 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 20))
                     fit {
                         CoinRing(value: w.left / max(w.budget, 0.01), size: 148, color: w.left < w.budget * 0.2 ? .orange : .appAccent,
-                                 track: .primary.opacity(0.08), coin: w.left < 0 ? .negative : .primary) {
+                                 track: .primary.opacity(0.08), coin: w.left < 0 ? .negative : Color(UIColor.label)) {
                             VStack(spacing: 0) {
                                 AmountText(value: abs(w.left), font: .system(size: 25, weight: .bold, design: .rounded), color: w.left < 0 ? .negative : nil)
                                     .lineLimit(1).minimumScaleFactor(0.5)
@@ -442,7 +442,7 @@ struct PlanGoals: View {
     private func card(_ t: String, _ icon: String, _ c: Color, _ v: Double, _ goal: Double, _ sub: String, bad: Bool = false) -> some View {
         let col = bad ? Color.negative : c
         return HStack(spacing: 16) {
-            CoinRing(value: goal > 0 ? v / goal : 0, size: 74, color: col, track: .primary.opacity(0.1), coin: .primary) { Image(systemName: icon).font(.headline).foregroundStyle(col) }
+            CoinRing(value: goal > 0 ? v / goal : 0, size: 74, color: col, track: .primary.opacity(0.1), coin: Color(UIColor.label)) { Image(systemName: icon).font(.headline).foregroundStyle(col) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(t).font(.headline)
                 Text("\(eur(v)) de \(eur(goal))").font(.subheadline.weight(.semibold)).monospacedDigit()
