@@ -17,6 +17,8 @@ struct Recipe: Identifiable, Hashable {
     /// cantidad por persona
     var items: [(String, Double, String)]
     var steps: [String]
+    /// desayunos y meriendas: no entran en el menú de comidas y cenas
+    var breakfast: Bool { tags.first == "avena" || tags.first == "desayuno" }
     static func == (a: Recipe, b: Recipe) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
     /// una ración, para el diario (hidratos y grasa, repartidos como en un plato normal)
@@ -56,7 +58,7 @@ struct FoodState: Codable, Hashable {
         }
         return like.reduce(into: [:]) { $0[$1.key] = $1.value / ((n[$1.key] ?? 0) + 1.5) }
     }
-    /// cuánto encaja cada receta (y, a igualdad, lo que sacia, es barato y rápido)
+    /// cuánto encaja cada receta (y, a igualdad, lo que sacia y es barato, rápido y sencillo)
     func scores() -> [String: Double] {
         let t = taste
         var out: [String: Double] = [:]
@@ -66,7 +68,9 @@ struct FoodState: Codable, Hashable {
             v = v / Double(max(r.tags.count, 1)) * 3
             v += Double(r.filling) * 0.12
             v -= r.cost * 0.12
-            v -= Double(r.minutes) * 0.006
+            v -= Double(r.minutes) * 0.014
+            v -= Double(r.items.count) * 0.06
+            if r.breakfast { v -= 0.35 }
             out[r.id] = v
         }
         return out
@@ -75,7 +79,7 @@ struct FoodState: Codable, Hashable {
     /// las que faltan por ver, de más a menos probable que te gusten; cada cinco va una distinta, para descubrir cosas
     func deck() -> [Recipe] {
         let sc = scores()
-        var top = Recipes.all.filter { allowed($0) && !liked.contains($0.id) && !disliked.contains($0.id) }
+        var top = Recipes.shown(self).filter { !liked.contains($0.id) && !disliked.contains($0.id) }
         top.sort { a, b in
             let x = sc[a.id] ?? 0, y = sc[b.id] ?? 0
             return x != y ? x > y : a.id < b.id
@@ -113,9 +117,9 @@ struct FoodState: Codable, Hashable {
     mutating func makeMenu(from monday: String, seed: Int = 0) {
         let sc = scores()
         func base(_ r: Recipe) -> Double { sc[r.id] ?? 0 }
-        var pool = Recipes.all.filter { allowed($0) && liked.contains($0.id) && $0.tags.first != "avena" }
+        var pool = Recipes.shown(self).filter { liked.contains($0.id) && !$0.breakfast }
         if pool.count < 8 {
-            let more = Recipes.all.filter { allowed($0) && $0.tags.first != "avena" && !liked.contains($0.id) && !disliked.contains($0.id) }.sorted { base($0) > base($1) }
+            let more = Recipes.shown(self).filter { !$0.breakfast && !liked.contains($0.id) && !disliked.contains($0.id) }.sorted { base($0) > base($1) }
             pool += more.prefix(14 - pool.count)
         }
         guard !pool.isEmpty else { return }
@@ -176,7 +180,95 @@ enum Recipes {
     static let never: [(tag: String, name: String)] = [("pescado", "Pescado"), ("marisco", "Marisco"), ("cerdo", "Cerdo"), ("ternera", "Ternera"), ("pollo", "Pollo y pavo"), ("huevo", "Huevo"), ("lacteo", "Lácteos"), ("gluten", "Gluten"), ("legumbre", "Legumbre"), ("frutos secos", "Frutos secos"), ("picante", "Picante"), ("setas", "Setas")]
 
     // la primera etiqueta es el tipo de plato (para variar)
-    static let all: [Recipe] = [
+    static let all: [Recipe] = diario + otras
+    /// ya no se proponen (demasiado elaboradas o raras), salvo que te gusten
+    static let retired: Set<String> = ["alubias-pavo", "hummus-plato", "calabacin-relleno", "bacalao-garbanzos", "tofu-wok", "quinoa", "shakshuka", "chili", "burrito-cerdo", "poke-atun", "crema-calabacin", "sardinas-tostada", "pasta-pesto"]
+    /// las que se enseñan
+    static func shown(_ f: FoodState) -> [Recipe] { all.filter { f.allowed($0) && (!retired.contains($0.id) || f.liked.contains($0.id)) } }
+    // comida de todos los días; kcal, proteína y precio, sumando los ingredientes
+    private static let diario: [Recipe] = [
+        r("arroz-pollo", "Arroz con pollo", "🍗", 20, 1.4, 530, 40, 3, "pollo arroz", "Pechuga de pollo:150:g,Arroz:75:g,Ajo:1:ud", "Cuece el arroz 15 minutos.|Corta el pollo en trozos y dóralo con el ajo, sal y pimienta.|Mézclalo todo."),
+        r("pollo-tomate", "Pollo en salsa de tomate con arroz", "🍅", 25, 1.7, 600, 41, 3, "pollo arroz", "Pechuga de pollo:150:g,Tomate frito:120:g,Cebolla:0.5:ud,Arroz:65:g", "Pon a cocer el arroz.|Dora el pollo en trozos con la cebolla.|Añade el tomate y 8 minutos a fuego suave."),
+        r("pollo-ensalada", "Pollo a la plancha con ensalada", "🥗", 12, 2.3, 450, 47, 2, "pollo verdura rapida", "Pechuga de pollo:170:g,Lechuga:100:g,Tomate:1:ud,Maíz:40:g,Pan integral:40:g", "Pollo a la plancha, 4 minutos por lado.|Aliña la lechuga, el tomate y el maíz.|Con un trozo de pan."),
+        r("pollo-patata", "Pollo a la plancha con patata", "🥔", 15, 1.7, 460, 42, 3, "pollo patata rapida", "Pechuga de pollo:160:g,Patata:250:g", "Patata en trozos con sal y aceite, 8 minutos al microondas tapada.|Pollo a la plancha.|Dora la patata en la misma sartén 3 minutos."),
+        r("pollo-limon", "Pollo al limón con arroz", "🍋", 20, 1.6, 520, 40, 3, "pollo arroz", "Pechuga de pollo:150:g,Limón:1:ud,Ajo:1:ud,Arroz:70:g", "Cuece el arroz.|Dora el pollo en tiras con el ajo.|Echa el zumo de limón y 2 minutos más."),
+        r("pollo-ajillo", "Pollo al ajillo", "🧄", 30, 1.5, 560, 37, 3, "pollo patata", "Contramuslo de pollo:180:g,Ajo:4:ud,Patata:200:g", "Dora el pollo por todos los lados.|Añade los ajos y medio vaso de agua o vino, 15 minutos.|Con patata cocida al microondas."),
+        r("pollo-empanado", "Pollo empanado al horno", "🍗", 25, 2.0, 400, 45, 3, "pollo horno", "Pechuga de pollo:160:g,Pan rallado:30:g,Huevo:0.5:ud,Lechuga:80:g,Tomate:1:ud", "Pasa el pollo por huevo y pan rallado.|Horno o freidora de aire a 200 °C, 15 minutos.|Con ensalada."),
+        r("pollo-verduras", "Salteado de pollo y verduras", "🥦", 18, 1.9, 370, 43, 2, "pollo verdura rapida", "Pechuga de pollo:160:g,Verdura congelada:250:g,Salsa de soja:10:ml", "Dora el pollo en tiras y sácalo.|Saltea la verdura congelada a fuego fuerte 8 minutos.|Junta todo con la soja."),
+        r("pollo-pasta", "Pasta con pollo y tomate", "🍝", 18, 1.3, 540, 39, 3, "pollo pasta rapida", "Pechuga de pollo:120:g,Pasta:80:g,Tomate frito:100:g", "Cuece la pasta.|Dora el pollo en trozos pequeños.|Añade el tomate, la pasta y orégano."),
+        r("pollo-champinones", "Pollo con champiñones", "🍄", 20, 2.2, 540, 48, 3, "pollo setas arroz", "Pechuga de pollo:150:g,Champiñones:150:g,Ajo:1:ud,Queso batido:60:g,Arroz:60:g", "Cuece el arroz.|Dora el pollo y después los champiñones con el ajo.|Fuera del fuego, mezcla el queso batido."),
+        r("wrap-pollo", "Wrap de pollo", "🌯", 12, 1.8, 590, 40, 2, "pollo rapida", "Pechuga de pollo:120:g,Tortilla de trigo:2:ud,Lechuga:40:g,Tomate:0.5:ud,Yogur natural:40:g", "Pollo en tiras a la plancha.|Mezcla el yogur con limón, ajo y sal.|Rellena las tortillas y enrolla."),
+        r("quesadilla-pollo", "Quesadilla de pollo y queso", "🧀", 10, 1.8, 590, 35, 3, "pollo lacteo rapida", "Tortilla de trigo:2:ud,Pollo cocido en lonchas:80:g,Queso rallado:35:g,Tomate:0.5:ud", "Pon el pollo y el queso entre las dos tortillas.|Sartén tapada, 3 minutos por lado.|Con tomate aliñado."),
+        r("sandwich-pollo", "Sándwich de pollo", "🥪", 8, 1.5, 310, 28, 2, "pollo fria rapida", "Pan de molde integral:80:g,Pollo cocido en lonchas:80:g,Lechuga:30:g,Tomate:0.5:ud,Queso batido:30:g,Mostaza:5:g", "Tuesta el pan.|Unta el queso batido con mostaza.|Pollo, lechuga y tomate."),
+        r("pavo-judias", "Pavo a la plancha con judías verdes", "🫛", 15, 2.1, 420, 43, 2, "pollo verdura patata rapida", "Filete de pavo:160:g,Judías verdes congeladas:200:g,Patata:120:g,Ajo:1:ud", "Cuece las judías y la patata 12 minutos.|Pavo a la plancha.|Aliña con ajo dorado en aceite."),
+        r("cuscus-pollo", "Cuscús con pollo y verduras", "🍲", 15, 1.6, 540, 40, 3, "pollo verdura rapida", "Cuscús:70:g,Pechuga de pollo:130:g,Calabacín:0.5:ud,Zanahoria:1:ud", "Cubre el cuscús con agua hirviendo y tapa 5 minutos.|Saltea la verdura en dados y el pollo.|Mézclalo todo."),
+        r("patatas-pollo", "Guiso de patatas con pollo", "🍲", 35, 1.4, 560, 30, 3, "pollo patata cuchara", "Contramuslo de pollo:130:g,Patata:250:g,Zanahoria:1:ud,Cebolla:0.5:ud,Tomate triturado:50:g", "Dora el pollo con la cebolla.|Añade el tomate, una cucharadita de pimentón, la patata y la zanahoria.|Cubre con agua y 25 minutos."),
+        r("sopa-pollo", "Sopa de pollo con fideos", "🍜", 15, 1.5, 380, 33, 2, "pollo cuchara rapida", "Caldo de pollo:400:ml,Fideos:45:g,Pechuga de pollo:80:g,Zanahoria:1:ud,Huevo:1:ud", "Hierve el caldo con la zanahoria en rodajas.|Echa el pollo en trocitos y los fideos, 7 minutos.|Con el huevo cocido."),
+        r("carbonara", "Pasta a la carbonara", "🍝", 15, 1.1, 540, 29, 3, "pasta huevo cerdo rapida", "Pasta:80:g,Huevo:1:ud,Bacon:35:g,Parmesano:20:g", "Cuece la pasta y guarda medio vaso del agua.|Dora el bacon sin aceite.|Bate el huevo con el queso y mucha pimienta.|Fuera del fuego, mezcla todo con un poco del agua: queda cremosa sin nata."),
+        r("macarrones-tomate", "Macarrones con tomate y queso", "🍝", 15, 0.7, 490, 19, 3, "pasta lacteo rapida", "Pasta:85:g,Tomate frito:130:g,Queso rallado:25:g", "Cuece la pasta.|Mezcla con el tomate caliente.|Queso por encima y, si quieres, gratina 5 minutos."),
+        r("macarrones-carne", "Macarrones con carne", "🍝", 20, 1.2, 580, 29, 3, "pasta ternera rapida", "Pasta:75:g,Carne picada mixta:100:g,Tomate frito:110:g,Cebolla:0.25:ud", "Cuece la pasta.|Dora la carne con la cebolla.|Añade el tomate y 5 minutos| mezcla."),
+        r("espaguetis-ajo", "Espaguetis con ajo y aceite", "🧄", 12, 0.7, 460, 16, 2, "pasta rapida", "Pasta:85:g,Ajo:3:ud,Parmesano:15:g", "Cuece la pasta y guarda un poco del agua.|Dora el ajo en láminas a fuego suave, con guindilla si te gusta.|Saltea la pasta con el agua y el queso."),
+        r("pasta-gambas", "Espaguetis con gambas", "🍤", 15, 2.2, 480, 31, 2, "marisco pasta rapida", "Pasta:75:g,Gambas congeladas:120:g,Ajo:2:ud,Tomates cherry:80:g", "Cuece la pasta.|Dora el ajo, las gambas y los tomates, 4 minutos.|Mezcla con un poco del agua de cocción."),
+        r("pasta-champi", "Pasta cremosa con champiñones", "🍄", 15, 1.3, 460, 26, 3, "pasta setas lacteo rapida", "Pasta:80:g,Champiñones:150:g,Ajo:1:ud,Queso batido:100:g,Parmesano:10:g", "Cuece la pasta.|Dora los champiñones con el ajo.|Fuera del fuego, mezcla el queso batido y la pasta."),
+        r("pasta-calabacin", "Pasta con calabacín y pavo", "🍝", 15, 1.4, 490, 28, 3, "pollo pasta verdura rapida", "Pasta:75:g,Calabacín:0.5:ud,Pavo en lonchas:70:g,Parmesano:10:g", "Cuece la pasta.|Dora el calabacín en dados y luego el pavo.|Mezcla con el queso."),
+        r("ensalada-pasta", "Ensalada de pasta", "🥗", 15, 1.7, 480, 31, 3, "pasta pescado fria rapida", "Pasta:70:g,Atún en lata:1:ud,Tomates cherry:80:g,Maíz:40:g,Huevo:1:ud", "Cuece la pasta y el huevo y enfríalos.|Mezcla con el atún, el tomate y el maíz.|Aliña al gusto."),
+        r("pasta-espinacas", "Pasta con espinacas y queso", "🥬", 15, 1.0, 480, 22, 3, "pasta verdura lacteo rapida", "Pasta:80:g,Espinacas congeladas:150:g,Ajo:1:ud,Queso fresco:60:g", "Cuece la pasta.|Saltea las espinacas con el ajo.|Mezcla con el queso fresco y pimienta."),
+        r("fideos-huevo", "Fideos salteados con huevo", "🍜", 12, 1.2, 550, 26, 2, "huevo verdura rapida", "Fideos:70:g,Huevo:2:ud,Verdura para wok:150:g,Salsa de soja:15:ml", "Cuece los fideos.|Saltea la verdura| aparta y cuaja los huevos.|Mezcla todo con la soja."),
+        r("arroz-tres", "Arroz tres delicias", "🍚", 18, 1.1, 540, 24, 2, "arroz huevo cerdo rapida", "Arroz:75:g,Huevo:1:ud,Jamón cocido:50:g,Guisantes congelados:50:g,Zanahoria:0.5:ud", "Cuece el arroz con los guisantes y la zanahoria en daditos.|Haz una tortilla fina y córtala.|Saltea todo junto con el jamón."),
+        r("arroz-huevo", "Arroz con huevo frito y tomate", "🍳", 18, 0.8, 590, 20, 3, "arroz huevo rapida", "Arroz:80:g,Huevo:2:ud,Tomate frito:90:g", "Cuece el arroz.|Fríe los huevos con poco aceite.|Sirve con el tomate caliente."),
+        r("arroz-verduras", "Arroz con verduras", "🍚", 25, 1.1, 550, 18, 2, "arroz verdura", "Arroz:80:g,Pimiento rojo:0.5:ud,Calabacín:0.5:ud,Guisantes congelados:50:g,Tomate triturado:60:g,Huevo:1:ud", "Sofríe la verdura en dados y el tomate.|Añade el arroz y el doble de agua o caldo, 18 minutos.|Con un huevo cocido."),
+        r("arroz-atun", "Arroz con atún", "🐟", 18, 1.3, 490, 22, 3, "arroz pescado rapida", "Arroz:80:g,Atún en lata:1:ud,Tomate frito:80:g,Maíz:40:g", "Cuece el arroz.|Calienta el tomate con el atún y el maíz.|Mezcla."),
+        r("ensalada-arroz", "Ensalada de arroz", "🥗", 20, 1.7, 480, 27, 2, "arroz pescado fria", "Arroz:65:g,Atún en lata:1:ud,Huevo:1:ud,Tomate:1:ud,Maíz:30:g,Aceitunas:15:g", "Cuece el arroz y el huevo, y enfría bajo el grifo.|Corta el tomate y mézclalo todo.|Aliña."),
+        r("arroz-carne", "Arroz con carne picada", "🍚", 20, 1.2, 530, 26, 3, "ternera arroz rapida", "Arroz:70:g,Carne picada mixta:110:g,Cebolla:0.5:ud,Tomate triturado:80:g", "Cuece el arroz.|Dora la carne con la cebolla.|Tomate, comino y pimentón, 6 minutos."),
+        r("salmon-arroz", "Salmón con arroz", "🐟", 18, 2.9, 530, 32, 3, "pescado arroz rapida", "Salmón:130:g,Arroz:70:g,Pepino:0.5:ud,Salsa de soja:10:ml", "Cuece el arroz.|Salmón a la plancha, 4 minutos por lado.|Con pepino y soja."),
+        r("tortilla-francesa", "Tortilla francesa con tomate", "🍳", 7, 0.9, 360, 20, 2, "huevo rapida", "Huevo:2:ud,Tomate:1:ud,Pan integral:60:g", "Bate los huevos con sal.|Cuaja en la sartén y dóblala.|Con tomate aliñado y pan."),
+        r("tortilla-atun", "Tortilla de atún", "🍳", 8, 1.8, 370, 32, 2, "huevo pescado rapida", "Huevo:2:ud,Atún en lata:1:ud,Lechuga:80:g,Pan integral:40:g", "Mezcla el atún con los huevos batidos.|Cuaja por los dos lados.|Con ensalada y pan."),
+        r("tortilla-jamon", "Tortilla de jamón y queso", "🧀", 8, 1.5, 420, 30, 2, "huevo cerdo lacteo rapida", "Huevo:2:ud,Jamón cocido:40:g,Queso en lonchas:20:g,Tomate:1:ud,Pan integral:40:g", "Cuaja los huevos batidos a medias.|Jamón y queso en el centro, y dobla.|Con tomate aliñado y pan."),
+        r("tortilla-calabacin", "Tortilla de calabacín", "🥒", 15, 1.2, 450, 25, 2, "huevo verdura rapida", "Huevo:3:ud,Calabacín:0.5:ud,Cebolla:0.25:ud,Pan integral:40:g", "Pocha el calabacín y la cebolla 8 minutos.|Mezcla con los huevos.|Cuaja por los dos lados."),
+        r("huevos-rotos", "Huevos rotos con jamón", "🍳", 15, 1.4, 500, 27, 3, "huevo patata cerdo rapida", "Huevo:2:ud,Patata:250:g,Jamón serrano:30:g", "Patata en rodajas, 9 minutos al microondas con aceite y sal.|Dórala en la sartén.|Huevos a la plancha y jamón por encima."),
+        r("revuelto-gambas", "Revuelto de gambas", "🍤", 10, 2.0, 400, 35, 2, "huevo marisco rapida", "Huevo:2:ud,Gambas congeladas:100:g,Ajo:1:ud,Pan integral:50:g", "Saltea las gambas con el ajo.|Baja el fuego y echa los huevos.|Remueve y sirve jugoso con pan."),
+        r("ensalada-mixta", "Ensalada completa con atún y huevo", "🥗", 12, 2.3, 450, 29, 2, "verdura pescado huevo fria rapida", "Lechuga:120:g,Tomate:1:ud,Atún en lata:1:ud,Huevo:1:ud,Maíz:40:g,Aceitunas:15:g,Pan integral:50:g", "Cuece el huevo 9 minutos.|Corta todo.|Aliña y acompaña con pan."),
+        r("ensaladilla", "Ensaladilla rusa ligera", "🥔", 20, 1.8, 410, 32, 3, "patata pescado huevo fria", "Ensaladilla congelada:300:g,Atún en lata:1:ud,Huevo:1:ud,Yogur natural:60:g,Mostaza:5:g", "Cuece la ensaladilla y el huevo, y enfría.|Mezcla el yogur con mostaza, aceite y limón.|Junta todo con el atún."),
+        r("judias-patata", "Judías verdes con patata y huevo", "🫛", 18, 1.1, 380, 15, 2, "verdura patata huevo rapida", "Judías verdes congeladas:200:g,Patata:200:g,Huevo:1:ud,Ajo:1:ud", "Cuece las judías, la patata y el huevo 14 minutos.|Dora el ajo con pimentón.|Échalo por encima."),
+        r("pure-salchichas", "Puré de patata con salchichas de pavo", "🌭", 10, 1.3, 480, 28, 2, "pollo patata lacteo rapida", "Puré de patata en copos:45:g,Leche:150:ml,Salchichas de pavo:3:ud,Tomate:1:ud", "Prepara el puré con leche y agua calientes.|Salchichas a la plancha.|Con tomate aliñado."),
+        r("filete-patatas", "Filete de ternera con patatas", "🥩", 20, 2.7, 510, 37, 3, "ternera patata rapida", "Filete de ternera:150:g,Patata:250:g,Lechuga:60:g", "Patatas en gajos: 8 minutos de microondas y 10 de horno o freidora de aire.|Filete a fuego fuerte, 2 minutos por lado.|Con un poco de ensalada."),
+        r("hamburguesa-plato", "Hamburguesa al plato con ensalada", "🍔", 12, 1.9, 480, 34, 3, "ternera verdura rapida", "Carne picada mixta:150:g,Lechuga:80:g,Tomate:1:ud,Pan integral:50:g", "Forma la hamburguesa con sal y pimienta.|Plancha, 4 minutos por lado.|Con ensalada y pan."),
+        r("albondigas", "Albóndigas con tomate", "🧆", 25, 1.5, 650, 31, 3, "ternera arroz", "Carne picada mixta:130:g,Pan rallado:10:g,Huevo:0.25:ud,Tomate frito:130:g,Arroz:50:g", "Haz bolitas con la carne, el huevo, el pan rallado y ajo.|Dóralas y añade el tomate, 12 minutos.|Con arroz blanco."),
+        r("tacos-carne", "Tacos de carne picada", "🌮", 15, 1.6, 630, 31, 3, "ternera rapida", "Tortilla de trigo:2:ud,Carne picada mixta:110:g,Cebolla:0.25:ud,Tomate:0.5:ud,Lechuga:40:g", "Dora la carne con cebolla, comino y pimentón.|Calienta las tortillas.|Rellena con tomate y lechuga."),
+        r("lomo-patatas", "Lomo a la plancha con patatas", "🥔", 15, 1.6, 500, 38, 3, "cerdo patata rapida", "Lomo de cerdo:150:g,Patata:250:g,Limón:0.5:ud", "Patata en trozos, 8 minutos al microondas.|Dórala en la sartén.|Lomo a la plancha 2 minutos por lado y limón."),
+        r("lomo-pimientos", "Lomo con pimientos", "🫑", 15, 1.8, 500, 41, 2, "cerdo verdura rapida", "Lomo de cerdo:150:g,Pimiento verde:2:ud,Pan integral:60:g", "Pimientos en tiras a fuego medio, 8 minutos.|Lomo a la plancha.|Con pan, o en bocadillo."),
+        r("solomillo-champi", "Solomillo de cerdo con champiñones", "🍄", 20, 2.2, 520, 40, 3, "cerdo setas arroz rapida", "Solomillo de cerdo:150:g,Champiñones:150:g,Ajo:1:ud,Arroz:55:g", "Cuece el arroz.|Solomillo en medallones, 3 minutos por lado.|Saltea los champiñones con el ajo en la misma sartén."),
+        r("lentejas-bote", "Lentejas rápidas", "🍲", 12, 1.1, 460, 23, 3, "legumbre cuchara rapida", "Lentejas cocidas:300:g,Zanahoria:1:ud,Cebolla:0.5:ud,Tomate frito:40:g", "Sofríe la cebolla y la zanahoria ralladas.|Añade el tomate y pimentón.|Echa las lentejas de bote con medio vaso de agua, 6 minutos."),
+        r("ensalada-lentejas", "Ensalada de lentejas", "🥗", 8, 1.3, 450, 26, 3, "legumbre fria rapida", "Lentejas cocidas:250:g,Tomate:1:ud,Pimiento verde:0.5:ud,Cebolla:0.25:ud,Huevo:1:ud", "Enjuaga las lentejas.|Corta la verdura pequeña.|Aliña y pon el huevo cocido."),
+        r("garbanzos-jamon", "Garbanzos salteados con jamón", "🥘", 10, 1.3, 440, 27, 3, "legumbre cerdo rapida", "Garbanzos cocidos:250:g,Jamón serrano:30:g,Ajo:1:ud,Cebolla:0.25:ud", "Dora la cebolla, el ajo y el jamón.|Añade los garbanzos escurridos.|Pimentón y 5 minutos a fuego fuerte."),
+        r("garbanzos-pollo", "Garbanzos con pollo", "🍗", 15, 1.8, 480, 41, 3, "legumbre pollo rapida", "Garbanzos cocidos:200:g,Pechuga de pollo:110:g,Tomate frito:60:g,Pimiento rojo:0.5:ud", "Dora el pollo en trozos y el pimiento.|Añade el tomate y los garbanzos.|5 minutos con comino."),
+        r("alubias-verduras", "Alubias blancas con verduras", "🫘", 18, 1.2, 440, 21, 3, "legumbre verdura cuchara rapida", "Alubias cocidas:280:g,Zanahoria:1:ud,Pimiento verde:0.5:ud,Cebolla:0.5:ud,Tomate triturado:60:g", "Sofríe la verdura picada.|Añade el tomate y pimentón.|Echa las alubias con medio vaso de agua, 8 minutos."),
+        r("guisantes-jamon", "Guisantes con jamón y huevo", "🟢", 12, 1.3, 390, 29, 2, "verdura cerdo huevo rapida", "Guisantes congelados:220:g,Jamón serrano:30:g,Cebolla:0.5:ud,Huevo:1:ud", "Sofríe la cebolla y el jamón.|Guisantes con un chorrito de agua, 7 minutos.|Con un huevo a la plancha."),
+        r("merluza-plancha", "Merluza a la plancha con patata", "🐟", 15, 2.2, 390, 35, 2, "pescado patata rapida", "Merluza congelada:180:g,Patata:200:g,Limón:0.5:ud", "Patata al microondas, 8 minutos.|Merluza a la plancha, 4 minutos por lado.|Aceite, limón y perejil."),
+        r("merluza-tomate", "Merluza con tomate", "🍅", 15, 2.2, 470, 36, 2, "pescado arroz rapida", "Merluza congelada:180:g,Tomate frito:120:g,Ajo:1:ud,Arroz:55:g", "Cuece el arroz.|Calienta el tomate con el ajo.|Pon la merluza dentro, tapa y 7 minutos."),
+        r("bacalao-verduras", "Pescado al horno con verduras", "🐟", 30, 2.8, 410, 38, 2, "pescado horno verdura", "Bacalao congelado:180:g,Patata:180:g,Calabacín:0.5:ud,Cebolla:0.5:ud", "Verdura en rodajas finas con aceite, 18 minutos a 200 °C.|Pon el pescado encima.|10 minutos más."),
+        r("gambas-ajillo", "Gambas al ajillo", "🍤", 10, 3.1, 430, 39, 2, "marisco rapida", "Gambas congeladas:180:g,Ajo:4:ud,Pan integral:70:g,Lechuga:60:g", "Dora el ajo en láminas con guindilla.|Gambas 3 minutos.|Con pan y ensalada."),
+        r("sandwich-atun", "Sándwich de atún", "🥪", 7, 1.4, 300, 26, 2, "pescado fria rapida", "Pan de molde integral:80:g,Atún en lata:1:ud,Queso batido:40:g,Lechuga:30:g,Tomate:0.5:ud", "Mezcla el atún con el queso batido.|Tuesta el pan.|Monta con lechuga y tomate."),
+        r("sandwich-mixto", "Sándwich mixto con ensalada", "🥪", 8, 1.4, 360, 25, 2, "cerdo lacteo rapida", "Pan de molde integral:80:g,Jamón cocido:50:g,Queso en lonchas:25:g,Lechuga:60:g,Tomate:1:ud", "Jamón y queso entre el pan.|Sartén, 3 minutos por lado.|Con ensalada."),
+        r("pan-tomate", "Pan con tomate y jamón", "🍅", 5, 1.3, 400, 24, 2, "cerdo fria rapida", "Pan integral:90:g,Tomate:1:ud,Jamón serrano:45:g", "Tuesta el pan.|Ralla el tomate con sal y aceite.|Jamón por encima."),
+        r("bocadillo-lomo", "Bocadillo de lomo y queso", "🥖", 10, 1.3, 440, 36, 3, "cerdo lacteo rapida", "Pan integral:90:g,Lomo de cerdo:100:g,Queso en lonchas:20:g,Tomate:0.5:ud", "Lomo a la plancha.|Funde el queso encima.|En el pan con tomate."),
+        r("crema-verduras", "Crema de verduras", "🥣", 25, 1.1, 370, 12, 2, "verdura cuchara huevo", "Calabacín:0.5:ud,Puerro:0.5:ud,Zanahoria:1:ud,Patata:150:g,Huevo:1:ud", "Rehoga la verdura en trozos 3 minutos.|Cubre con agua y 18 minutos.|Tritura y añade el huevo cocido picado."),
+        r("crema-zanahoria", "Crema de zanahoria", "🥕", 25, 1.0, 460, 11, 2, "verdura cuchara lacteo", "Zanahoria:4:ud,Patata:120:g,Cebolla:0.5:ud,Yogur natural:40:g,Pan integral:40:g", "Rehoga la cebolla y la zanahoria.|Añade la patata, cubre con agua y 18 minutos.|Tritura| yogur y pan tostado."),
+        r("sopa-verduras", "Sopa de verduras con fideos", "🍲", 18, 1.3, 380, 18, 2, "verdura cuchara rapida", "Verdura congelada:200:g,Caldo de pollo:400:ml,Fideos:45:g,Huevo:1:ud", "Hierve el caldo con la verdura 8 minutos.|Añade los fideos, 6 minutos.|Echa el huevo batido y remueve."),
+        r("brocoli-huevo", "Brócoli con ajo y huevo", "🥦", 12, 1.4, 430, 24, 2, "verdura huevo rapida", "Brócoli:250:g,Ajo:2:ud,Huevo:2:ud,Pan integral:40:g", "Brócoli al microondas con un poco de agua, 6 minutos.|Dora el ajo y saltéalo.|Con los huevos a la plancha."),
+        r("berenjena-queso", "Berenjena con tomate y queso", "🍆", 25, 1.5, 470, 19, 2, "verdura horno lacteo", "Berenjena:1:ud,Tomate frito:90:g,Mozzarella:60:g,Pan integral:40:g", "Berenjena en rodajas, 8 minutos al microondas.|Capas de berenjena, tomate y queso.|Horno a 210 °C, 10 minutos."),
+        r("gazpacho-tostada", "Gazpacho con tostada de pavo", "🍅", 6, 2.0, 440, 26, 2, "verdura pollo fria rapida", "Gazpacho:350:ml,Pan integral:70:g,Pavo en lonchas:60:g,Queso fresco:40:g", "Sirve el gazpacho frío.|Tuesta el pan.|Pavo y queso fresco encima."),
+        r("espinacas-huevo", "Revuelto de espinacas y jamón", "🥬", 10, 1.3, 370, 29, 2, "huevo verdura cerdo rapida", "Huevo:2:ud,Espinacas congeladas:150:g,Jamón cocido:40:g,Pan integral:40:g", "Saltea las espinacas hasta que se sequen.|Añade el jamón y los huevos.|Remueve y apaga jugoso."),
+        r("yogur-platano", "Yogur con avena y plátano", "🥣", 3, 0.8, 380, 14, 2, "desayuno lacteo fria rapida", "Yogur natural:200:g,Copos de avena:40:g,Plátano:1:ud", "Todo en un bol.|Canela por encima."),
+        r("gachas", "Avena caliente con manzana", "🍎", 6, 0.6, 340, 15, 3, "desayuno avena lacteo rapida", "Copos de avena:50:g,Leche:250:ml,Manzana:0.5:ud", "Avena y leche 3 minutos al microondas, removiendo a la mitad.|Manzana en dados y canela."),
+        r("tostada-pavo", "Tostada de tomate y pavo", "🍞", 5, 1.0, 300, 18, 2, "desayuno pollo rapida", "Pan integral:80:g,Tomate:0.5:ud,Pavo en lonchas:50:g", "Tuesta el pan.|Tomate rallado, aceite y sal.|Pavo encima."),
+        r("huevos-tostada", "Huevos revueltos con tostada", "🍳", 7, 0.8, 330, 20, 2, "desayuno huevo rapida", "Huevo:2:ud,Pan integral:60:g,Tomate:0.5:ud", "Tuesta el pan.|Remueve los huevos a fuego bajo hasta que cuajen jugosos.|Con tomate."),
+        r("tostada-aguacate", "Tostada de aguacate y huevo", "🥑", 8, 1.0, 360, 15, 3, "desayuno huevo rapida", "Pan integral:70:g,Aguacate:0.5:ud,Huevo:1:ud,Limón:0.25:ud", "Tuesta el pan.|Aplasta el aguacate con limón y sal.|Huevo a la plancha o cocido."),
+        r("batido-platano", "Batido de plátano y avena", "🥤", 3, 0.7, 370, 16, 2, "desayuno lacteo fria rapida", "Leche:300:ml,Plátano:1:ud,Copos de avena:30:g,Cacao puro:5:g", "Todo a la batidora.|Un minuto y listo."),
+        r("queso-fruta", "Queso batido con fresas", "🍓", 3, 1.4, 260, 24, 2, "desayuno lacteo fria rapida", "Queso batido:250:g,Fresas:120:g,Copos de avena:25:g,Miel:5:g", "Corta la fruta.|Mezcla con el queso y la avena."),
+        r("tostada-cacahuete", "Tostada de crema de cacahuete y plátano", "🥜", 4, 0.5, 320, 12, 2, "desayuno frutos secos rapida", "Pan integral:60:g,Crema de cacahuete:20:g,Plátano:0.5:ud", "Tuesta el pan.|Unta la crema y pon el plátano en rodajas."),
+    ]
+    private static let otras: [Recipe] = [
         r("lentejas", "Lentejas con verduras", "🍲", 35, 1.1, 480, 24, 3, "legumbre cuchara verdura", "Lentejas pardinas:80:g,Zanahoria:1:ud,Patata:100:g,Cebolla:0.5:ud,Pimiento verde:0.5:ud,Tomate triturado:60:g", "Sofríe la cebolla, el pimiento y la zanahoria en trozos pequeños.|Añade el tomate, una cucharadita de pimentón y las lentejas.|Cubre con agua, echa la patata y cuece 30 minutos a fuego suave."),
         r("garbanzos-espinacas", "Garbanzos con espinacas", "🥬", 15, 1.2, 430, 20, 3, "legumbre verdura rapida", "Garbanzos cocidos:200:g,Espinacas:150:g,Ajo:2:ud,Tomate triturado:80:g,Huevo:1:ud", "Dora el ajo y añade comino y pimentón.|Echa el tomate, luego las espinacas, y deja que bajen.|Añade los garbanzos 5 minutos y sirve con un huevo cocido."),
         r("ensalada-garbanzos", "Ensalada de garbanzos y atún", "🥗", 10, 1.6, 450, 30, 3, "legumbre pescado fria rapida", "Garbanzos cocidos:200:g,Atún en lata:1:ud,Tomate:1:ud,Pepino:0.5:ud,Cebolla:0.25:ud", "Escurre y enjuaga los garbanzos.|Corta la verdura en dados y mézclalo todo.|Aliña con aceite, limón y sal."),
@@ -221,7 +313,7 @@ enum Recipes {
         var t = tags.replacingOccurrences(of: "frutos secos", with: "frutos_secos").split(separator: " ").map { $0.replacingOccurrences(of: "_", with: " ") }
         let names = items.lowercased()
         // lo que no se come se mira también en los ingredientes
-        for (w, tag) in [("pan ", "gluten"), ("pasta", "gluten"), ("tortilla de trigo", "gluten"), ("fideos", "gluten"), ("avena", "gluten"), ("soja", "gluten"), ("yogur", "lacteo"), ("queso", "lacteo"), ("quesito", "lacteo"), ("leche:", "lacteo"), ("mozzarella", "lacteo"), ("requesón", "lacteo"), ("huevo", "huevo"), ("champiñones", "setas"), ("atún", "pescado"), ("pavo", "pollo"), ("carne picada mixta", "cerdo")] where names.contains(w) && !t.contains(tag) { t.append(tag) }
+        for (w, tag) in [("pan ", "gluten"), ("pasta", "gluten"), ("tortilla de trigo", "gluten"), ("fideos", "gluten"), ("avena", "gluten"), ("soja", "gluten"), ("yogur", "lacteo"), ("queso", "lacteo"), ("quesito", "lacteo"), ("leche:", "lacteo"), ("mozzarella", "lacteo"), ("requesón", "lacteo"), ("huevo", "huevo"), ("champiñones", "setas"), ("atún", "pescado"), ("pavo", "pollo"), ("carne picada mixta", "cerdo"), ("carne picada mixta", "ternera"), ("cuscús", "gluten"), ("salchichas", "pollo"), ("parmesano", "lacteo"), ("leche", "lacteo"), ("jamón", "cerdo"), ("bacon", "cerdo"), ("gambas", "marisco"), ("de pollo", "pollo"), ("salmón", "pescado"), ("merluza", "pescado"), ("bacalao", "pescado"), ("cacahuete", "frutos secos"), ("garbanzos", "legumbre"), ("alubias", "legumbre")] where names.contains(w) && !t.contains(tag) { t.append(tag) }
         return Recipe(id: id, name: n, emoji: e, minutes: min, cost: c, kcal: k, protein: p, filling: f, tags: t,
                       items: items.split(separator: ",").map { let x = $0.split(separator: ":"); return (String(x[0]), Double(x[1]) ?? 0, String(x[2])) }, steps: steps.split(separator: "|").map(String.init))
     }

@@ -252,7 +252,7 @@ struct SettingsView: View {
                     if !(st.docs.isEmpty && st.tasks.isEmpty && st.wishes.isEmpty && st.library.isEmpty) { NavigationLink { OldData() } label: { Label("Lo de antes", systemImage: "archivebox.fill") } }
                 }
                 BackupSettings()
-                Section { LabeledContent("Versión", value: "2.2") }
+                Section { LabeledContent("Versión", value: "2.3") }
             }
             .navigationTitle("Ajustes")
             .navigationBarTitleDisplayMode(.inline)

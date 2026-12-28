@@ -12,7 +12,7 @@ struct FoodView: View {
             VStack(spacing: 0) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(Array(["Diario", "Descubrir", "Menú", "Compra", "Mis platos"].enumerated()), id: \.offset) { i, t in
+                        ForEach(Array(["Diario", "Descubrir", "Recetas", "Menú", "Compra", "Mis platos"].enumerated()), id: \.offset) { i, t in
                             Button { Haptic.select(); withAnimation(.easeOut(duration: 0.2)) { tab = i } } label: {
                                 Text(t).font(.subheadline.weight(.bold)).foregroundStyle(tab == i ? Color.black : Color.primary).padding(.horizontal, 16).padding(.vertical, 10).background(tab == i ? foodColor : Color.cardBG, in: Capsule())
                             }
@@ -25,8 +25,9 @@ struct FoodView: View {
                 switch tab {
                 case 0: Diario()
                 case 1: Deck(open: $open)
-                case 2: MenuWeek(open: $open)
-                case 3: Shopping()
+                case 2: AllRecipes(open: $open)
+                case 3: MenuWeek(open: $open)
+                case 4: Shopping()
                 default: Liked(open: $open)
                 }
             }
@@ -41,7 +42,7 @@ struct FoodView: View {
             .sheet(isPresented: $never) { FoodPrefs() }
             .onAppear {
                 let a = ProcessInfo.processInfo.arguments
-                if a.contains("-menu") { tab = 2 } else if a.contains("-compra") { tab = 3 } else if a.contains("-descubrir") { tab = 1 }
+                if a.contains("-menu") { tab = 3 } else if a.contains("-compra") { tab = 4 } else if a.contains("-recetas") { tab = 2 } else if a.contains("-descubrir") { tab = 1 }
             }
         }
     }
@@ -182,7 +183,7 @@ private struct SwipeCard: View {
     }
 }
 
-let foodColors = ["legumbre": "#f6c850", "pollo": "#ffa983", "pescado": "#8cc2ff", "marisco": "#8cc2ff", "huevo": "#ffd98a", "verdura": "#86ddb4", "ternera": "#ff9a8f", "cerdo": "#f2afcb", "pasta": "#ffc38a", "patata": "#e8cf9a", "tofu": "#c9e8b0", "avena": "#dcc7a5", "lacteo": "#bfaeff"]
+let foodColors = ["legumbre": "#f6c850", "pollo": "#ffa983", "pescado": "#8cc2ff", "marisco": "#8cc2ff", "huevo": "#ffd98a", "verdura": "#86ddb4", "ternera": "#ff9a8f", "cerdo": "#f2afcb", "pasta": "#ffc38a", "arroz": "#e8cf9a", "patata": "#e8cf9a", "tofu": "#c9e8b0", "avena": "#dcc7a5", "desayuno": "#dcc7a5", "lacteo": "#bfaeff"]
 
 /// foto real del plato (o su dibujo, si no hay)
 struct RecipePhoto: View {
@@ -359,6 +360,95 @@ private struct Shopping: View {
     }
 }
 
+private struct RecipeTile: View {
+    var r: Recipe
+    var heart = false
+    var tap: () -> Void
+    var body: some View {
+        Button { Haptic.tap(); tap() } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                RecipePhoto(r: r, emoji: 50).frame(height: 118).clipped()
+                    .overlay(alignment: .topTrailing) { if heart { Image(systemName: "heart.fill").font(.caption.weight(.bold)).foregroundStyle(Color.income).padding(7).background(.black.opacity(0.55), in: Circle()).padding(8).accessibilityLabel("Me gusta") } }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(r.name).font(.subheadline.weight(.bold)).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                    Text("\(r.minutes) min · ≈ \(Money.eur(r.cost))").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                }
+                .padding(12)
+            }
+            .foregroundStyle(Color.primary).background(Color.cardBG).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(PressableStyle())
+    }
+}
+
+/// todas las recetas, con buscador y filtros
+private struct AllRecipes: View {
+    @Environment(Store.self) private var store
+    @Binding var open: Recipe?
+    @State private var text = ""
+    @State private var kind = "rapida"
+    private let kinds: [(String, String)] = [("", "Todas"), ("rapida", "Rápidas"), ("barata", "Baratas"), ("pollo", "Pollo"), ("pasta", "Pasta"), ("arroz", "Arroz"), ("huevo", "Huevo"), ("pescado", "Pescado"), ("carne", "Carne"), ("legumbre", "Legumbre"), ("cuchara", "De cuchara"), ("verdura", "Verdura"), ("desayuno", "Desayuno")]
+
+    private func plain(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es")) }
+    private func fits(_ r: Recipe) -> Bool {
+        switch kind {
+        case "": return true
+        case "rapida": return r.minutes <= 15 && !r.breakfast
+        case "barata": return r.cost <= 1.3 && !r.breakfast
+        case "carne": return r.tags.first == "ternera" || r.tags.first == "cerdo" || r.id.contains("carne") || r.id == "bolonesa"
+        case "desayuno": return r.breakfast
+        case "pescado": return r.tags.contains("pescado") || r.tags.contains("marisco")
+        case "pollo", "huevo": return r.tags.contains(kind) && !r.breakfast
+        default: return r.tags.contains(kind)
+        }
+    }
+    private var list: [Recipe] {
+        let f = store.s.year.food, words = plain(text).split(separator: " ").map(String.init), all = Recipes.shown(f)
+        if !words.isEmpty {
+            return all.filter { r in let hay = plain(r.name + " " + r.items.map(\.0).joined(separator: " ")); return words.allSatisfy { hay.contains($0) } }.sorted { $0.minutes < $1.minutes }
+        }
+        let sc = f.scores()
+        return all.filter(fits).sorted { a, b in
+            let x = sc[a.id] ?? 0, y = sc[b.id] ?? 0
+            return x != y ? x > y : a.id < b.id
+        }
+    }
+
+    var body: some View {
+        let l = list, liked = store.s.year.food.liked
+        ScrollView {
+            VStack(spacing: 14) {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Plato o ingrediente", text: $text).autocorrectionDisabled().submitLabel(.search)
+                    if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.accessibilityLabel("Borrar") }
+                }
+                .padding(.horizontal, 14).frame(height: 46).background(Color.cardBG, in: Capsule()).padding(.horizontal, 16)
+                if text.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(kinds, id: \.0) { k in
+                                Button { Haptic.select(); withAnimation(.easeOut(duration: 0.2)) { kind = k.0 } } label: {
+                                    Text(k.1).font(.footnote.weight(.bold)).foregroundStyle(kind == k.0 ? foodColor : Color.secondary).padding(.horizontal, 13).frame(height: 36).background(kind == k.0 ? foodColor.opacity(0.2) : Color.cardBG, in: Capsule())
+                                }
+                                .buttonStyle(PressableStyle())
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                }
+                if l.isEmpty { EmptyCard(icon: "magnifyingglass", title: "No hay ninguna", text: "").padding(.horizontal, 16) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                    ForEach(l) { r in RecipeTile(r: r, heart: liked.contains(r.id)) { open = r } }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.vertical, 8)
+        }
+        .scrollDismissesKeyboard(.immediately)
+    }
+}
+
 private struct Liked: View {
     @Environment(Store.self) private var store
     @Binding var open: Recipe?
@@ -379,18 +469,7 @@ private struct Liked: View {
                 Text(t).font(.title3.weight(.bold))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                     ForEach(l) { r in
-                        Button { Haptic.tap(); open = r } label: {
-                            VStack(alignment: .leading, spacing: 0) {
-                                RecipePhoto(r: r, emoji: 50).frame(height: 118)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(r.name).font(.subheadline.weight(.bold)).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
-                                    Text("\(r.minutes) min · ≈ \(Money.eur(r.cost))").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                                }
-                                .padding(12)
-                            }
-                            .foregroundStyle(Color.primary).background(Color.cardBG).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        }
-                        .buttonStyle(PressableStyle())
+                        RecipeTile(r: r) { open = r }
                         .contextMenu { Button { Haptic.tap(); withAnimation { store.s.year.food.forget(r.id) } } label: { Label("Devolver a Descubrir", systemImage: "arrow.uturn.backward") } }
                     }
                 }

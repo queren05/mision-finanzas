@@ -77,6 +77,7 @@ jobs:
           shot -demo -sinpastilla; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/17-sin-pastilla.png"
           shot -demo -tab gimnasio -entreno; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/2-gimnasio.png"
           shot -demo -tab comida -descubrir; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/3-comer.png"
+          shot -demo -tab comida -recetas; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/18-recetas.png"
           shot -demo -tab comida -menu; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/4-menu.png"
           shot -demo -tab comida -compra; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/5-compra.png"
           shot -demo -tab cine; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/6-cine.png"

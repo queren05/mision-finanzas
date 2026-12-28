@@ -87,6 +87,17 @@ var rep = Set<String>(); for a in Alimentos.all { for w in a.words { if !rep.ins
 for a in Alimentos.all { let k = a.per.prot * 4 + a.per.carb * 4 + a.per.fat * 9 + a.per.fiber * 2; if abs(k - a.per.kcal) > max(22, a.per.kcal * 0.13) && a.kind != "alcohol" { print("no cuadra:", a.name, a.per.kcal, Int(k)) } }
 
 // comida
+do {
+    var g = FoodState()
+    igual("nada raro al empezar", g.deck().contains { Recipes.retired.contains($0.id) }, false)
+    igual("muchas donde elegir", g.deck().count >= 100, true)
+    igual("las primeras, sencillas", g.deck().prefix(4).allSatisfy { $0.minutes <= 20 && $0.cost <= 2 }, true)
+    igual("retiradas que existen", Recipes.retired.allSatisfy { Recipes.by($0) != nil }, true)
+    g.vote(Recipes.by("chili")!, .si); igual("lo que te gusta no se va", Recipes.shown(g).contains { $0.id == "chili" }, true)
+    g.makeMenu(from: "2027-01-04"); igual("sin desayunos en el menú", g.menu.values.flatMap { $0 }.contains { Recipes.by($0)!.breakfast }, false)
+    for r in Recipes.all { igual("receta \(r.id)", r.items.count >= 2 && r.steps.count >= 2 && r.items.allSatisfy { $0.1 > 0 } && r.kcal > r.protein * 4, true) }
+    igual("carbonara sin cerdo", { var h = FoodState(); h.never = ["cerdo"]; return Recipes.shown(h).contains { $0.id == "carbonara" } }(), false)
+}
 igual("ids", Set(Recipes.all.map(\.id)).count, Recipes.all.count)
 var f = FoodState(); let first = f.deck().map(\.id)
 for r in Recipes.all where r.tags.contains("pescado") { f.vote(r, false) }
