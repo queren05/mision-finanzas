@@ -52,6 +52,13 @@ jobs:
           (cd "$RUNNER_TEMP/pkg" && zip -qry "$GITHUB_WORKSPACE/out/Rumbo.ipa" Payload)
           ls -la out
 
+      - name: Guardar ya el .ipa (sin esperar a las capturas)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rumbo-ipa
+          path: out/*.ipa
+          retention-days: 3
+
       - name: Capturas en el simulador
         working-directory: rumbo
         continue-on-error: true
