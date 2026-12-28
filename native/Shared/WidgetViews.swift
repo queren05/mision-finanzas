@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Vistas de los widgets (también se enseñan dentro de la app, en Más → Widgets)
+// MARK: - Widgets (también se enseñan dentro de la app, en Más → Widgets)
 
 /// enlaces que abren la app en el sitio justo
 enum WLink {
@@ -8,132 +8,206 @@ enum WLink {
     static func tab(_ t: String) -> URL { URL(string: "caudal://tab/\(t)")! }
 }
 
-/// fondo oscuro liso
-struct WBackground: View {
-    var accent: String
+enum WFondo: String, CaseIterable { case noche, negro, color, claro }
+enum WTam { case s, m, l }
 
+/// colores según el fondo elegido
+struct WTema {
+    var bg: LinearGradient, ink: Color, sub: Color, main: Color, track: Color, good: Color, bad: Color, tile: Color
+    var hide = false
+    init(_ f: WFondo, _ hex: String, hide: Bool = false) {
+        self.hide = hide
+        let c = Color(wHex: hex), dark = WTema.shade(hex, 0.17), darker = WTema.shade(hex, 0.07)
+        func g(_ a: Color, _ b: Color) -> LinearGradient { LinearGradient(colors: [a, b], startPoint: .topLeading, endPoint: .bottomTrailing) }
+        switch f {
+        case .noche: bg = g(dark, darker); ink = .white; sub = .white.opacity(0.62); main = c; track = .white.opacity(0.12); good = Color(wHex: "#5FE3A1"); bad = Color(wHex: "#FF7B72"); tile = .white.opacity(0.07)
+        case .negro: bg = g(.black, .black); ink = .white; sub = .white.opacity(0.6); main = .white; track = .white.opacity(0.16); good = Color(wHex: "#5FE3A1"); bad = Color(wHex: "#FF7B72"); tile = .white.opacity(0.1)
+        case .color: let k = WTema.shade(hex, 0.13); bg = g(c, c); ink = k; sub = k.opacity(0.7); main = k; track = k.opacity(0.17); good = k; bad = Color(wHex: "#A3121C"); tile = k.opacity(0.09)
+        case .claro: let k = Color(wHex: "#17131B"); bg = g(Color(wHex: "#FBF9FA"), Color(wHex: "#F1ECEF")); ink = k; sub = k.opacity(0.6); main = k; track = k.opacity(0.1); good = Color(wHex: "#137A46"); bad = Color(wHex: "#C22E2A"); tile = k.opacity(0.055)
+        }
+    }
+    /// el mismo tono, mucho más oscuro
+    static func shade(_ hex: String, _ k: Double) -> Color {
+        var v: UInt64 = 0; Scanner(string: hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))).scanHexInt64(&v)
+        return Color(red: Double((v >> 16) & 0xff) / 255 * k, green: Double((v >> 8) & 0xff) / 255 * k, blue: Double(v & 0xff) / 255 * k)
+    }
+    func eur(_ v: Double, cents: Bool = true) -> String { hide ? "•••" : cents ? WMoney.eur(v) : WMoney.whole(v) }
+}
+
+// MARK: piezas
+
+/// etiqueta pequeña y cifra grande
+private struct Hero: View {
+    var t: WTema, label: String, value: Double, size: CGFloat = 32, bad = false
     var body: some View {
-        ZStack {
-            Color(wHex: "#17131B")
+        VStack(alignment: .leading, spacing: 0) {
+            Text(label).font(.system(size: 13, weight: .semibold)).foregroundStyle(t.sub).lineLimit(1).minimumScaleFactor(0.8)
+            Text(t.eur(value)).font(.system(size: size, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(bad ? t.bad : t.ink).lineLimit(1).minimumScaleFactor(0.5)
         }
     }
 }
 
-/// la C de Caudal, llena según lo que queda
-struct WMark: View {
-    var d: WidgetData
-    var size: CGFloat = 40
+/// los siete días con su importe encima si cabe
+private struct Bars: View {
+    var t: WTema, d: WidgetData, amounts = false
     var body: some View {
-        let v = (d.weekBudget ?? 0) > 0 ? 1 - (d.weekSpent ?? 0) / (d.weekBudget ?? 1) : 1
-        CoinRing(value: v, size: size, color: Color(wHex: d.accent), track: .white.opacity(0.14), coin: .white) { EmptyView() }
-            .accessibilityHidden(true)
+        let v = d.weekDays ?? Array(repeating: 0, count: 7), cap = (d.weekBudget ?? 0) / 7, top = max(v.max() ?? 0, cap * 1.2, 0.01), now = WDay.weekday
+        HStack(alignment: .bottom, spacing: amounts ? 7 : 5) {
+            ForEach(0..<7, id: \.self) { i in
+                VStack(spacing: 3) {
+                    if amounts { Text(v[i] > 0 ? t.eur(v[i], cents: false).replacingOccurrences(of: " €", with: "") : " ").font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(t.sub).lineLimit(1).minimumScaleFactor(0.6) }
+                    GeometryReader { g in
+                        ZStack(alignment: .bottom) {
+                            RoundedRectangle(cornerRadius: 5, style: .continuous).fill(t.track)
+                            if v[i] > 0 { RoundedRectangle(cornerRadius: 5, style: .continuous).fill(v[i] > cap * 1.5 && cap > 0 ? t.bad : t.main).frame(height: max(5, g.size.height * min(1, v[i] / top))) }
+                        }
+                    }
+                    Text(["L", "M", "X", "J", "V", "S", "D"][i]).font(.system(size: 10, weight: i == now ? .heavy : .medium)).foregroundStyle(i == now ? t.ink : t.sub)
+                }
+                .opacity(i > now ? 0.55 : 1)
+            }
+        }
     }
 }
 
-/// emoji dentro de una burbuja de su color
-struct WBubble: View {
-    var icon: String
-    var color: String
-    var size: CGFloat = 24
-
+/// trozos de colores en una sola barra
+private struct Split: View {
+    var parts: [(Color, Double)], height: CGFloat = 12
     var body: some View {
-        Text(icon)
-            .font(.system(size: size * 0.55))
-            .frame(width: size, height: size)
-            .background(Color(wHex: color).opacity(0.28), in: Circle())
+        let total = max(parts.reduce(0) { $0 + $1.1 }, 0.01)
+        GeometryReader { g in
+            HStack(spacing: 2) {
+                ForEach(parts.indices, id: \.self) { i in Capsule().fill(parts[i].0).frame(width: max(4, (g.size.width - 2 * CGFloat(parts.count - 1)) * parts[i].1 / total)) }
+            }
+        }
+        .frame(height: height).clipShape(Capsule())
     }
 }
 
-/// barra de progreso gordita
-struct WBar: View {
-    var value: Double
-    var color: Color
-    var height: CGFloat = 8
-
+private struct Line: View {
+    var t: WTema, values: [Double], fill = true
     var body: some View {
         GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.1))
-                Capsule()
-                    .fill(LinearGradient(colors: [color.opacity(0.75), color], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: max(height, g.size.width * min(1, max(0, value))))
+            let lo = values.min() ?? 0, hi = values.max() ?? 1, r = max(hi - lo, 0.01), n = max(values.count - 1, 1)
+            let pt = values.indices.map { CGPoint(x: g.size.width * CGFloat($0) / CGFloat(n), y: 4 + (g.size.height - 8) * (1 - (values[$0] - lo) / r)) }
+            if let f = pt.first, let l = pt.last {
+                if fill { Path { p in p.move(to: CGPoint(x: f.x, y: g.size.height)); pt.forEach { p.addLine(to: $0) }; p.addLine(to: CGPoint(x: l.x, y: g.size.height)); p.closeSubpath() }.fill(LinearGradient(colors: [t.main.opacity(0.32), t.main.opacity(0)], startPoint: .top, endPoint: .bottom)) }
+                Path { p in p.move(to: f); pt.dropFirst().forEach { p.addLine(to: $0) } }.stroke(t.main, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                Circle().fill(t.ink).frame(width: 7, height: 7).position(l)
             }
-        }
-        .frame(height: height)
-    }
-}
-
-/// botón «+ Apuntar» que abre el teclado de apuntar
-struct WAddButton: View {
-    var d: WidgetData
-    var label = true
-
-    var body: some View {
-        Link(destination: WLink.new) {
-            HStack(spacing: 4) {
-                Image(systemName: "plus").font(.system(size: 11, weight: .heavy))
-                if label { Text("Apuntar").font(.system(size: 11, weight: .bold, design: .rounded)) }
-            }
-            .foregroundStyle(.black)
-            .padding(.horizontal, label ? 10 : 7)
-            .padding(.vertical, 6)
-            .background(Color(wHex: d.accent), in: Capsule())
         }
     }
 }
 
-// MARK: Disponible hoy
-
-struct WAllowanceSmall: View {
-    var d: WidgetData
-
+private struct Fila: View {
+    var t: WTema, icon = "", dot: Color? = nil, name: String, value: String, color: Color? = nil, size: CGFloat = 13
     var body: some View {
-        let left = d.left ?? 0
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .top) {
-                Text(left < 0 ? (d.weekly == true ? "Esta semana\nte pasas" : "Este mes\nte pasas") : "Hoy puedes\ngastar")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color(wHex: d.accent))
-                    .lineSpacing(-2)
+        HStack(spacing: 7) {
+            if let dot { RoundedRectangle(cornerRadius: 3, style: .continuous).fill(dot).frame(width: 9, height: 9) }
+            if !icon.isEmpty { Text(icon).font(.system(size: size)) }
+            Text(name).font(.system(size: size, weight: .medium)).foregroundStyle(t.ink.opacity(0.85)).lineLimit(1)
+            Spacer(minLength: 4)
+            Text(value).font(.system(size: size, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(color ?? t.ink).lineLimit(1).minimumScaleFactor(0.75)
+        }
+    }
+}
+
+/// dato en su casilla
+private struct Tile: View {
+    var t: WTema, label: String, value: String, color: Color? = nil
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(t.sub).lineLimit(1).minimumScaleFactor(0.8)
+            Text(value).font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(color ?? t.ink).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading)
+        .background(t.tile, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+    }
+}
+
+private struct Plus: View {
+    var t: WTema
+    var body: some View {
+        Link(destination: WLink.new) { Image(systemName: "plus").font(.system(size: 15, weight: .heavy)).foregroundStyle(t.main).frame(width: 32, height: 32).background(t.track, in: Circle()) }
+    }
+}
+
+private func change(_ t: WTema, _ now: Double, _ before: Double?) -> (String, Color)? {
+    guard let b = before, b > 1 else { return nil }
+    let p = Int(((now / b - 1) * 100).rounded())
+    return (p == 0 ? "igual" : "\(p > 0 ? "+" : "−")\(abs(p)) %", p <= 0 ? t.good : t.bad)
+}
+
+// MARK: Semana
+
+struct WSemana: View {
+    var d: WidgetData, t: WTema, size: WTam
+    var body: some View {
+        let b = d.weekBudget ?? 0, s = d.weekSpent ?? 0, left = b - s, dias = d.daysLeft ?? 1, over = left < 0
+        let hero = Hero(t: t, label: b <= 0 ? "Esta semana" : over ? "Te has pasado" : "Te quedan", value: b <= 0 ? s : abs(left), size: size == .s ? 30 : 34, bad: over && b > 0)
+        let foot = b <= 0 ? "gastado" : over ? "de \(t.eur(b, cents: false))" : dias == 1 ? "para hoy" : "\(t.eur(d.perDay ?? 0)) al día"
+        switch size {
+        case .s:
+            VStack(alignment: .leading, spacing: 2) {
+                hero
+                Text(foot).font(.system(size: 13, weight: .semibold)).foregroundStyle(t.main).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 4)
+                Bars(t: t, d: d).frame(height: 56)
+            }
+        case .m:
+            HStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 2) {
+                    hero
+                    Text(foot).font(.system(size: 13, weight: .semibold)).foregroundStyle(t.main).lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer(minLength: 4)
+                    HStack(spacing: 6) { Tile(t: t, label: "Hoy", value: t.eur(d.today ?? 0, cents: false)); Tile(t: t, label: "Semana", value: t.eur(s, cents: false)) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Bars(t: t, d: d, amounts: true).frame(maxWidth: .infinity)
+            }
+        case .l:
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) { hero; Text(foot).font(.system(size: 13, weight: .semibold)).foregroundStyle(t.main) }
+                    Spacer(minLength: 0); Plus(t: t)
+                }
+                Bars(t: t, d: d, amounts: true).frame(height: 88)
+                HStack(spacing: 6) {
+                    Tile(t: t, label: "Hoy", value: t.eur(d.today ?? 0)); Tile(t: t, label: "Tope", value: t.eur(b, cents: false))
+                    if let c = change(t, s, d.lastWeek) { Tile(t: t, label: "Semana pasada", value: c.0, color: c.1) } else { Tile(t: t, label: "Quedan", value: "\(dias) \(dias == 1 ? "día" : "días")") }
+                }
+                VStack(spacing: 8) { ForEach(d.recent.prefix(4), id: \.self) { m in Fila(t: t, icon: m.icon, name: m.title, value: t.eur(m.amount), color: m.amount > 0 ? t.good : nil) } }
                 Spacer(minLength: 0)
-                WMark(d: d, size: 38)
             }
-            Spacer(minLength: 0)
-            Text(WMoney.eur(left < 0 ? -left : (d.perDay ?? 0)))
-                .font(.system(size: 26, weight: .heavy, design: .rounded))
-                .foregroundStyle(left < 0 ? Color.wRed : .white)
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-            Text(left < 0 ? "por encima de lo previsto" : "quedan \(d.daysLeft ?? 0) días · \(WMoney.eur(left))")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.65))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 
-struct WAllowanceMedium: View {
-    var d: WidgetData
+// MARK: Ahorro
 
+struct WAhorro: View {
+    var d: WidgetData, t: WTema, size: WTam
     var body: some View {
-        HStack(spacing: 16) {
-            WAllowanceSmall(d: d).frame(width: 128)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Gastado en \(d.month.lowercased())").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+        let kept = max(0, d.saveKept ?? 0), goal = d.saveTarget ?? d.paySave ?? 0, year = d.yearSaved ?? 0, yg = d.yearGoal ?? 0
+        let waiting = d.saveKept == nil, bad = !waiting && kept < goal - 0.5
+        let ring = CoinRing(value: goal > 0 ? kept / goal : 0, size: size == .s ? 134 : 128, color: bad ? t.bad : t.main, track: t.track, coin: t.ink) {
+            VStack(spacing: 0) {
+                Text(t.eur(waiting ? goal : kept, cents: false)).font(.system(size: 21, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(t.ink).lineLimit(1).minimumScaleFactor(0.5)
+                Text(waiting ? (d.payDate.map { "el \(WDay.short($0))" } ?? "por guardar") : bad ? "faltan \(t.eur(goal - kept, cents: false))" : "guardados").font(.system(size: 11, weight: .semibold)).foregroundStyle(bad ? t.bad : t.sub).lineLimit(1).minimumScaleFactor(0.6)
+            }
+        }
+        if size == .s { ring.frame(maxWidth: .infinity, maxHeight: .infinity) }
+        else {
+            HStack(spacing: 18) {
+                ring
+                VStack(alignment: .leading, spacing: 8) {
+                    Hero(t: t, label: "En total", value: year, size: 26)
+                    VStack(alignment: .leading, spacing: 4) {
+                        GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(t.track); Capsule().fill(t.main).frame(width: max(8, g.size.width * min(1, yg > 0 ? year / yg : 0))) } }.frame(height: 8)
+                        Text("Meta del año: \(t.eur(yg, cents: false))").font(.system(size: 11, weight: .medium)).foregroundStyle(t.sub).lineLimit(1).minimumScaleFactor(0.7)
+                    }
                     Spacer(minLength: 0)
-                }
-                Text(WMoney.eur(d.spent)).font(.system(size: 18, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
-                if d.budget > 0 {
-                    WBar(value: d.spent / d.budget, color: d.spent > d.budget ? .wRed : Color(wHex: d.accent))
-                    Text("de \(WMoney.eur(d.budget))").font(.system(size: 10)).foregroundStyle(.white.opacity(0.6))
-                }
-                Spacer(minLength: 0)
-                HStack {
-                    Spacer()
-                    WAddButton(d: d)
+                    if let p = d.payDate { Fila(t: t, name: "Nómina, \(WDay.short(p))", value: "+\(t.eur(d.paySave ?? 0, cents: false))", color: t.good, size: 12) }
                 }
             }
         }
@@ -142,108 +216,78 @@ struct WAllowanceMedium: View {
 
 // MARK: Cuentas
 
-struct WBalanceSmall: View {
-    var d: WidgetData
-
+struct WCuentas: View {
+    var d: WidgetData, t: WTema, size: WTam
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top) {
-                Label("Patrimonio", systemImage: "creditcard.fill")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color(wHex: d.accent))
+        let s = d.series ?? [], diff = (s.last ?? 0) - (s.first ?? 0), acc = d.accounts.filter { abs($0.value) > 0.004 || size != .s }
+        let parts = d.accounts.filter { $0.value > 0.5 }.map { (Color(wHex: $0.color), $0.value) }
+        let delta = Text("\(diff >= 0 ? "+" : "−")\(t.eur(abs(diff), cents: false)) en 30 días").font(.system(size: 12, weight: .semibold)).foregroundStyle(diff >= 0 ? t.good : t.bad).lineLimit(1).minimumScaleFactor(0.7)
+        switch size {
+        case .s:
+            VStack(alignment: .leading, spacing: 5) {
+                Hero(t: t, label: "En total", value: d.netWorth, size: 26)
+                Split(parts: parts, height: 9)
                 Spacer(minLength: 0)
+                ForEach(acc.prefix(3), id: \.self) { a in Fila(t: t, dot: Color(wHex: a.color), name: a.name, value: t.eur(a.value, cents: false), size: 12) }
             }
-            Spacer(minLength: 0)
-            Text(WMoney.eur(d.netWorth)).font(.system(size: 23, weight: .heavy, design: .rounded)).minimumScaleFactor(0.5).lineLimit(1)
-            HStack(spacing: -6) {
-                ForEach(d.accounts.prefix(4), id: \.self) { a in
-                    WBubble(icon: a.icon, color: a.color, size: 26)
-                        .overlay(Circle().strokeBorder(Color(wHex: "#1a1820"), lineWidth: 2))
+        case .m:
+            HStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 2) { Hero(t: t, label: "En total", value: d.netWorth, size: 28); delta; Line(t: t, values: s).padding(.top, 4) }.frame(maxWidth: .infinity)
+                VStack(spacing: 0) { ForEach(acc.prefix(4), id: \.self) { a in Fila(t: t, dot: Color(wHex: a.color), name: a.name, value: t.eur(a.value, cents: false)).frame(maxHeight: .infinity) } }.frame(maxWidth: .infinity)
+            }
+        case .l:
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) { VStack(alignment: .leading, spacing: 2) { Hero(t: t, label: "En total", value: d.netWorth, size: 36); delta }; Spacer(minLength: 0); Plus(t: t) }
+                Line(t: t, values: s).frame(height: 82)
+                Split(parts: parts)
+                VStack(spacing: 9) { ForEach(acc.prefix(4), id: \.self) { a in Fila(t: t, dot: Color(wHex: a.color), name: a.name, value: t.eur(a.value), size: 14) } }
+                Spacer(minLength: 0)
+                HStack(spacing: 6) {
+                    Tile(t: t, label: "Efectivo", value: t.eur(d.cash, cents: false)); Tile(t: t, label: "Inversiones", value: t.eur(d.invest, cents: false))
+                    if let b = d.debts, abs(b) > 0.5 { Tile(t: t, label: b < 0 ? "Debes" : "Te deben", value: t.eur(abs(b), cents: false), color: b < 0 ? t.bad : t.good) }
                 }
             }
-            .padding(.top, 4)
-            Text("Efectivo \(WMoney.eur(d.cash))").font(.system(size: 10)).foregroundStyle(.white.opacity(0.65)).lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    }
-}
-
-struct WAccounts: View {
-    var d: WidgetData
-    var rows = 4
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label("Cuentas", systemImage: "creditcard.fill").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Color(wHex: d.accent))
-                Spacer()
-                Text(WMoney.eur(d.netWorth)).font(.system(size: 12, weight: .heavy, design: .rounded)).monospacedDigit()
-            }
-            ForEach(d.accounts.prefix(rows), id: \.self) { a in
-                HStack(spacing: 8) {
-                    WBubble(icon: a.icon, color: a.color, size: 22)
-                    Text(a.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(WMoney.eur(a.value)).font(.system(size: 13, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                }
-            }
-            Spacer(minLength: 0)
         }
     }
 }
 
 // MARK: Gastos
 
-struct WSpentSmall: View {
-    var d: WidgetData
-
+struct WGastos: View {
+    var d: WidgetData, t: WTema, size: WTam
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label("Gastos · \(d.month)", systemImage: "arrow.down.circle.fill")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.wRed)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-            Text(WMoney.eur(d.spent)).font(.system(size: 23, weight: .heavy, design: .rounded)).minimumScaleFactor(0.5).lineLimit(1)
-            if d.budget > 0 {
-                WBar(value: d.spent / d.budget, color: d.spent > d.budget ? .wRed : Color(wHex: d.accent))
-                Text("\(Int((d.spent / d.budget * 100).rounded())) % de \(WMoney.eur(d.budget))")
-                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.65)).lineLimit(1).minimumScaleFactor(0.7)
-            } else {
-                Text("Ingresos \(WMoney.eur(d.earned))").font(.system(size: 10)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+        let parts = d.cats.map { (Color(wHex: $0.color), $0.total) }, ch = change(t, d.spent, d.lastMonth)
+        let hero = Hero(t: t, label: d.month, value: d.spent, size: size == .s ? 26 : size == .m ? 28 : 36)
+        let cmp = Group { if let ch { Text("\(ch.0) que el mes pasado").font(.system(size: 12, weight: .semibold)).foregroundStyle(ch.1).lineLimit(1).minimumScaleFactor(0.6) } }
+        switch size {
+        case .s:
+            VStack(alignment: .leading, spacing: 5) {
+                hero; Split(parts: parts, height: 9); Spacer(minLength: 0)
+                ForEach(d.cats.prefix(3), id: \.self) { c in Fila(t: t, dot: Color(wHex: c.color), name: c.name, value: t.eur(c.total, cents: false), size: 12) }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    }
-}
-
-struct WSpentMedium: View {
-    var d: WidgetData
-
-    var body: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading) {
-                WSpentSmall(d: d)
-                WAddButton(d: d)
-            }
-            .frame(width: 124)
-            VStack(alignment: .leading, spacing: 7) {
-                let top = max(d.cats.map(\.total).max() ?? 0.01, 0.01)
-                ForEach(d.cats.prefix(4), id: \.self) { c in
-                    HStack(spacing: 6) {
-                        WBubble(icon: c.icon, color: c.color, size: 20)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack {
-                                Text(c.name).font(.system(size: 11, weight: .medium)).lineLimit(1)
-                                Spacer(minLength: 2)
-                                Text(WMoney.eur(c.total)).font(.system(size: 11, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1)
-                            }
-                            WBar(value: c.total / top, color: Color(wHex: c.color), height: 4)
-                        }
-                    }
+        case .m:
+            HStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 2) {
+                    hero; cmp; Spacer(minLength: 4)
+                    HStack(spacing: 6) { Tile(t: t, label: "Ingresado", value: t.eur(d.earned, cents: false)); Plus(t: t) }
                 }
-                if d.cats.isEmpty { Text("Sin gastos este mes").font(.caption).foregroundStyle(.white.opacity(0.6)) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) {
+                    Split(parts: parts, height: 9).padding(.bottom, 4)
+                    ForEach(d.cats.prefix(4), id: \.self) { c in Fila(t: t, dot: Color(wHex: c.color), name: c.name, value: t.eur(c.total, cents: false)).frame(maxHeight: .infinity) }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        case .l:
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) { VStack(alignment: .leading, spacing: 2) { hero; cmp }; Spacer(minLength: 0); Plus(t: t) }
+                Split(parts: parts, height: 16)
+                VStack(spacing: 8) { ForEach(d.cats.prefix(5), id: \.self) { c in Fila(t: t, icon: c.icon, name: c.name, value: t.eur(c.total)) } }
                 Spacer(minLength: 0)
+                if let b = d.bills, !b.isEmpty {
+                    Text("Próximos cargos").font(.system(size: 12, weight: .semibold)).foregroundStyle(t.sub)
+                    VStack(spacing: 7) { ForEach(b.prefix(3), id: \.self) { x in Fila(t: t, name: "\(WDay.short(x.date)) · \(x.name)", value: t.eur(x.amount)) } }
+                }
             }
         }
     }
@@ -251,102 +295,67 @@ struct WSpentMedium: View {
 
 // MARK: Inversiones
 
-struct WChange: View {
-    var value: Double
-
+struct WInversiones: View {
+    var d: WidgetData, t: WTema, size: WTam
     var body: some View {
-        Text(WMoney.pct(value))
-            .font(.system(size: 10, weight: .heavy, design: .rounded))
-            .foregroundStyle(value >= 0 ? Color.wGreen : Color.wRed)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background((value >= 0 ? Color.wGreen : Color.wRed).opacity(0.18), in: Capsule())
+        let ch = d.investChange ?? 0
+        let hero = VStack(alignment: .leading, spacing: 2) {
+            Hero(t: t, label: "Inversiones", value: d.invest, size: 28)
+            Text("\(WMoney.pct(ch)) hoy").font(.system(size: 13, weight: .semibold)).foregroundStyle(ch >= 0 ? t.good : t.bad)
+        }
+        let rows = ForEach(d.positions.prefix(size == .s ? 2 : 4), id: \.self) { p in
+            VStack(spacing: 1) {
+                Fila(t: t, name: p.name, value: t.eur(p.value, cents: false), size: 12)
+                if size != .s, let c = p.change { HStack { Spacer(); Text(WMoney.pct(c)).font(.system(size: 11, weight: .semibold)).foregroundStyle(c >= 0 ? t.good : t.bad) } }
+            }
+        }
+        if size == .s { VStack(alignment: .leading, spacing: 6) { hero; Spacer(minLength: 0); rows } }
+        else { HStack(spacing: 18) { VStack(alignment: .leading) { hero; Spacer(minLength: 0) }.frame(maxWidth: .infinity, alignment: .leading); VStack(spacing: 8) { rows; Spacer(minLength: 0) }.frame(maxWidth: .infinity) } }
     }
 }
 
-struct WInvest: View {
-    var d: WidgetData
-    var showList = true
+// MARK: Todo
 
+struct WTodo: View {
+    var d: WidgetData, t: WTema
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Label("Inversiones", systemImage: "chart.line.uptrend.xyaxis").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(Color.wGreen)
-                Spacer(minLength: 0)
-                if showList, let c = d.investChange { WChange(value: c) }
-            }
-            Spacer(minLength: 0)
-            Text(WMoney.eur(d.invest)).font(.system(size: 23, weight: .heavy, design: .rounded)).minimumScaleFactor(0.5).lineLimit(1)
-            if !showList, let c = d.investChange {
-                HStack(spacing: 4) { WChange(value: c); Text("hoy").font(.system(size: 10)).foregroundStyle(.white.opacity(0.65)) }
-            }
-            if showList {
-                ForEach(d.positions.prefix(3), id: \.self) { p in
+        let b = d.weekBudget ?? 0, s = d.weekSpent ?? 0, left = b - s
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 16) {
+                CoinRing(value: b > 0 ? left / b : 0, size: 112, color: left < 0 ? t.bad : t.main, track: t.track, coin: t.ink) {
+                    VStack(spacing: 0) {
+                        Text(t.eur(abs(left), cents: false)).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(t.ink).lineLimit(1).minimumScaleFactor(0.5)
+                        Text(left < 0 ? "de más" : "te quedan").font(.system(size: 11, weight: .semibold)).foregroundStyle(t.sub)
+                    }
+                }
+                VStack(spacing: 6) {
+                    HStack(spacing: 6) { Tile(t: t, label: "Hoy", value: t.eur(d.today ?? 0, cents: false)); Tile(t: t, label: "Al día", value: t.eur(d.perDay ?? 0, cents: false)) }
                     HStack(spacing: 6) {
-                        Text(p.name).font(.system(size: 11, weight: .medium)).lineLimit(1)
-                        Spacer(minLength: 4)
-                        if let c = p.change { WChange(value: c) }
-                        Text(WMoney.eur(p.value)).font(.system(size: 11, weight: .bold, design: .rounded)).monospacedDigit()
+                        Tile(t: t, label: "En total", value: t.eur(d.netWorth, cents: false))
+                        if let k = d.saveKept { Tile(t: t, label: "Guardado", value: t.eur(k, cents: false), color: k < (d.saveTarget ?? 0) - 0.5 ? t.bad : t.good) } else { Tile(t: t, label: "Efectivo", value: t.eur(d.cash, cents: false)) }
                     }
                 }
             }
+            Split(parts: d.cats.map { (Color(wHex: $0.color), $0.total) }, height: 10)
+            HStack(spacing: 0) {
+                Text("\(d.month): \(t.eur(d.spent, cents: false))").font(.system(size: 13, weight: .bold)).foregroundStyle(t.ink)
+                Spacer()
+                if let c = change(t, d.spent, d.lastMonth) { Text("\(c.0) que el mes pasado").font(.system(size: 12, weight: .semibold)).foregroundStyle(c.1) }
+            }
+            VStack(spacing: 8) { ForEach(d.recent.prefix(3), id: \.self) { m in Fila(t: t, icon: m.icon, name: m.title, value: t.eur(m.amount), color: m.amount > 0 ? t.good : nil) } }
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                if let x = d.bills?.first { Tile(t: t, label: "\(x.name), \(WDay.short(x.date))", value: t.eur(x.amount)) }
+                Plus(t: t)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 
-// MARK: Grande
-
-struct WLarge: View {
-    var d: WidgetData
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 10) {
-                WMark(d: d, size: 44)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(d.name.map { "Hola, \($0)" } ?? "Hola").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Color(wHex: d.accent))
-                    Text(WMoney.eur(d.netWorth)).font(.system(size: 24, weight: .heavy, design: .rounded)).minimumScaleFactor(0.6).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                WAddButton(d: d)
-            }
-            HStack(spacing: 8) {
-                ForEach(d.accounts.prefix(4), id: \.self) { a in
-                    VStack(spacing: 2) {
-                        WBubble(icon: a.icon, color: a.color, size: 28)
-                        Text(WMoney.eur(a.value)).font(.system(size: 9, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            if let per = d.perDay, (d.left ?? 0) >= 0 {
-                HStack(spacing: 6) {
-                    Image(systemName: "sparkles").font(.system(size: 11, weight: .bold)).foregroundStyle(Color(wHex: d.accent))
-                    Text("Hoy puedes gastar \(WMoney.eur(per))").font(.system(size: 12, weight: .bold, design: .rounded))
-                    Spacer(minLength: 0)
-                    Text("\(d.daysLeft ?? 0) días").font(.system(size: 10)).foregroundStyle(.white.opacity(0.6))
-                }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Gastado en \(d.month.lowercased())").font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
-                    Spacer()
-                    Text(WMoney.eur(d.spent)).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Color.wRed)
-                }
-                if d.budget > 0 { WBar(value: d.spent / d.budget, color: d.spent > d.budget ? .wRed : Color(wHex: d.accent), height: 6) }
-            }
-            Divider().overlay(.white.opacity(0.1))
-            ForEach(d.recent.prefix(4), id: \.self) { m in
-                HStack(spacing: 8) {
-                    Text(m.icon).font(.system(size: 13)).frame(width: 24, height: 24).background(.white.opacity(0.08), in: Circle())
-                    Text(m.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                    Spacer()
-                    Text(WMoney.eur(m.amount)).font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
-                        .foregroundStyle(m.amount >= 0 ? Color.wGreen : .white)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-    }
+enum WDay {
+    private static let iso: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
+    private static let out: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "es_ES"); f.dateFormat = "d MMM"; return f }()
+    static func short(_ s: String) -> String { iso.date(from: s).map { out.string(from: $0) } ?? s }
+    /// 0 = lunes
+    static var weekday: Int { (Calendar(identifier: .gregorian).component(.weekday, from: Date()) + 5) % 7 }
 }

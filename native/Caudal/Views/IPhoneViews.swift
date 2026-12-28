@@ -1,43 +1,41 @@
 import SwiftUI
 import WidgetKit
 
-/// cómo se ven los widgets con tus datos y cómo ponerlos
+/// los widgets con tus datos, para elegir
 struct WidgetsGallery: View {
     @Environment(Store.self) private var store
+    @State private var fondo = WFondo.noche
+
     var body: some View {
-        let d = store.widgetData()
+        let d = store.widgetData(), t = WTema(fondo, d.accent)
+        let args = ProcessInfo.processInfo.arguments, page = args.firstIndex(of: "-wpage").flatMap { $0 + 1 < args.count ? Int(args[$0 + 1]) : nil } ?? 0
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                steps
-                title("A medida")
-                HStack(spacing: 14) {
-                    propio(.oscuro, "#F2AFCB") { WPropio(d: d, tema: $0) }
-                    propio(.color, d.accent) { WPropio(d: d, como: .barras, tema: $0) }
+            VStack(alignment: .leading, spacing: 16) {
+                if page == 0 { steps }
+                Picker("Fondo", selection: $fondo.animation()) { Text("Noche").tag(WFondo.noche); Text("Negro").tag(WFondo.negro); Text("Color").tag(WFondo.color); Text("Claro").tag(WFondo.claro) }.pickerStyle(.segmented)
+                if page <= 1 {
+                    title("Todo"); box(nil, 354, t) { WTodo(d: d, t: t) }
+                    title("Semana"); HStack(spacing: 14) { box(164, 164, t) { WSemana(d: d, t: t, size: .s) }; box(164, 164, t) { WAhorro(d: d, t: t, size: .s) } }
                 }
-                HStack(spacing: 14) {
-                    propio(.color, "#86DDB4") { WPropio(d: d, que: .ahorro, como: .numero, tema: $0) }
-                    propio(.claro, "#EC5F97") { WPropio(d: d, que: .ahorro, tema: $0) }
+                if page == 0 || page == 2 {
+                    box(nil, 164, t) { WSemana(d: d, t: t, size: .m) }; box(nil, 354, t) { WSemana(d: d, t: t, size: .l) }
+                    title("Ahorro"); box(nil, 164, t) { WAhorro(d: d, t: t, size: .m) }
                 }
-                propio(.oscuro, "#8CC2FF", ancho: true) { WPropio(d: d, que: .semana, tema: $0, ancho: true) }
-                title("Disponible hoy")
-                HStack(spacing: 14) { box(small: true, d) { WAllowanceSmall(d: d) }; Spacer() }
-                box(d) { WAllowanceMedium(d: d) }
-                title("Cuentas")
-                HStack(spacing: 14) { box(small: true, d) { WBalanceSmall(d: d) }; box(small: true, d) { WSpentSmall(d: d) } }
-                box(d) { WAccounts(d: d) }
-                title("Gastos del mes")
-                box(d) { WSpentMedium(d: d) }
-                title("Inversiones")
-                HStack(spacing: 14) { box(small: true, d) { WInvest(d: d, showList: false) }; Spacer() }
-                box(d) { WInvest(d: d) }
-                title("Grande")
-                box(height: 360, d) { WLarge(d: d) }
+                if page == 0 || page == 3 {
+                    title("Cuentas"); HStack(spacing: 14) { box(164, 164, t) { WCuentas(d: d, t: t, size: .s) }; box(164, 164, t) { WGastos(d: d, t: t, size: .s) } }
+                    box(nil, 164, t) { WCuentas(d: d, t: t, size: .m) }; box(nil, 354, t) { WCuentas(d: d, t: t, size: .l) }
+                }
+                if page == 0 || page == 4 {
+                    title("Gastos"); box(nil, 164, t) { WGastos(d: d, t: t, size: .m) }; box(nil, 354, t) { WGastos(d: d, t: t, size: .l) }
+                    title("Inversiones"); box(nil, 164, t) { WInversiones(d: d, t: t, size: .m) }
+                }
             }
+            .frame(maxWidth: 372).frame(maxWidth: .infinity)
             .padding(16)
         }
         .appBackground()
         .navigationTitle("Widgets")
-        .onAppear { store.updateWidgets() }
+        .onAppear { store.updateWidgets(); if args.contains("-wcolor") { fondo = .color } else if args.contains("-wclaro") { fondo = .claro } else if args.contains("-wnegro") { fondo = .negro } }
     }
 
     private var steps: some View {
@@ -47,8 +45,7 @@ struct WidgetsGallery: View {
                 .contentTransition(.symbolEffect(.replace))
             VStack(alignment: .leading, spacing: 2) {
                 Text("Servidor de casa").font(.subheadline.weight(.semibold))
-                Text(store.widgetSyncFailed ? "No llega · ¿Tailscale encendido?" : store.widgetSync.map { "Enviado a las " + Day.time($0) } ?? "Enviando…")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(store.widgetSyncFailed ? "No llega · ¿Tailscale encendido?" : store.widgetSync.map { "Enviado a las " + Day.time($0) } ?? "Enviando…").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             Button("Enviar") { Haptic.tap(); store.updateWidgets() }.buttonStyle(.bordered)
@@ -56,22 +53,10 @@ struct WidgetsGallery: View {
         .card()
     }
     private func title(_ t: String) -> some View { Text(t).font(.headline).padding(.top, 4) }
-    private func propio<C: View>(_ f: WFondo, _ hex: String, ancho: Bool = false, @ViewBuilder _ c: (WTema) -> C) -> some View {
-        let t = WTema(f, hex)
-        return c(t).padding(16)
-            .frame(width: ancho ? nil : 158, height: 158).frame(maxWidth: ancho ? .infinity : nil)
-            .background(t.bg, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-    }
-    private func box<C: View>(small: Bool = false, height: CGFloat = 158, _ d: WidgetData, @ViewBuilder _ c: () -> C) -> some View {
-        c().padding(16)
-            .foregroundStyle(.white)
-            .fontDesign(.rounded)
-            .frame(width: small ? 158 : nil, height: small ? 158 : height)
-            .frame(maxWidth: small ? nil : .infinity)
-            .background(WBackground(accent: d.accent))
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.08)))
-            .environment(\.colorScheme, .dark)
+    private func box<C: View>(_ w: CGFloat?, _ h: CGFloat, _ t: WTema, @ViewBuilder _ c: () -> C) -> some View {
+        c().padding(16).frame(width: w, height: h).frame(maxWidth: w == nil ? .infinity : nil)
+            .background(t.bg).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
     }
 }
 

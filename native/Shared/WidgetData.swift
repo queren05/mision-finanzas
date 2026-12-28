@@ -38,6 +38,22 @@ struct WidgetData: Codable {
     var weekDays: [Double]?
     var saveKept: Double?
     var saveTarget: Double?
+    // Widgets de dic 2026
+    struct Bill: Codable, Hashable { var name: String; var amount: Double; var date: String }
+    var today: Double?
+    /// semana pasada y mes pasado (hasta el mismo día), para comparar
+    var lastWeek: Double?
+    var lastMonth: Double?
+    var bills: [Bill]?
+    /// patrimonio de los últimos 30 días
+    var series: [Double]?
+    var yearSaved: Double?
+    var yearGoal: Double?
+    /// cuándo entra la próxima nómina y cuánto se guarda de ella
+    var payDate: String?
+    var paySave: Double?
+    /// lo que te deben menos lo que debes
+    var debts: Double?
 
     /// el servidor de casa (solo se llega por Tailscale y solo responde a los aparatos de David)
     static let server = URL(string: "http://100.99.241.98:8790/caudal/widget")!
@@ -87,7 +103,9 @@ struct WidgetData: Codable {
         positions: [Pos(name: "MSCI World", value: 1200, change: 0.9), Pos(name: "Bitcoin", value: 399.82, change: -1.2)],
         recent: [Mov(title: "KFC", icon: "🍔", amount: -10.53, date: "2026-10-20"), Mov(title: "Monster", icon: "☕️", amount: -2, date: "2026-10-20")],
         name: "David", perDay: 21.20, left: 84.80, daysLeft: 4, weekly: true,
-        weekBudget: 150, weekSpent: 65.20, weekDays: [12.4, 31, 21.8, 0, 0, 0, 0], saveKept: 560, saveTarget: 560)
+        weekBudget: 150, weekSpent: 65.20, weekDays: [12.4, 31, 21.8, 0, 0, 0, 0], saveKept: 560, saveTarget: 560,
+        today: 21.8, lastWeek: 142.3, lastMonth: 611, bills: [Bill(name: "Spotify", amount: 16.99, date: "2027-01-05"), Bill(name: "Bambu Lab", amount: 32.64, date: "2027-01-12"), Bill(name: "Impresora", amount: 119.67, date: "2027-01-17")],
+        series: [1610, 1602, 1595, 1580, 1571, 1560, 1722, 1715, 1700, 1692, 1760, 1751, 1745, 1790, 1782, 1801, 1796, 1812, 1808, 1832], yearSaved: 1420, yearGoal: 10320, payDate: "2027-01-30", paySave: 860, debts: -36.5)
 }
 
 enum WMoney {
@@ -95,6 +113,11 @@ enum WMoney {
         let f = NumberFormatter(); f.locale = Locale(identifier: "es_ES"); f.numberStyle = .decimal
         f.minimumFractionDigits = 2; f.maximumFractionDigits = 2; return f
     }()
+    private static let w: NumberFormatter = {
+        let f = NumberFormatter(); f.locale = Locale(identifier: "es_ES"); f.numberStyle = .decimal; f.maximumFractionDigits = 0; return f
+    }()
+    /// sin céntimos, para sitios pequeños
+    static func whole(_ v: Double) -> String { (w.string(from: NSNumber(value: v.rounded() == 0 ? 0 : v)) ?? "0") + " €" }
     static func eur(_ v: Double) -> String { (f.string(from: NSNumber(value: v)) ?? "0,00") + " €" }
     static func pct(_ v: Double) -> String { (v >= 0 ? "+" : "") + (f.string(from: NSNumber(value: v)) ?? "0") + " %" }
 }

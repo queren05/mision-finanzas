@@ -1,167 +1,145 @@
 import WidgetKit
 import SwiftUI
+import AppIntents
 
-struct Entry: TimelineEntry {
-    var date: Date
-    var data: WidgetData?
+// MARK: - Lo que se puede elegir en «Editar widget»
+
+enum OpFondo: String, AppEnum {
+    case noche, negro, color, claro
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Fondo"
+    static var caseDisplayRepresentations: [OpFondo: DisplayRepresentation] = [.noche: "Noche", .negro: "Negro", .color: "De color", .claro: "Claro"]
 }
-
-struct Provider: TimelineProvider {
-    func placeholder(in context: Context) -> Entry { Entry(date: Date(), data: .sample) }
-    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        if context.isPreview { completion(Entry(date: Date(), data: WidgetData.cached() ?? .sample)); return }
-        Task { completion(Entry(date: Date(), data: await WidgetData.fetch() ?? .sample)) }
-    }
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        Task {
-            let e = Entry(date: Date(), data: await WidgetData.fetch())
-            completion(Timeline(entries: [e], policy: .after(Date().addingTimeInterval(900))))
+enum OpColor: String, AppEnum {
+    case app, rosa, menta, cielo, lavanda, melocoton, oro, rojo, blanco
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Color"
+    static var caseDisplayRepresentations: [OpColor: DisplayRepresentation] = [
+        .app: "El de la app", .rosa: "Rosa", .menta: "Menta", .cielo: "Cielo", .lavanda: "Lavanda", .melocoton: "Melocotón", .oro: "Oro", .rojo: "Rojo", .blanco: "Blanco"]
+    var hex: String? {
+        switch self {
+        case .app: nil
+        case .rosa: "#F2AFCB"
+        case .menta: "#86DDB4"
+        case .cielo: "#8CC2FF"
+        case .lavanda: "#BFAEFF"
+        case .melocoton: "#FFA983"
+        case .oro: "#F6C850"
+        case .rojo: "#FF8A80"
+        case .blanco: "#F2F2F4"
         }
     }
 }
 
-/// fondo, enlace al tocar y aviso si aún no ha llegado nada del servidor
-struct Shell<C: View>: View {
-    var entry: Entry
-    var url = WLink.tab("home")
-    @ViewBuilder var content: (WidgetData) -> C
+struct OpcionesWidget: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Aspecto"
+    static var description = IntentDescription("Colores del widget.")
+    @Parameter(title: "Fondo", default: .noche) var fondo: OpFondo
+    @Parameter(title: "Color", default: .app) var color: OpColor
+    @Parameter(title: "Ocultar importes", default: false) var ocultar: Bool
+}
+
+// MARK: - Datos
+
+struct Entrada: TimelineEntry { var date: Date; var data: WidgetData?; var op: OpcionesWidget }
+
+struct Proveedor: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> Entrada { Entrada(date: Date(), data: .sample, op: OpcionesWidget()) }
+    func snapshot(for op: OpcionesWidget, in context: Context) async -> Entrada {
+        if context.isPreview { return Entrada(date: Date(), data: WidgetData.cached() ?? .sample, op: op) }
+        return Entrada(date: Date(), data: await WidgetData.fetch() ?? .sample, op: op)
+    }
+    func timeline(for op: OpcionesWidget, in context: Context) async -> Timeline<Entrada> {
+        Timeline(entries: [Entrada(date: Date(), data: await WidgetData.fetch(), op: op)], policy: .after(Date().addingTimeInterval(900)))
+    }
+}
+
+/// elige el tamaño, pone el fondo y el enlace; sin datos lo dice
+struct Marco<C: View>: View {
+    @Environment(\.widgetFamily) private var family
+    var e: Entrada
+    var url: URL
+    @ViewBuilder var content: (WidgetData, WTema, WTam) -> C
     var body: some View {
+        let t = WTema(WFondo(rawValue: e.op.fondo.rawValue) ?? .noche, e.op.color.hex ?? e.data?.accent ?? "#F2AFCB", hide: e.op.ocultar)
         Group {
-            if let d = entry.data { content(d) }
-            else {
-                VStack(spacing: 6) {
-                    Marca(size: 40, ink: Color(wHex: "#F2AFCB"), coin: .white)
-                    Text("Abre Caudal").font(.caption.weight(.semibold))
-                }
-            }
+            if let d = e.data { content(d, t, family == .systemSmall ? .s : family == .systemMedium ? .m : .l).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+            else { VStack(spacing: 8) { Marca(size: 40, ink: t.main, coin: t.ink); Text("Abre Caudal").font(.caption.weight(.semibold)).foregroundStyle(t.ink) } }
         }
-        .fontDesign(.rounded)
-        .foregroundStyle(.white)
         .widgetURL(url)
-        .containerBackground(for: .widget) { WBackground(accent: entry.data?.accent ?? "#e4b3cb") }
+        .containerBackground(for: .widget) { t.bg }
     }
 }
 
-struct AllowanceWidget: Widget {
+// MARK: - Widgets
+
+struct SemanaWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "disponible", provider: Provider()) { e in AllowanceView(entry: e) }
-            .configurationDisplayName("Disponible hoy")
-            .description("Lo que puedes gastar hoy sin pasarte.")
-            .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
+        AppIntentConfiguration(kind: "disponible", intent: OpcionesWidget.self, provider: Proveedor()) { SemanaVista(e: $0) }
+            .configurationDisplayName("Semana").description("Lo que te queda y lo que has gastado cada día.")
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }
-struct AllowanceView: View {
-    @Environment(\.widgetFamily) var family
-    var entry: Entry
+struct SemanaVista: View {
+    @Environment(\.widgetFamily) private var family
+    var e: Entrada
     var body: some View {
+        let d = e.data ?? WidgetData(), b = d.weekBudget ?? 0, left = b - (d.weekSpent ?? 0), v = b > 0 ? max(0, min(1, left / b)) : 0
+        let eur: (Double) -> String = { e.op.ocultar ? "•••" : WMoney.whole($0) }
         switch family {
         case .accessoryInline:
-            Text("Hoy puedes gastar \(WMoney.eur(entry.data?.perDay ?? 0))")
-                .widgetURL(WLink.tab("home"))
-                .containerBackground(for: .widget) { Color.clear }
-        case .accessoryRectangular:
-            let d = entry.data ?? WidgetData()
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Hoy puedes gastar").font(.caption2.weight(.bold))
-                Text(WMoney.eur(d.perDay ?? 0)).font(.headline).widgetAccentable()
-                Text("quedan \(d.daysLeft ?? 0) días").font(.caption2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .widgetURL(WLink.tab("home"))
-            .containerBackground(for: .widget) { Color.clear }
-        case .systemSmall:
-            Shell(entry: entry) { WAllowanceSmall(d: $0) }
-        default:
-            Shell(entry: entry) { WAllowanceMedium(d: $0) }
-        }
-    }
-}
-
-struct BalanceWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "saldo", provider: Provider()) { e in BalanceView(entry: e) }
-            .configurationDisplayName("Cuentas")
-            .description("Tu patrimonio y el saldo de cada cuenta.")
-            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
-    }
-}
-struct BalanceView: View {
-    @Environment(\.widgetFamily) var family
-    var entry: Entry
-    var body: some View {
-        Shell(entry: entry, url: family == .systemLarge ? WLink.tab("home") : WLink.tab("debts")) { d in
-            switch family {
-            case .systemSmall: WBalanceSmall(d: d)
-            case .systemLarge: WLarge(d: d)
-            default: WAccounts(d: d)
-            }
-        }
-    }
-}
-
-struct SpentWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "gastos", provider: Provider()) { e in SpentView(entry: e) }
-            .configurationDisplayName("Gastos del mes")
-            .description("Lo que llevas gastado, en qué, y un botón para apuntar.")
-            .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline, .accessoryCircular])
-    }
-}
-struct SpentView: View {
-    @Environment(\.widgetFamily) var family
-    var entry: Entry
-    var body: some View {
-        switch family {
-        case .accessoryInline:
-            Text("Gastado: \(WMoney.eur(entry.data?.spent ?? 0))")
-                .widgetURL(WLink.tab("txs"))
-                .containerBackground(for: .widget) { Color.clear }
+            Text(left < 0 ? "Te has pasado \(eur(-left))" : "Quedan \(eur(left)) · \(eur(d.perDay ?? 0)) al día").containerBackground(for: .widget) { Color.clear }
         case .accessoryCircular:
-            let d = entry.data ?? WidgetData()
-            Gauge(value: d.budget > 0 ? min(d.spent / d.budget, 1) : 0) { Image(systemName: "eurosign") } currentValueLabel: { Text("\(Int(d.spent))") }
-                .gaugeStyle(.accessoryCircularCapacity)
-                .widgetURL(WLink.new)
-                .containerBackground(for: .widget) { Color.clear }
+            Gauge(value: v) { Text("€") } currentValueLabel: { Text(e.op.ocultar ? "•" : "\(Int(left.rounded()))") }.gaugeStyle(.accessoryCircularCapacity).containerBackground(for: .widget) { Color.clear }
         case .accessoryRectangular:
-            let d = entry.data ?? WidgetData()
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Gastos · \(d.month)").font(.caption2.weight(.bold))
-                Text(WMoney.eur(d.spent)).font(.headline).widgetAccentable()
-                if d.budget > 0 { ProgressView(value: min(d.spent / d.budget, 1)) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(left < 0 ? "Te has pasado \(eur(-left))" : "Quedan \(eur(left))").font(.headline).widgetAccentable().lineLimit(1).minimumScaleFactor(0.7)
+                ProgressView(value: v)
+                Text("Hoy \(eur(d.today ?? 0)) · \(eur(d.perDay ?? 0)) al día").font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .widgetURL(WLink.tab("txs"))
             .containerBackground(for: .widget) { Color.clear }
-        case .systemSmall:
-            Shell(entry: entry, url: WLink.tab("txs")) { WSpentSmall(d: $0) }
-        default:
-            Shell(entry: entry, url: WLink.tab("txs")) { WSpentMedium(d: $0) }
+        default: Marco(e: e, url: WLink.tab("plan")) { WSemana(d: $0, t: $1, size: $2) }
         }
     }
 }
 
-struct InvestWidget: Widget {
+struct TodoWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "inversiones", provider: Provider()) { e in InvestView(entry: e) }
-            .configurationDisplayName("Inversiones")
-            .description("Lo que valen tus inversiones y cómo van hoy.")
-            .supportedFamilies([.systemSmall, .systemMedium])
+        AppIntentConfiguration(kind: "todo", intent: OpcionesWidget.self, provider: Proveedor()) { e in Marco(e: e, url: WLink.tab("home")) { d, t, _ in WTodo(d: d, t: t) } }
+            .configurationDisplayName("Todo").description("Semana, ahorro, gastos del mes, últimos movimientos y próximo cargo.").supportedFamilies([.systemLarge])
     }
 }
-struct InvestView: View {
-    @Environment(\.widgetFamily) var family
-    var entry: Entry
-    var body: some View {
-        Shell(entry: entry, url: WLink.tab("invest")) { WInvest(d: $0, showList: family != .systemSmall) }
+struct AhorroWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ahorro", intent: OpcionesWidget.self, provider: Proveedor()) { e in Marco(e: e, url: WLink.tab("plan")) { WAhorro(d: $0, t: $1, size: $2) } }
+            .configurationDisplayName("Ahorro").description("Lo guardado este mes y en el año.").supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+struct CuentasWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "saldo", intent: OpcionesWidget.self, provider: Proveedor()) { e in Marco(e: e, url: WLink.tab("home")) { WCuentas(d: $0, t: $1, size: $2) } }
+            .configurationDisplayName("Cuentas").description("Todo tu dinero, cuenta a cuenta, y cómo va.").supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+struct GastosWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "gastos", intent: OpcionesWidget.self, provider: Proveedor()) { e in Marco(e: e, url: WLink.tab("txs")) { WGastos(d: $0, t: $1, size: $2) } }
+            .configurationDisplayName("Gastos").description("En qué se va el mes y los próximos cargos.").supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+struct InversionesWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "inversiones", intent: OpcionesWidget.self, provider: Proveedor()) { e in Marco(e: e, url: WLink.tab("invest")) { WInversiones(d: $0, t: $1, size: $2) } }
+            .configurationDisplayName("Inversiones").description("Lo que valen y cómo van hoy.").supportedFamilies([.systemSmall, .systemMedium])
     }
 }
 
 @main
 struct CaudalWidgetBundle: WidgetBundle {
     var body: some Widget {
-        CustomWidget()
-        AllowanceWidget()
-        BalanceWidget()
-        SpentWidget()
-        InvestWidget()
+        TodoWidget()
+        SemanaWidget()
+        AhorroWidget()
+        CuentasWidget()
+        GastosWidget()
+        InversionesWidget()
     }
 }

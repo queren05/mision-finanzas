@@ -375,21 +375,38 @@ extension Store {
         let start = periodStart(for: Day.today), r = periodRange(start)
         w.month = Day.month(start); w.spent = spent(in: r); w.earned = earned(in: r)
         w.budget = state.categories.filter { $0.kind == .expense }.reduce(0) { $0 + $1.budget }
-        w.cats = byCategory(in: r).prefix(4).map { WidgetData.Cat(name: $0.cat.name, icon: $0.cat.icon, color: $0.cat.color, total: $0.total) }
+        w.cats = byCategory(in: r).prefix(6).map { WidgetData.Cat(name: $0.cat.name, icon: $0.cat.icon, color: $0.cat.color, total: $0.total) }
         w.positions = assets.sorted { assetValue($0) > assetValue($1) }.prefix(4).map { WidgetData.Pos(name: $0.name, value: assetValue($0), change: dayChange($0)) }
-        w.recent = state.txs.filter { $0.type != .adjust }.sorted { $0.sortKey > $1.sortKey }.prefix(5).map { t in
+        w.recent = state.txs.filter { $0.type != .adjust }.sorted { $0.sortKey > $1.sortKey }.prefix(6).map { t in
             let c = category(t.categoryId)
             return WidgetData.Mov(title: t.title.isEmpty ? (c?.name ?? "Movimiento") : t.title, icon: c?.icon ?? (t.type == .transfer ? "🔁" : "💸"),
                                   amount: t.type == .income ? t.amount : -t.amount, date: t.date)
         }
         w.accent = state.settings.accent
         w.name = state.settings.name
-        let a = allowance()
-        w.weekly = a.weekly; w.perDay = a.perDay; w.left = a.left; w.daysLeft = a.daysLeft
-        if let wk = state.week(of: Day.today), let p = state.plan, Day.today >= p.start {
-            w.weekBudget = wk.budget; w.weekSpent = wk.spent; w.weekDays = wk.days.map { max(0, $0.amount) }
+        // la semana se enseña siempre, también antes de que empiece el plan
+        if var p = state.plan, p.on {
+            let today = Day.today
+            var st = state
+            if today < p.start { p.start = AppState.monday(today); st.plan = p }
+            if let wk = st.week(of: today) {
+                w.weekBudget = wk.budget; w.weekSpent = wk.spent; w.weekDays = wk.days.map { max(0, $0.amount) }
+                w.today = wk.days.first { $0.date == today }?.amount ?? 0
+                w.perDay = wk.perDay; w.left = wk.left; w.daysLeft = wk.daysLeft; w.weekly = true
+            }
+            p.start = Day.add(AppState.monday(today), days: -7); st.plan = p
+            w.lastWeek = st.week(of: p.start)?.spent
+            if let x = state.paydays(24).first(where: { $0.date > today }) { w.payDate = x.date; w.paySave = x.save }
+            if let pr = state.progress() { w.yearSaved = max(0, pr.real); w.yearGoal = pr.year }
         }
+        let gone = Day.cal.dateComponents([.day], from: Day.date(start), to: Date()).day ?? 0
+        let prev = Day.add(start, months: -1)
+        w.lastMonth = spent(in: prev...min(Day.add(prev, days: gone), Day.add(start, days: -1)))
+        w.bills = upcoming(days: 45).filter { $0.r.type != "invest" }.prefix(5).map { WidgetData.Bill(name: $0.r.name, amount: $0.r.amount, date: $0.date) }
+        w.series = netWorthSeries(days: 30).map { ($0.value * 100).rounded() / 100 }
+        w.debts = owedToMe - iOwe
         if let sv = state.saving() { w.saveKept = sv.kept; w.saveTarget = sv.target }
+        if w.weekly == nil { let a = allowance(); w.weekly = a.weekly; w.perDay = a.perDay; w.left = a.left; w.daysLeft = a.daysLeft }
         return w
     }
     /// manda el resumen al servidor (agrupando cambios seguidos) y avisa a los widgets; sigue aunque la app pase a segundo plano
