@@ -256,7 +256,7 @@ extension Store {
                 UNNotificationAction(identifier: "TODO", title: "Las dos cosas", options: []),
             ], intentIdentifiers: [], options: []),
         ])
-        var ids = (0..<7).map { "year-\($0)" } + ["year-domingo", "year-lunes", "year-inicio"]
+        var ids = (0..<7).flatMap { ["year-\($0)", "year-p\($0)"] } + ["year-domingo", "year-lunes", "year-inicio"]
         ids += s.year.pills.map { "year-caja-" + $0.id }
         c.removePendingNotificationRequests(withIdentifiers: ids)
         guard s.year.notify else { return }
@@ -273,6 +273,8 @@ extension Store {
             let d = Day.add(Day.today, days: k)
             // hoy, solo lo que falta por contestar
             let left = s.year.active(on: d).filter { $0.source != .money && $0.source != .smoke && $0.perWeek >= 5 && (k > 0 || done($0) == nil) }
+            // una hora después insiste con las pastillas, si siguen sin marcar
+            if left.contains(where: { $0.source == .pills }) { add("year-p\(k)", d, min(s.year.hour + 60, 23 * 60 + 45), "Te faltan las pastillas", s.year.pills.map(\.name).joined(separator: " y ") + ".", cat: "propositos") }
             if left.isEmpty { continue }
             let extra = k > 0 ? "" : best.map { $0.1 >= 2 ? " \($0.0.name): llevas \($0.1) días." : "" } ?? ""
             add("year-\(k)", d, s.year.hour, "¿Qué tal el día?", left.map(\.name).joined(separator: " · ") + "." + extra, cat: "propositos")

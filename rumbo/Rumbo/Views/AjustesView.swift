@@ -1,4 +1,50 @@
 import SwiftUI
+import UserNotifications
+
+/// si el iPhone los deja salir, cuáles vienen y uno de prueba
+struct AvisosView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.scenePhase) private var phase
+    @State private var allowed: Bool? = nil
+    @State private var next: [(id: String, title: String, body: String, at: Date)] = []
+    var body: some View {
+        List {
+            Section {
+                if allowed == false {
+                    Button { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } } label: { Label("Permitir en Ajustes", systemImage: "bell.slash.fill").foregroundStyle(Color.negative) }
+                } else {
+                    Button { Haptic.tap(); test() } label: { Label("Probar ahora", systemImage: "bell.badge.fill") }
+                }
+            }
+            if !next.isEmpty {
+                Section("Los próximos") {
+                    ForEach(next, id: \.id) { x in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(x.title).font(.subheadline.weight(.semibold))
+                            Text(x.body).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Text(Day.header(Day.str(x.at)) + ", " + Day.time(x.at)).font(.caption2).foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+            }
+        }
+        .appList()
+        .navigationTitle("Avisos").navigationBarTitleDisplayMode(.inline)
+        .task { store.scheduleNotifications(); try? await Task.sleep(nanoseconds: 500_000_000); await look() }
+        .onChange(of: phase) { _, p in if p == .active { Task { await look() } } }
+    }
+    private func look() async {
+        let c = UNUserNotificationCenter.current(), st = await c.notificationSettings().authorizationStatus
+        allowed = st == .notDetermined ? nil : st != .denied
+        let l = await c.pendingNotificationRequests()
+        next = Array(l.compactMap { r in (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map { (r.identifier, r.content.title, r.content.body, $0) } }.sorted { $0.3 < $1.3 }.prefix(12)).map { (id: $0.0, title: $0.1, body: $0.2, at: $0.3) }
+    }
+    private func test() {
+        let n = UNMutableNotificationContent()
+        n.title = "Rumbo"; n.body = "Los avisos funcionan."; n.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "prueba", content: n, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)))
+    }
+}
 
 /// qué propósitos hay, cuántos días y con qué color
 struct MetasEditor: View {

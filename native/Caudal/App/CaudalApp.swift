@@ -1,6 +1,7 @@
 import SwiftUI
 import LocalAuthentication
 import UserNotifications
+import BackgroundTasks
 
 @main
 struct CaudalApp: App {
@@ -37,6 +38,7 @@ struct CaudalApp: App {
                 switch p {
                 case .background:
                     store.saveNow()
+                    Self.proximoRepaso()
                     Sync.shared.stopListening()
                     let id = UIApplication.shared.beginBackgroundTask()
                     Task { _ = await store.backup(); UIApplication.shared.endBackgroundTask(id) }
@@ -51,6 +53,22 @@ struct CaudalApp: App {
                 }
             }
         }
+        // con la app cerrada: trae lo que haya apuntado el atajo y rehace los avisos con esos números
+        .backgroundTask(.appRefresh(Self.repaso)) {
+            await Self.proximoRepaso()
+            await Self.repasar()
+        }
+    }
+
+    static let repaso = "es.david.caudal.datos"
+    @MainActor static func proximoRepaso() {
+        let r = BGAppRefreshTaskRequest(identifier: repaso)
+        r.earliestBeginDate = Date().addingTimeInterval(30 * 60)
+        try? BGTaskScheduler.shared.submit(r)
+    }
+    @MainActor static func repasar() async {
+        await Sync.shared.pull()
+        Store.live?.saveNow()
     }
 
     private func unlock() {

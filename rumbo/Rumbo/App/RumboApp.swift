@@ -224,6 +224,7 @@ struct SettingsView: View {
                 Section {
                     NavigationLink { PersonalizarView() } label: { Label("Personalizar", systemImage: "paintbrush.pointed.fill") }
                     NavigationLink { MetasEditor() } label: { Label("Propósitos", systemImage: "checklist") }
+                    NavigationLink { AvisosView() } label: { Label("Avisos", systemImage: "bell.badge.fill") }
                     Toggle(isOn: $store.s.year.notify) { Label("Preguntarme cada noche", systemImage: "bell.fill") }
                     if st.year.notify {
                         DatePicker("Hora", selection: Binding(get: { Calendar.current.date(bySettingHour: st.year.hour / 60, minute: st.year.hour % 60, second: 0, of: Date()) ?? Date() },
