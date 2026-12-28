@@ -276,9 +276,12 @@ struct Pantalla<C: View>: View {
                 }.animation(.smooth, value: casa.sinRed).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 28).frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden).background(Color.black).refreshable { await casa.refresca(todo: true); Toque.suave() }.navigationTitle(titulo).scrollDismissesKeyboard(.immediately)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            // el contenido se desvanece al pasar por debajo del titulo, sin franja; en reposo no tapa nada
-            .overlay(alignment: .top) { VStack(spacing: 0) { Color.black.frame(height: 160); LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 34) }.offset(y: -190).frame(height: 0, alignment: .top).allowsHitTesting(false) }
+            .modifier(BordeSuave())
         }
     }
+}
+
+/// en iOS 26 el contenido se difumina bajo el titulo en vez de cortarse con una franja
+private struct BordeSuave: ViewModifier {
+    func body(content: Content) -> some View { if #available(iOS 26.0, *) { content.scrollEdgeEffectStyle(.soft, for: .top) } else { content } }
 }
