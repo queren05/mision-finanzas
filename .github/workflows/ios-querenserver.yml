@@ -46,6 +46,7 @@ jobs:
           xcrun simctl boot "$DEV"; sleep 15; xcrun simctl status_bar "$DEV" override --time "9:41" --batteryState charged --batteryLevel 100 || true
           xcrun simctl install "$DEV" "$(find "$RUNNER_TEMP/sim/Build/Products" -name 'Querenserver.app' -type d | head -1)"; mkdir -p cap
           for t in inicio servidor pedir descargas biblioteca; do xcrun simctl terminate "$DEV" es.david.querenserver 2>/dev/null || true; xcrun simctl launch "$DEV" es.david.querenserver -demo -tab $t; sleep 7; xcrun simctl io "$DEV" screenshot cap/$t.png; done
+          for t in inicio servidor descargas pedir jellyseerr biblioteca jellyfin; do xcrun simctl terminate "$DEV" es.david.querenserver 2>/dev/null || true; xcrun simctl openurl "$DEV" "querenserver://$t" && echo "ABRE $t: $(xcrun simctl spawn "$DEV" launchctl list | grep -c es.david.querenserver)"; sleep 3; done || true
           for i in cap/*.png; do sips -Z 1200 "$i" >/dev/null; done
           gh release upload querenserver-latest cap/*.png --clobber
         env:

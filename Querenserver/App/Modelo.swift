@@ -52,6 +52,8 @@ struct Perfil: Codable, Identifiable { var id: Int; var n: String; var q: String
 struct Temporada: Decodable, Identifiable { var n: Int; var caps: Int; var ano: String; var estado: Int; var id: Int { n } }
 struct Previa: Decodable { var titulo: String; var gb: Double; var compartidos: Int; var bloqueado: Bool; var bajando: Bool; var faltan_dias: Double }
 struct Subida: Decodable, Identifiable { var hash: String; var nombre: String; var gb: Double; var videos: Int; var donde: String; var tipo: String; var buscar: String; var ano: String; var ya: Bool; var cabe: Bool; var libre: Double; var id: String { hash } }
+/// Jellyseerr o Jellyfin, sin salir de la app
+struct Web: Identifiable { var puerto: Int; var id: Int { puerto }; var url: URL { URL(string: "http://\(Servidor.fuera):\(puerto)")! } }
 struct Prueba: Decodable, Identifiable { var ok: Bool; var t: String; var id: String { t } }
 
 enum Dia {
@@ -103,6 +105,7 @@ enum Pestana: String, CaseIterable, Identifiable {
     @ObservationIgnored var avisoMal = false
     var sinRed: String?
     var subida: Subida?
+    var web: Web?
 
     var vivo: Vivo?; var sistema: Sistema?; var espacio: Espacio?; var servicios: Servicios?
     var direcciones: Direcciones?; var descargas: Descargas?; var viendo: [Viendo] = []; var peticiones: [Peticion] = []
@@ -113,8 +116,8 @@ enum Pestana: String, CaseIterable, Identifiable {
     @ObservationIgnored private var host = Servidor.fuera
     @ObservationIgnored private var ultimo: [String: Date] = [:]
     @ObservationIgnored private var huellas: [String: Int] = [:]
-    private static let cada: [String: Double] = ["vivo": 3, "espacio": 30, "servicios": 30, "sistema": 60, "descargas": 5, "viendo": 15, "peticiones": 60, "nuevo": 600, "pesados": 900, "ideas": 7200,
-                                                 "atascadas": 120, "reparto": 300, "direcciones": 3600, "claude": 15, "avisos": 300, "trackers": 1800]
+    private static let cada: [String: Double] = ["vivo": 4, "espacio": 5, "servicios": 5, "sistema": 30, "descargas": 4, "viendo": 5, "peticiones": 5, "nuevo": 600, "pesados": 900, "ideas": 7200,
+                                                 "atascadas": 30, "reparto": 60, "direcciones": 3600, "claude": 5, "avisos": 300, "trackers": 1800]
     private static let bloques: [Pestana: [String]] = [.inicio: ["vivo", "espacio", "servicios", "sistema", "descargas", "viendo", "peticiones", "nuevo", "pesados"], .pedir: ["ideas"], .descargas: ["descargas", "atascadas"],
                                                        .biblioteca: ["reparto", "pesados"], .servidor: ["servicios", "direcciones", "claude", "avisos", "trackers"]]
 
@@ -251,7 +254,13 @@ enum Pestana: String, CaseIterable, Identifiable {
     func abre(_ url: URL) {
         if url.isFileURL { Task { await recibe(url) }; return }
         guard url.scheme == "querenserver" else { return }
-        if url.host == "limpiar" { orden = "limpiar"; tab = .biblioteca } else if let t = Pestana(rawValue: url.host ?? "") { tab = t }
+        web = nil
+        switch url.host ?? "" {
+        case "limpiar": orden = "limpiar"; tab = .biblioteca
+        case "jellyseerr": tab = .pedir; web = Web(puerto: 5055)
+        case "jellyfin": tab = .inicio; web = Web(puerto: 8097)
+        case let h: if let t = Pestana(rawValue: h) { tab = t }
+        }
     }
 }
 

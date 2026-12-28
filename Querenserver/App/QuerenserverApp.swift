@@ -1,5 +1,6 @@
 import SwiftUI
 import WidgetKit
+import SafariServices
 
 @main struct QuerenserverApp: App {
     @State private var casa = Casa()
@@ -60,7 +61,13 @@ struct Raiz: View {
             Task { try? await Task.sleep(for: .seconds(max(3, Double(a.count) * 0.065))); if casa.aviso == a { withAnimation { muestra = false }; casa.aviso = nil } }
         }
         .sheet(item: Binding(get: { casa.subida }, set: { casa.subida = $0 })) { EligeTitulo(t: $0) }
+        .fullScreenCover(item: Binding(get: { casa.web }, set: { casa.web = $0 })) { Navegador(url: $0.url).ignoresSafeArea() }
     }
+}
+struct Navegador: UIViewControllerRepresentable {
+    var url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController { let v = SFSafariViewController(url: url); v.preferredControlTintColor = UIColor(Color.acento); v.dismissButtonStyle = .close; return v }
+    func updateUIViewController(_ v: SFSafariViewController, context: Context) {}
 }
 private struct Encoge: ViewModifier {
     func body(content: Content) -> some View { if #available(iOS 26.0, *) { content.tabBarMinimizeBehavior(.onScrollDown) } else { content } }

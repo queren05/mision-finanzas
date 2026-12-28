@@ -136,7 +136,6 @@ struct Bajando: View {
 
 struct Pedir: View {
     @Environment(Casa.self) private var casa
-    @Environment(\.openURL) private var abre
     @State private var q = ""; @State private var res: [Titulo]?; @State private var va = false; @State private var fallo: String?
     @State private var que = "moda"; @State private var ve: Titulo?; @State private var archivo = false; @Namespace private var ns
     var body: some View {
@@ -165,7 +164,7 @@ struct Pedir: View {
                 }.entra(0)
             }
             Filas([0, 1], id: \.self) { i in
-                Button { if i == 0 { archivo = true } else { abre(URL(string: "http://\(Servidor.fuera):5055")!) } } label: {
+                Button { if i == 0 { archivo = true } else { casa.web = Web(puerto: 5055) } } label: {
                     HStack(spacing: 14) { Redondo(icono: i == 0 ? "doc.badge.arrow.up" : "square.grid.2x2")
                         VStack(alignment: .leading, spacing: 2) { Text(i == 0 ? "Subir un .torrent" : "Ver más en Jellyseerr").font(.headline); Text(i == 0 ? "Para TorrentLand y similares" : "Estrenos, géneros y plataformas").font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                         Spacer(minLength: 0); Chevron() }.contentShape(Rectangle())
