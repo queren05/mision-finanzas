@@ -87,7 +87,7 @@ function vComer() {
   return cab("Comer", "", `<button class="circ" data-a="gustos" aria-label="Preferencias">${ic("utensils")}</button>${ajustes()}`) + `<div class="col"><div class="chips">${COMER.map(([k, n]) => `<button class="chip ${k === t ? "on" : ""}" style="--c:${FOOD}" data-a="comer" data-id="${k}">${n}</button>`).join("")}</div>${v}</div>`;
 }
 const franja = (t) => { const h = Number(t.slice(0, 2)); return h < 12 ? "Desayuno" : h < 17 ? "Comida" : h < 20 ? "Merienda" : "Cena"; };
-const boc = (b) => `<div class="row s"><span class="g ell"><b>${esc(b.name)}</b> <span class="sec n">${b.exact ? "" : "≈ "}${num(b.grams)} g${b.raw ? " en crudo" : ""}</span></span><b class="n">${num(b.macros.kcal)} kcal</b></div>`;
+const boc = (b) => `<div class="row s"><span class="g ell"><b>${esc(b.name)}</b> <span class="sec n">${b.exact ? "" : "≈ "}${num(b.grams)} ${b.ml ? "ml" : "g"}${b.raw ? " en crudo" : ""}</span></span><b class="n">${num(b.macros.kcal)} kcal</b></div>`;
 function leidoComida() {
   const r = UI.leido; if (!r || !(UI.txt.come || "").trim()) return "";
   const t = suma(r.meal.items);
@@ -204,7 +204,7 @@ const HOJAS = {
   },
   plato({ id }) {
     const m = S.year.meals.find((x) => x.id === id); if (!m) return null; const t = suma(m.items);
-    return [franja(m.time), `<div class="card">${m.items.map((b) => `<div class="col t"><div class="row"><b class="g">${esc(b.name)}</b><span class="sec n">${num(b.macros.kcal)} kcal</span></div><div class="row">${paso("gramos", b.id, num(b.grams) + " g")}<span class="g"></span>${D.crudo.includes(b.name) ? `<label class="row s sec">En crudo<input type="checkbox" data-c="crudo" data-id="${esc(b.id)}" ${b.raw ? "checked" : ""}></label>` : ""}${mas(b.id, "quitabocado")}</div></div>`).join("")}<form data-f="masplato" class="row">${campo("masplato", "Añadir algo más")}<button class="circ" aria-label="Añadir">${ic("plus")}</button></form></div>
+    return [franja(m.time), `<div class="card">${m.items.map((b) => `<div class="col t"><div class="row"><b class="g">${esc(b.name)}</b><span class="sec n">${num(b.macros.kcal)} kcal</span></div><div class="row">${paso("gramos", b.id, num(b.grams) + (b.ml ? " ml" : " g"))}<span class="g"></span>${D.crudo.includes(b.name) ? `<label class="row s sec">En crudo<input type="checkbox" data-c="crudo" data-id="${esc(b.id)}" ${b.raw ? "checked" : ""}></label>` : ""}${mas(b.id, "quitabocado")}</div></div>`).join("")}<form data-f="masplato" class="row">${campo("masplato", "Añadir algo más")}<button class="circ" aria-label="Añadir">${ic("plus")}</button></form></div>
     <div class="card"><div class="st"><div><b class="n">${num(t.kcal)}</b><span>kcal</span></div><div><b class="n">${num(t.prot)} g</b><span>proteína</span></div><div><b class="n">${num(t.carb)} g</b><span>hidratos</span></div><div><b class="n">${num(t.fat)} g</b><span>grasa</span></div></div><label class="row"><span class="g">Hora</span><input type="time" data-c="hora" value="${esc(m.time)}" style="width:auto"></label></div><button class="big" style="--c:var(--bad)" data-a="borraplato" data-id="${esc(id)}">Eliminar</button>`];
   },
   busca() {
