@@ -147,7 +147,10 @@ extension AppState {
             let d = AppState.day(dia, of: mes), sig = AppState.day(dia, of: Day.add(mes, months: 1))
             let s = p.step(on: Day.add(d, days: 4))
             var bills = 0.0, funds = 0.0
-            for r in recurring where r.active && (r.type == "expense" || r.type == "invest") {
+            // cuenta lo que sale de tus dos cuentas del plan (lo que se paga desde otra ya va en la aportación a esa cuenta)
+            let mias: Set<String> = [p.spendId, p.saveId]
+            for r in recurring where r.active && mias.contains(r.accountId)
+                && (r.type == "expense" || r.type == "invest" || (r.type == "transfer" && !mias.contains(r.toAccountId ?? ""))) {
                 var x = r.next, n = 0
                 while x < sig && x <= (r.until ?? x) && n < 60 {
                     if x >= d { if r.type == "invest" { funds += r.amount } else { bills += r.amount } }

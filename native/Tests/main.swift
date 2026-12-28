@@ -67,12 +67,15 @@ do {
     n.recurring = [Recurring(name: "Fondo", type: "invest", amount: 100, accountId: "tr", day: 2, next: "2027-01-02"),
                    Recurring(name: "Música", amount: 16.99, accountId: "r", day: 5, next: "2027-01-05"),
                    Recurring(name: "Plazo", amount: 119.67, accountId: "r", freq: .yearly, day: 17, next: "2027-01-17", until: "2027-01-17")]
+    n.recurring += [Recurring(name: "Pagado en otra", amount: 9, accountId: "etf", day: 5, next: "2027-01-05")]
     let x = n.paydays(14)
     igual("cobros", x.prefix(4).map(\.date), ["2026-12-30", "2027-01-30", "2027-02-28", "2027-03-30"])
     igual("recibos de enero", (x[0].bills * 100).rounded(), 13666)
     igual("recibos de febrero", (x[1].bills * 100).rounded(), 1699)
     igual("el plazo no vuelve al año", (x[12].bills * 100).rounded(), 1699)
     igual("fondos", x[0].funds, 100); igual("acumulado", x[1].total, 660 + 770)
+    n.recurring.append(Recurring(name: "Conjunta", type: "transfer", amount: 50, accountId: "r", toAccountId: "etf", day: 2, next: "2027-01-02"))
+    igual("aportación", (n.paydays(1)[0].bills * 100).rounded(), 18666)
     let a = n.planNotices(today: "2027-01-04", hour: 21, minute: 0) { "\(Int($0.rounded())) €" }
     igual("aviso de hoy", a.first { $0.id == "plan-dia-2027-01-04" }!.title, "Te quedan 150 € esta semana")
     igual("lunes", a.filter { $0.id.hasPrefix("plan-lunes") }.map(\.date), ["2027-01-04", "2027-01-11"])
