@@ -510,7 +510,7 @@ struct SmokeView: View {
                 }
                 .padding(.horizontal, 16)
             }
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .navigationTitle("Sin humo")
             .toolbar {
                 if store.s.smoke.start != nil {
@@ -579,7 +579,7 @@ struct SmokeView: View {
             Text("Deja de fumar").font(.title2.weight(.bold))
             Text(smokeQuotes[2]).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button { setup = true } label: {
-                Text("Ya lo he dejado").font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity).padding(.vertical, 14)
+                Text("Poner mi último cigarro").font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity).padding(.vertical, 14)
                     .background(smokeGreen, in: Capsule())
             }
             .buttonStyle(PressableStyle())
@@ -1193,7 +1193,7 @@ struct AllBadgesSheet: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 30)
             }
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .navigationTitle("Logros · \(got) de \(smokeBadges.count)").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Cerrar") { dismiss() } } }
             .sheet(item: $badge) { b in BadgeSheet(badge: b) }
@@ -1234,7 +1234,7 @@ struct CelebrationSheet: View {
                 .padding(.horizontal, 24).padding(.bottom, 20)
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .appBackground()
         .onAppear {
             Haptic.success()
             withAnimation(.spring(response: 0.55, dampingFraction: 0.55).delay(0.1)) { pop = true }
@@ -1421,7 +1421,7 @@ struct CravingSheet: View {
                 .padding(.bottom, 20)
                 .onChange(of: phase) { _, _ in Haptic.soft() }
             }
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } } }
         }
     }

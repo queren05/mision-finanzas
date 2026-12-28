@@ -124,7 +124,7 @@ extension Store {
 
     /// los propósitos que cuentan hoy y cuántos van
     var todayScore: (done: Int, total: Int) {
-        let l = s.year.active(on: Day.today).filter { $0.source != .money }
+        let l = s.year.active(on: Day.today).filter { $0.source != .money && !($0.source == .smoke && s.smoke.start == nil) }
         return (l.filter { done($0) == true }.count, l.count)
     }
 
@@ -132,6 +132,16 @@ extension Store {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { s.year.set(id, day, v, time: day == Day.today ? Day.time(Date()) : nil) }
         if v == true { Haptic.success() } else { Haptic.tap() }
         if day == Day.today { scheduleYear() }
+    }
+
+    /// pone en marcha Sin humo desde el último cigarro
+    func quit(_ last: Date) {
+        withAnimation(.spring) {
+            s.smoke.start = last; s.smoke.quitDay = nil; s.smoke.measuring = false; s.smoke.planSet = nil
+            // si te adelantas a enero, cuenta desde ya
+            for i in s.year.metas.indices where s.year.metas[i].source == .smoke { s.year.metas[i].from = min(s.year.metas[i].from ?? Day.str(last), Day.str(last)) }
+        }
+        Haptic.success(); scheduleSmoke(); scheduleYear()
     }
 
     func add(_ w: Workout) {
@@ -164,7 +174,7 @@ extension Store {
                 UNNotificationAction(identifier: "TODO", title: "Las dos cosas", options: []),
             ], intentIdentifiers: [], options: []),
         ])
-        var ids = (0..<7).map { "year-\($0)" } + ["year-domingo", "year-lunes"]
+        var ids = (0..<7).map { "year-\($0)" } + ["year-domingo", "year-lunes", "year-inicio"]
         ids += s.year.pills.map { "year-caja-" + $0.id }
         c.removePendingNotificationRequests(withIdentifiers: ids)
         guard s.year.notify else { return }
@@ -185,6 +195,7 @@ extension Store {
             let extra = best.map { $0.1 >= 2 ? " \($0.0.name): llevas \($0.1 + k) días." : "" } ?? ""
             add("year-\(k)", d, s.year.hour, "¿Qué tal el día?", left.map(\.name).joined(separator: " · ") + "." + extra, cat: "propositos")
         }
+        add("year-inicio", Meta.year, 11 * 60, "Empieza tu 2027", s.smoke.start == nil ? "Cuando te fumes el último, dale al botón." : "Hoy cuentan todos tus propósitos.")
         let sun = Day.add(YearState.monday(Day.today), days: 6)
         add("year-domingo", sun, 20 * 60, "Tu semana", s.year.active(on: Day.today).filter { $0.source != .money }.map { "\($0.name) \(week($0))/\($0.perWeek)" }.joined(separator: " · "))
         for p in s.year.pills { if let e = p.ends { add("year-caja-" + p.id, Day.add(e, days: -10), 12 * 60, "Quedan 10 días de \(p.name.lowercased())", "La caja llega hasta el \(Day.header(e))." ) } }

@@ -26,7 +26,9 @@ struct RumboApp: App {
             .environment(store)
             .environment(\.locale, Locale(identifier: "es_ES"))
             .tint(Color(hex: store.s.settings.accent))
-            .preferredColorScheme(.dark)
+            .fontDesign(Look.shared.fontDesign)
+            .transformEnvironment(\.dynamicTypeSize) { [size = Look.shared.typeSize] in if let size { $0 = size } }
+            .preferredColorScheme(Look.shared.scheme)
             .onAppear {
                 if !ProcessInfo.processInfo.arguments.contains("-demo") && !ProcessInfo.processInfo.arguments.contains("-testadd") && !ProcessInfo.processInfo.arguments.contains("-tab") { store.scheduleNotifications() }
                 if store.s.settings.faceID { locked = true; unlock() }
@@ -115,14 +117,10 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var router = router
-        ZStack(alignment: .bottom) {
         TabView(selection: $router.tab) {
             ForEach(Page.tabs) { p in
-                p.view.ownTabBar().tag(p.rawValue).tabItem { Label(p.label, systemImage: p.icon) }
+                p.view.tag(p.rawValue).tabItem { Label(p.label, systemImage: p.icon) }
             }
-        }
-        TabStrip(items: Page.tabs.map { .init(id: $0.rawValue, name: $0.label, icon: $0.icon) }, selection: $router.tab)
-            .ignoresSafeArea(.keyboard)
         }
         .onChange(of: router.tab) { _, _ in Haptic.select() }
         .sheet(item: Binding(get: { router.sheetPage.flatMap(Page.init(rawValue:)) }, set: { router.sheetPage = $0?.rawValue })) { p in
@@ -144,6 +142,8 @@ struct RootView: View {
             // (capturas automáticas: -tab gimnasio|comida|cine|deseos|humo, -demo rellena datos de ejemplo)
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-demo") { Demo.fill(store) }
+            if args.contains("-glass") { store.s.settings.glass = true; store.s.settings.background = "brillo" }
+            if args.contains("-cuadricula") { store.s.settings.glass = false; store.s.settings.background = "liso"; store.s.settings.hoyStyle = "cuadricula" }
             if args.contains("-celebrar") { store.s.smoke.seen.removeAll { $0 == "time-604800" } }
             if args.contains("-medir") {
                 // un par de días apuntando cigarros
@@ -219,6 +219,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    NavigationLink { PersonalizarView() } label: { Label("Personalizar", systemImage: "paintbrush.pointed.fill") }
                     NavigationLink { MetasEditor() } label: { Label("Propósitos", systemImage: "checklist") }
                     Toggle(isOn: $store.s.year.notify) { Label("Preguntarme cada noche", systemImage: "bell.fill") }
                     if st.year.notify {
@@ -240,19 +241,9 @@ struct SettingsView: View {
                     TextField("Tu nombre", text: $store.s.settings.name)
                     Stepper(value: $store.s.year.weight, in: 40...180, step: 0.5) { LabeledContent("Peso", value: "\(st.year.weight.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "es_ES")))) kg") }
                     Toggle(isOn: $store.s.settings.faceID) { Label("Bloquear con Face ID", systemImage: "faceid") }
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(palette, id: \.self) { c in
-                                Circle().fill(Color(hex: c)).frame(width: 30, height: 30)
-                                    .overlay(Circle().strokeBorder(.white, lineWidth: st.settings.accent == c ? 3 : 0))
-                                    .onTapGesture { Haptic.select(); withAnimation(.spring) { store.s.settings.accent = c } }
-                            }
-                        }
-                        .padding(3)
-                    }
                 }
                 Section {
-                    NavigationLink { ScrollView { RemindersCard().padding(16) }.background(Color(.systemGroupedBackground)).navigationTitle("Recordatorios") } label: { Label("Recordatorios", systemImage: "alarm.fill") }
+                    NavigationLink { ScrollView { RemindersCard().padding(16) }.appBackground().navigationTitle("Recordatorios") } label: { Label("Recordatorios", systemImage: "alarm.fill") }
                     if !(st.docs.isEmpty && st.tasks.isEmpty && st.wishes.isEmpty && st.library.isEmpty) { NavigationLink { OldData() } label: { Label("Lo de antes", systemImage: "archivebox.fill") } }
                 }
                 BackupSettings()

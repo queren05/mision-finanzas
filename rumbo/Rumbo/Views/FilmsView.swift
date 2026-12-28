@@ -4,48 +4,61 @@ private let lbGreen = Color(hex: "#00e054")
 private let lbOrange = Color(hex: "#ff8000")
 private let lbBlue = Color(hex: "#40bcf4")
 
-/// estrellas de 0 a 5 (con medias)
+/// tu nota del 1 al 10 (se guarda como antes, de 0 a 5, para no perder las que ya había)
 struct Stars: View {
     var value: Double
     var size: CGFloat = 12
     var body: some View {
-        HStack(spacing: 1) {
-            ForEach(1...5, id: \.self) { n in
-                let v = value - Double(n - 1)
-                if v >= 1 { Image(systemName: "star.fill") }
-                else if v >= 0.5 { Image(systemName: "star.leadinghalf.filled") }
+        if value > 0 {
+            HStack(spacing: size * 0.25) {
+                Image(systemName: "star.fill").font(.system(size: size * 0.95, weight: .bold))
+                Text("\(Int((value * 2).rounded()))").font(.system(size: size * 1.25, weight: .heavy, design: .rounded)).monospacedDigit()
             }
+            .foregroundStyle(lbGreen)
+            .accessibilityElement(children: .ignore).accessibilityLabel("Nota: \(Int((value * 2).rounded())) de 10")
         }
-        .font(.system(size: size, weight: .bold))
-        .foregroundStyle(lbGreen)
     }
 }
 
-/// puntuar arrastrando o tocando (medias estrellas)
+/// del 1 al 10, tocando o arrastrando el dedo; volver a tocar la misma la quita
 struct StarPicker: View {
     @Binding var value: Double
     var size: CGFloat = 34
+    @State private var start: Int? = nil
     var body: some View {
-        GeometryReader { g in
-            HStack(spacing: 0) {
-                ForEach(1...5, id: \.self) { n in
-                    let v = value - Double(n - 1)
-                    Image(systemName: v >= 1 ? "star.fill" : v >= 0.5 ? "star.leadinghalf.filled" : "star")
-                        .font(.system(size: size, weight: .semibold))
-                        .foregroundStyle(v > 0 ? lbGreen : Color.secondary.opacity(0.5))
-                        .frame(maxWidth: .infinity)
-                        .symbolEffect(.bounce, value: value >= Double(n))
-                }
+        let n = Int((value * 2).rounded())
+        VStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(n == 0 ? "–" : "\(n)").font(.system(size: size * 1.3, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(n == 0 ? Color.secondary : lbGreen).contentTransition(.numericText())
+                Text("/ 10").font(.headline).foregroundStyle(.secondary)
             }
-            .frame(height: g.size.height)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { d in
-                let x = min(max(d.location.x, 0), g.size.width)
-                let nv = max(0.5, (x / g.size.width * 10).rounded(.up) / 2)
-                if nv != value { value = nv; Haptic.select() }
-            })
+            GeometryReader { g in
+                HStack(spacing: 4) {
+                    ForEach(1...10, id: \.self) { i in
+                        Text("\(i)").font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit()
+                            .foregroundStyle(i <= n ? Color.black : Color.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(i <= n ? lbGreen : Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { d in
+                        if start == nil { start = n }
+                        let i = min(10, max(1, Int(d.location.x / g.size.width * 10) + 1))
+                        if i != n { value = Double(i) / 2; Haptic.select() }
+                    }
+                    .onEnded { d in
+                        let i = min(10, max(1, Int(d.location.x / g.size.width * 10) + 1))
+                        if start == i && abs(d.translation.width) < 6 { value = 0; Haptic.tap() }
+                        start = nil
+                    })
+            }
+            .frame(height: 42)
         }
-        .frame(height: size + 8)
+        .animation(.snappy(duration: 0.2), value: n)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Nota").accessibilityValue(n == 0 ? "Sin nota" : "\(n) de 10")
+        .accessibilityAdjustableAction { d in value = min(5, max(0, value + (d == .increment ? 0.5 : -0.5))) }
     }
 }
 

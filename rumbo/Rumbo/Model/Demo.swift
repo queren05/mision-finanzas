@@ -42,6 +42,10 @@ enum Demo {
         for k in 1...3 { y.money.done[Day.add(YearState.monday(Day.today), days: -7 * k)] = true }
         for id in ["pollo-arroz", "fajitas", "lentejas", "pasta-atun", "tortilla-patata", "chili", "salmon-patata", "patata-asada", "wok-pollo", "garbanzos-espinacas"] { y.food.liked.append(id) }
         y.food.makeMenu(from: YearState.monday(Day.today))
+        y.body.ready = true; y.food.saved = ["pollo-arroz", "chili"]; y.food.maybe = ["quinoa"]
+        for (k, t, h) in [(0, "café con leche y 2 tostadas con aguacate", "08:40"), (0, "200 g de macarrones con tomate y carne picada", "14:30"), (0, "un yogur griego y un plátano", "18:10"), (1, "un plato de lentejas, una manzana y un café solo", "14:20"), (1, "hamburguesa con patatas fritas y una coca cola", "21:30"), (1, "avena con leche y un plátano", "09:00"), (2, "150 g de pollo con arroz y ensalada", "14:15"), (2, "tortilla de patatas con ensalada", "21:20"), (3, "salmón con patatas y brócoli", "14:30"), (3, "dos huevos con pan", "21:00"), (4, "paella y una cerveza", "15:00"), (4, "pizza", "21:30")] {
+            y.meals.append(Alimentos.read(t, date: Day.add(Day.today, days: -k), time: h).meal)
+        }
         st.year = y
         store.s = st
         // pósteres de verdad para las capturas

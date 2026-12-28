@@ -10,17 +10,28 @@ struct FoodView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("", selection: $tab.animation(.easeOut(duration: 0.2))) { Text("Descubrir").tag(0); Text("Menú").tag(1); Text("Compra").tag(2); Text("Mis platos").tag(3) }
-                    .pickerStyle(.segmented).padding(.horizontal, 16).padding(.vertical, 8)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(["Diario", "Descubrir", "Menú", "Compra", "Mis platos"].enumerated()), id: \.offset) { i, t in
+                            Button { Haptic.select(); withAnimation(.easeOut(duration: 0.2)) { tab = i } } label: {
+                                Text(t).font(.subheadline.weight(.bold)).foregroundStyle(tab == i ? Color.black : Color.primary).padding(.horizontal, 16).padding(.vertical, 10).background(tab == i ? foodColor : Color.cardBG, in: Capsule())
+                            }
+                            .buttonStyle(PressableStyle())
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .padding(.vertical, 8)
                 switch tab {
-                case 0: Deck(open: $open)
-                case 1: MenuWeek(open: $open)
-                case 2: Shopping()
+                case 0: Diario()
+                case 1: Deck(open: $open)
+                case 2: MenuWeek(open: $open)
+                case 3: Shopping()
                 default: Liked(open: $open)
                 }
             }
             .frame(maxWidth: 700).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .navigationTitle("Comer").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button { never = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Preferencias") }
@@ -30,7 +41,7 @@ struct FoodView: View {
             .sheet(isPresented: $never) { FoodPrefs() }
             .onAppear {
                 let a = ProcessInfo.processInfo.arguments
-                if a.contains("-menu") { tab = 1 } else if a.contains("-compra") { tab = 2 }
+                if a.contains("-menu") { tab = 2 } else if a.contains("-compra") { tab = 3 } else if a.contains("-descubrir") { tab = 1 }
             }
         }
     }
@@ -60,46 +71,51 @@ private struct Deck: View {
                         .allowsHitTesting(i == 0)
                         .onTapGesture { Haptic.tap(); open = r }
                         .gesture(DragGesture().onChanged { drag = $0.translation }.onEnded { g in
-                            let x = g.predictedEndTranslation.width
-                            if abs(x) > 180 { throwCard(r, x > 0) } else { withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { drag = .zero } }
+                            let x = g.predictedEndTranslation.width, y = g.predictedEndTranslation.height
+                            if max(abs(x), abs(y)) < 170 { withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { drag = .zero } }
+                            else if abs(x) >= abs(y) { throwCard(r, x > 0 ? .si : .no) } else { throwCard(r, y < 0 ? .guardar : .quiza) }
                         })
-                        .accessibilityAction(named: "Me gusta") { throwCard(r, true) }
-                        .accessibilityAction(named: "No me gusta") { throwCard(r, false) }
+                        .accessibilityAction(named: "Me gusta") { throwCard(r, .si) }
+                        .accessibilityAction(named: "No me gusta") { throwCard(r, .no) }
+                        .accessibilityAction(named: "Guardar") { throwCard(r, .guardar) }
+                        .accessibilityAction(named: "Quizá") { throwCard(r, .quiza) }
                 }
             }
             .frame(maxHeight: .infinity)
             if let top = deck.first {
-                HStack(spacing: 28) {
-                    round("xmark", .negative, 66, "No me gusta") { throwCard(top, false) }
-                    round("arrow.uturn.backward", .secondary, 48, "Deshacer") {
+                HStack(spacing: 16) {
+                    round("xmark", .negative, 62, "No me gusta") { throwCard(top, .no) }
+                    round("questionmark", Color(hex: "#f6c850"), 50, "Quizá") { throwCard(top, .quiza) }
+                    round("arrow.uturn.backward", .secondary, 42, "Deshacer") {
                         guard let l = last else { return }
-                        withAnimation(.spring) { store.s.year.food.liked.removeAll { $0 == l }; store.s.year.food.disliked.removeAll { $0 == l } }; last = nil
+                        withAnimation(.spring) { store.s.year.food.forget(l) }; last = nil
                     }
                     .disabled(last == nil).opacity(last == nil ? 0.35 : 1)
-                    round("heart.fill", .income, 66, "Me gusta") { throwCard(top, true) }
+                    round("bookmark.fill", Color(hex: "#8cc2ff"), 50, "Guardar") { throwCard(top, .guardar) }
+                    round("heart.fill", .income, 62, "Me gusta") { throwCard(top, .si) }
                 }
             }
         }
-        .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 82)
+        .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 14)
     }
 
+    /// lo que pasará si sueltas
     private var stamp: some View {
-        HStack {
-            Text("SÍ").foregroundStyle(Color.income).opacity(Double(drag.width / 90)).rotationEffect(.degrees(-12))
-            Spacer()
-            Text("NO").foregroundStyle(Color.negative).opacity(Double(-drag.width / 90)).rotationEffect(.degrees(12))
-        }
-        .font(.system(size: 40, weight: .black, design: .rounded)).padding(24)
+        let x = drag.width, y = drag.height, side = abs(x) >= abs(y)
+        let v: (String, Color, CGFloat) = side ? (x > 0 ? ("Me gusta", .income, x) : ("No", .negative, -x)) : (y < 0 ? ("Guardar", Color(hex: "#8cc2ff"), -y) : ("Quizá", Color(hex: "#f6c850"), y))
+        return Text(v.0).font(.system(.title, design: .rounded, weight: .black)).foregroundStyle(.black).padding(.horizontal, 22).padding(.vertical, 12).background(v.1, in: Capsule())
+            .opacity(Double(min(1, max(0, (v.2 - 20) / 80)))).padding(.top, 26)
     }
     private func round(_ icon: String, _ c: Color, _ s: CGFloat, _ label: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) { Image(systemName: icon).font(.system(size: s * 0.38, weight: .heavy)).foregroundStyle(c).frame(width: s, height: s).background(Color.cardBG, in: Circle()) }
             .buttonStyle(PressableStyle(scale: 0.86)).accessibilityLabel(label)
     }
-    private func throwCard(_ r: Recipe, _ yes: Bool) {
-        if yes { Haptic.success() } else { Haptic.soft() }
-        withAnimation(.easeIn(duration: 0.22)) { drag = CGSize(width: yes ? 700 : -700, height: 40) }
+    private func throwCard(_ r: Recipe, _ v: FoodState.Voto) {
+        if v == .no || v == .quiza { Haptic.soft() } else { Haptic.success() }
+        let to: CGSize = switch v { case .si: CGSize(width: 700, height: 40); case .no: CGSize(width: -700, height: 40); case .guardar: CGSize(width: 0, height: -1000); case .quiza: CGSize(width: 0, height: 1000) }
+        withAnimation(.easeIn(duration: 0.22)) { drag = to }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            store.s.year.food.vote(r, yes); last = r.id
+            store.s.year.food.vote(r, v); last = r.id
             var t = Transaction(); t.disablesAnimations = true
             withTransaction(t) { drag = .zero }
         }
@@ -108,25 +124,42 @@ private struct Deck: View {
 
 let foodColors = ["legumbre": "#f6c850", "pollo": "#ffa983", "pescado": "#8cc2ff", "marisco": "#8cc2ff", "huevo": "#ffd98a", "verdura": "#86ddb4", "ternera": "#ff9a8f", "cerdo": "#f2afcb", "pasta": "#ffc38a", "patata": "#e8cf9a", "tofu": "#c9e8b0", "avena": "#dcc7a5", "lacteo": "#bfaeff"]
 
+/// foto real del plato (o su dibujo, si no hay)
+struct RecipePhoto: View {
+    var r: Recipe
+    var emoji: CGFloat = 60
+    var body: some View {
+        if let ui = UIImage(named: "foto-\(r.id).jpg") { Color.clear.overlay { Image(uiImage: ui).resizable().scaledToFill() }.clipped() }
+        else { ZStack { Color(hex: foodColors[r.tags.first ?? ""] ?? "#86ddb4"); Text(r.emoji).font(.system(size: emoji)) } }
+    }
+    /// autor y licencia de cada foto
+    static let credits: [String: String] = {
+        guard let u = Bundle.main.url(forResource: "fotos", withExtension: "json"), let d = try? Data(contentsOf: u) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: d)) ?? [:]
+    }()
+}
+
 struct RecipeCard: View {
     var r: Recipe
     var body: some View {
-        let c = Color(hex: foodColors[r.tags.first ?? ""] ?? "#86ddb4"), ink = Color(hex: "#1d1220")
-        VStack(alignment: .leading, spacing: 14) {
-            Text(r.emoji).font(.system(size: 130)).frame(maxWidth: .infinity, maxHeight: .infinity)
+        VStack(alignment: .leading, spacing: 12) {
+            Spacer(minLength: 0)
             Text(r.name).font(.system(.title, design: .rounded, weight: .bold)).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) { chip("\(r.minutes) min"); chip("≈ \(Money.eur(r.cost))"); chip("\(r.kcal) kcal"); chip("\(r.protein) g prot.") }
             HStack(spacing: 4) {
                 Text("Sacia").font(.subheadline.weight(.semibold))
-                ForEach(1...3, id: \.self) { Capsule().fill(ink.opacity($0 <= r.filling ? 1 : 0.18)).frame(width: 22, height: 6) }
+                ForEach(1...3, id: \.self) { Capsule().fill(Color.white.opacity($0 <= r.filling ? 1 : 0.3)).frame(width: 22, height: 6) }
             }
         }
-        .foregroundStyle(ink)
-        .padding(22).frame(maxWidth: .infinity, maxHeight: 520)
-        .background(c, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .foregroundStyle(.white)
+        .padding(22).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .background { LinearGradient(colors: [.clear, .clear, .black.opacity(0.55), .black.opacity(0.85)], startPoint: .top, endPoint: .bottom) }
+        .background { RecipePhoto(r: r, emoji: 130) }
+        .frame(maxHeight: 560)
+        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
         .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
     }
-    private func chip(_ t: String) -> some View { Text(t).font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 10).padding(.vertical, 7).background(Color.black.opacity(0.1), in: Capsule()) }
+    private func chip(_ t: String) -> some View { Text(t).font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 10).padding(.vertical, 7).background(.ultraThinMaterial, in: Capsule()).environment(\.colorScheme, .dark) }
 }
 
 private func qty(_ v: Double, _ u: String) -> String {
@@ -142,12 +175,12 @@ struct RecipeSheet: View {
     @Environment(\.dismiss) private var dismiss
     var r: Recipe
     var body: some View {
-        let n = store.s.year.food.people, liked = store.s.year.food.liked.contains(r.id)
+        let n = store.s.year.food.people
         NavigationStack {
             List {
                 Section {
+                    RecipePhoto(r: r, emoji: 90).frame(height: 230).listRowInsets(EdgeInsets())
                     HStack(spacing: 16) {
-                        Text(r.emoji).font(.system(size: 60))
                         VStack(alignment: .leading, spacing: 4) {
                             Text(r.name).font(.title3.weight(.bold))
                             Text("\(r.minutes) min · ≈ \(Money.eur(r.cost)) por persona").font(.subheadline).foregroundStyle(.secondary)
@@ -156,17 +189,24 @@ struct RecipeSheet: View {
                     }
                 }
                 Section(n == 1 ? "Para una persona" : "Para \(n) personas") { ForEach(r.items, id: \.0) { i in LabeledContent(i.0, value: qty(i.1 * Double(n), i.2)) } }
+                Section {
+                    Button {
+                        store.add(Comida(date: Day.today, time: Day.time(Date()), text: r.name, items: [r.bite])); dismiss()
+                    } label: { Label("Me lo he comido", systemImage: "checkmark.circle.fill").font(.headline) }
+                }
                 Section("Cómo se hace") {
                     ForEach(Array(r.steps.enumerated()), id: \.offset) { i, s in
                         HStack(alignment: .firstTextBaseline, spacing: 12) { Text("\(i + 1)").font(.headline).foregroundStyle(Color(hex: "#ffa983")); Text(s) }
                     }
                 }
+                if let c = RecipePhoto.credits[r.id] { Section { Text("Foto: \(c)").font(.caption2).foregroundStyle(.secondary) }.listRowBackground(Color.clear) }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { Haptic.success(); withAnimation { if liked { store.s.year.food.liked.removeAll { $0 == r.id } } else { store.s.year.food.vote(r, true) } } } label: { Image(systemName: liked ? "heart.fill" : "heart").foregroundStyle(Color.income) }
+                    let kept = store.s.year.food.saved.contains(r.id)
+                    Button { Haptic.success(); withAnimation { if kept { store.s.year.food.saved.removeAll { $0 == r.id } } else { store.s.year.food.vote(r, .guardar) } } } label: { Image(systemName: kept ? "bookmark.fill" : "bookmark") }.accessibilityLabel("Guardar")
                 }
             }
         }
@@ -208,7 +248,7 @@ private struct MenuWeek: View {
                 if let r = Recipes.by(id) {
                     Button { Haptic.tap(); open = r } label: {
                         HStack(spacing: 12) {
-                            Text(r.emoji).font(.title2)
+                            RecipePhoto(r: r, emoji: 24).frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             VStack(alignment: .leading, spacing: 1) { Text(r.name).font(.body.weight(.semibold)).lineLimit(1); Text("\(i == 0 ? "Comida" : "Cena") · \(r.minutes) min").font(.caption).foregroundStyle(.secondary) }
                             Spacer(minLength: 0)
                         }
@@ -263,24 +303,37 @@ private struct Liked: View {
     @Environment(Store.self) private var store
     @Binding var open: Recipe?
     var body: some View {
-        let l = store.s.year.food.liked.reversed().compactMap(Recipes.by)
+        let f = store.s.year.food
+        let saved = f.saved.reversed().compactMap(Recipes.by), liked = f.liked.reversed().filter { !f.saved.contains($0) }.compactMap(Recipes.by), maybe = f.maybe.compactMap(Recipes.by)
         ScrollView {
-            if l.isEmpty { EmptyCard(icon: "heart", title: "Aún no has guardado ninguno", text: "").padding(16) }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                ForEach(l) { r in
-                    Button { Haptic.tap(); open = r } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(r.emoji).font(.system(size: 44))
-                            Text(r.name).font(.subheadline.weight(.bold)).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
-                            Text("\(r.minutes) min · ≈ \(Money.eur(r.cost))").font(.caption.weight(.medium)).opacity(0.75)
-                        }
-                        .foregroundStyle(Color(hex: "#1d1220")).padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(hex: foodColors[r.tags.first ?? ""] ?? "#86ddb4"), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    }
-                    .buttonStyle(PressableStyle())
-                }
+            VStack(alignment: .leading, spacing: 22) {
+                if saved.isEmpty && liked.isEmpty && maybe.isEmpty { EmptyCard(icon: "bookmark", title: "Aún no has guardado ninguno", text: "") }
+                group("Guardados", saved); group("Me gustan", liked); group("Quizá", maybe)
             }
             .padding(16)
+        }
+    }
+    @ViewBuilder private func group(_ t: String, _ l: [Recipe]) -> some View {
+        if !l.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(t).font(.title3.weight(.bold))
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                    ForEach(l) { r in
+                        Button { Haptic.tap(); open = r } label: {
+                            VStack(alignment: .leading, spacing: 0) {
+                                RecipePhoto(r: r, emoji: 50).frame(height: 118)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(r.name).font(.subheadline.weight(.bold)).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                                    Text("\(r.minutes) min · ≈ \(Money.eur(r.cost))").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                }
+                                .padding(12)
+                            }
+                            .foregroundStyle(Color.primary).background(Color.cardBG).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        }
+                        .buttonStyle(PressableStyle())
+                    }
+                }
+            }
         }
     }
 }

@@ -10,7 +10,7 @@ struct CineView: View {
             ScrollView {
                 VStack(spacing: 18) { CineSection(); Color.clear.frame(height: 30) }.padding(.horizontal, 16)
             }
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .refreshable { _ = try? await store.syncJellyfin() }
             .navigationTitle("Mi cine")
             .toolbar {

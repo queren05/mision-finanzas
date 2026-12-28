@@ -19,7 +19,10 @@ extension Color {
     static let income = Color(red: 0.29, green: 0.84, blue: 0.56)
     static let expense = Color.primary
     static let negative = Color(red: 1.0, green: 0.42, blue: 0.42)
-    static let cardBG = Color(.secondarySystemGroupedBackground)
+    static var cardBG: Color {
+        guard Look.shared.s.amoled else { return Color(.secondarySystemGroupedBackground) }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.08, alpha: 1) : .secondarySystemGroupedBackground })
+    }
 }
 
 let palette = ["#b39cff", "#e4b3cb", "#8fb4ff", "#6fd49b", "#f0c46a", "#ff9f7a", "#b39cff", "#62cfd0", "#ff8686", "#c3d36a", "#d9a0f5", "#7ac8ff", "#f59fc4", "#a9b3c2"]
@@ -27,12 +30,12 @@ let palette = ["#b39cff", "#e4b3cb", "#8fb4ff", "#6fd49b", "#f0c46a", "#ff9f7a",
 // MARK: - Vibraciones
 
 enum Haptic {
-    static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-    static func soft() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
-    static func heavy() { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
-    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-    static func warning() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
-    static func select() { UISelectionFeedbackGenerator().selectionChanged() }
+    static func tap() { if Look.shared.s.haptics { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
+    static func soft() { if Look.shared.s.haptics { UIImpactFeedbackGenerator(style: .soft).impactOccurred() } }
+    static func heavy() { if Look.shared.s.haptics { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() } }
+    static func success() { if Look.shared.s.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) } }
+    static func warning() { if Look.shared.s.haptics { UINotificationFeedbackGenerator().notificationOccurred(.warning) } }
+    static func select() { if Look.shared.s.haptics { UISelectionFeedbackGenerator().selectionChanged() } }
 }
 
 // MARK: - Botones que se hunden al pulsarlos
@@ -49,11 +52,7 @@ struct PressableStyle: ButtonStyle {
 
 extension View {
     /// tarjeta redondeada sobre el fondo agrupado
-    func card(_ padding: CGFloat = 16) -> some View {
-        self.padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.cardBG, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
+    func card(_ padding: CGFloat = 16) -> some View { modifier(CardBackground(padding: padding)) }
 }
 
 /// círculo con el emoji de la categoría o la cuenta

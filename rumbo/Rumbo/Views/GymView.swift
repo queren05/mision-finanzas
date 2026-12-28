@@ -24,7 +24,7 @@ struct GymView: View {
                 .padding(.horizontal, 16)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .navigationTitle("Gimnasio")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { SettingsButton() } }
             .confirmationDialog("¿Seguro que quieres eliminar este entreno?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible, presenting: pending) { w in

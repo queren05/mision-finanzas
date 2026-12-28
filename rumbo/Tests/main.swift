@@ -63,6 +63,28 @@ z.set("pill:minoxidil", "2026-12-29", true, time: "22:14"); igual("hora", z.time
 z.set("pill:minoxidil", "2026-12-29", nil); igual("hora fuera", z.time("pill:minoxidil", "2026-12-29"), nil)
 igual("fumar en diciembre", z.streak(z.metas[1], today: "2026-12-29", smoke: { _ in true }), 0)
 
+// diario de comidas
+func c(_ t: String) -> (meal: Comida, unknown: [String]) { Alimentos.read(t, date: "2027-01-02", time: "14:30") }
+func q(_ t: String) -> [String] { c(t).meal.items.map { "\($0.name) \(Int($0.grams))" } }
+igual("la tuya", q("he comido 200g de macarrones con tomate y carne picada"), ["Pasta 200", "Tomate frito 80", "Carne picada 80"])
+igual("unidades", q("dos huevos y una tostada con aguacate"), ["Huevo 110", "Pan 35", "Aguacate 50"])
+igual("platos", q("un plato de lentejas y un yogur"), ["Lentejas 300", "Yogur natural 125"])
+igual("gramos", q("150 g de pollo, 80 gr de arroz en crudo y ensalada"), ["Pechuga de pollo 150", "Arroz 80", "Ensalada 150"])
+igual("crudo", c("80 g de arroz en crudo").meal.total.kcal.rounded(), 281)
+igual("bebidas", q("hamburguesa con patatas fritas y una coca cola zero"), ["Hamburguesa 240", "Patatas fritas 110", "Refresco sin azúcar 330"])
+igual("cucharada", q("ensalada con 1 cucharada de aceite"), ["Ensalada 150", "Aceite de oliva 10"])
+igual("café con leche", q("café con leche y 4 galletas"), ["Café con leche 180", "Galletas 40"])
+igual("monster", q("un monster blanco"), ["Bebida energética sin azúcar 500"])
+igual("sin azúcar", q("café solo sin azúcar"), ["Café solo o té 150"])
+igual("media", q("media pizza"), ["Pizza 55"])
+igual("no lo conoce", c("200 g de seitán").unknown, ["200 g de seitan"])
+igual("margen", c("macarrones con tomate").meal.range.contains(c("macarrones con tomate").meal.total.kcal), true)
+let obj = Cuerpo(height: 178, born: 2000, sex: "h", aim: "perder", ready: true).target(weight: 80, year: 2027)
+print("objetivo:", obj, "| macarrones:", c("200g de macarrones con tomate y carne picada").meal.total, c("200g de macarrones con tomate y carne picada").meal.range)
+igual("suma de macros", abs(obj.prot * 4 + obj.carb * 4 + obj.fat * 9 - obj.kcal) < 8, true)
+var rep = Set<String>(); for a in Alimentos.all { for w in a.words { if !rep.insert(w).inserted { print("repetida:", w) } } }
+for a in Alimentos.all { let k = a.per.prot * 4 + a.per.carb * 4 + a.per.fat * 9 + a.per.fiber * 2; if abs(k - a.per.kcal) > max(22, a.per.kcal * 0.13) && a.kind != "alcohol" { print("no cuadra:", a.name, a.per.kcal, Int(k)) } }
+
 // comida
 igual("ids", Set(Recipes.all.map(\.id)).count, Recipes.all.count)
 var f = FoodState(); let first = f.deck().map(\.id)

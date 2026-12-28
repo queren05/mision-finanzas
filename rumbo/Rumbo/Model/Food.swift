@@ -19,11 +19,19 @@ struct Recipe: Identifiable, Hashable {
     var steps: [String]
     static func == (a: Recipe, b: Recipe) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
+    /// una ración, para el diario (hidratos y grasa, repartidos como en un plato normal)
+    var bite: Bocado {
+        let rest = max(0, Double(kcal) - Double(protein) * 4)
+        return Bocado(name: name, grams: 400, macros: Macros(kcal: Double(kcal), prot: Double(protein), carb: rest * 0.6 / 4, fat: rest * 0.4 / 9, fiber: tags.contains("legumbre") ? 12 : 5))
+    }
 }
 
 struct FoodState: Codable, Hashable {
     var liked: [String] = []
     var disliked: [String] = []
+    /// guardadas (también gustan) y «quizá»: vuelven a salir al final
+    var saved: [String] = []
+    var maybe: [String] = []
     /// lo que no comes (etiquetas)
     var never: [String] = []
     /// día → [comida, cena]
@@ -35,7 +43,7 @@ struct FoodState: Codable, Hashable {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         func v<T: Decodable>(_ k: CodingKeys, _ def: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? def }
-        liked = v(.liked, []); disliked = v(.disliked, []); never = v(.never, []); menu = v(.menu, [:]); bought = v(.bought, []); people = v(.people, 1)
+        liked = v(.liked, []); disliked = v(.disliked, []); saved = v(.saved, []); maybe = v(.maybe, []); never = v(.never, []); menu = v(.menu, [:]); bought = v(.bought, []); people = v(.people, 1)
     }
 
     func allowed(_ r: Recipe) -> Bool { !r.tags.contains { never.contains($0) } }
@@ -73,10 +81,23 @@ struct FoodState: Codable, Hashable {
             return x != y ? x > y : a.id < b.id
         }
         var out: [Recipe] = []
+        let later = top.filter { maybe.contains($0.id) }
+        top.removeAll { maybe.contains($0.id) }
         while !top.isEmpty { out.append(out.count % 5 == 4 ? top.removeLast() : top.removeFirst()) }
-        return out
+        return out + later.sorted { (maybe.firstIndex(of: $0.id) ?? 0) < (maybe.firstIndex(of: $1.id) ?? 0) }
     }
 
+    enum Voto { case si, no, guardar, quiza }
+    mutating func vote(_ r: Recipe, _ v: Voto) {
+        forget(r.id)
+        switch v {
+        case .si: liked.append(r.id)
+        case .no: disliked.append(r.id)
+        case .guardar: saved.append(r.id); liked.append(r.id)
+        case .quiza: maybe.append(r.id)
+        }
+    }
+    mutating func forget(_ id: String) { liked.removeAll { $0 == id }; disliked.removeAll { $0 == id }; saved.removeAll { $0 == id }; maybe.removeAll { $0 == id } }
     mutating func vote(_ r: Recipe, _ yes: Bool) {
         liked.removeAll { $0 == r.id }; disliked.removeAll { $0 == r.id }
         if yes { liked.append(r.id) } else { disliked.append(r.id) }

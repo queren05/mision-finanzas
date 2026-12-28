@@ -16,7 +16,7 @@ struct DeseosView: View {
     var body: some View {
         NavigationStack(path: $path) {
             Group { if d.token.isEmpty { DeseosLogin() } else { lista } }
-                .background(Color(.systemGroupedBackground))
+                .appBackground()
                 .navigationTitle("Deseos")
                 .toolbar {
                     if !d.token.isEmpty {
@@ -242,7 +242,7 @@ private struct DeseoDetail: View {
                 .frame(maxWidth: 700).frame(maxWidth: .infinity)
                 .padding(16)
             }
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

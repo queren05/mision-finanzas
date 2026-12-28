@@ -8,7 +8,7 @@ final class Store {
     var s: RState {
         didSet {
             // los ajustes se guardan al momento; lo demás, un instante después
-            if oldValue.settings != s.settings { saveNow() } else { scheduleSave() }
+            if oldValue.settings != s.settings { Look.shared.s = s.settings; saveNow() } else { scheduleSave() }
         }
     }
     /// copia del servidor esperando a que digas si la recuperas
@@ -23,7 +23,15 @@ final class Store {
 
     init() {
         if let d = try? Data(contentsOf: url), let st = try? JSONDecoder().decode(RState.self, from: d) { s = st } else { s = Store.starter() }
+        Look.shared.s = s.settings
         UNUserNotificationCenter.current().delegate = NotiDelegate.shared
+        // no llegó a dejarlo el 4 de diciembre: fuera el contador, y a dejarlo el 1 de enero
+        if !UserDefaults.standard.bool(forKey: "fumar-1ene") && !ProcessInfo.processInfo.arguments.contains("-demo") {
+            s.smoke.start = nil; s.smoke.measuring = false; s.smoke.pledges = []; s.smoke.seen = []; s.smoke.slips = []; s.smoke.slipSize = [:]
+            s.smoke.quitDay = Day.date(Meta.year)
+            saveNow()
+            UserDefaults.standard.set(true, forKey: "fumar-1ene")
+        }
         if !UserDefaults.standard.bool(forKey: "pastillas-23dic") && !ProcessInfo.processInfo.arguments.contains("-demo") {
             s.year.startNotes()
             saveNow()

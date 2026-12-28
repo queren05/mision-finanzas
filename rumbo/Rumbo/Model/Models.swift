@@ -263,6 +263,23 @@ struct Settings: Codable, Hashable {
     var jellyfinLastSync: Date? = nil
     var askRating: Bool = true
     var notifySmoke: Bool = true
+    // aspecto (los mismos ajustes que en Caudal)
+    var theme: String = "dark"
+    var amoled: Bool = false
+    var font: String = "sencilla"
+    var textSize: String = "normal"
+    var cardStyle: String = "solida"
+    var corners: String = "redondas"
+    var density: String = "comoda"
+    var background: String = "liso"
+    var glass: Bool = false
+    var reducedMotion: Bool = false
+    var haptics: Bool = true
+    var appIcon: String = ""
+    /// partes de Hoy que se ven, en orden, y cómo salen los propósitos (grande o cuadricula)
+    var hoy: [String] = Settings.allHoy
+    var hoyStyle: String = "grande"
+    static let allHoy = ["propositos", "comida", "salud", "logros", "ano"]
 
     static let allModules = ["resumen", "semana", "briefing", "agenda", "recordatorios", "prioridades", "tareas", "humo", "cine", "deseos"]
     static let defaultTabs = ["cerebro", "revision", "cine", "marca"]
@@ -272,6 +289,7 @@ struct Settings: Codable, Hashable {
     enum CodingKeys: String, CodingKey {
         case name, accent, notifyBriefing, briefingHour, notifyCheckIn, checkInHour, notifyWeekly, faceID
         case ai, todayOrder, todayHidden, tabs, jellyfinURL, jellyfinUser, jellyfinUserId, jellyfinLastSync, askRating, notifySmoke
+        case theme, amoled, font, textSize, cardStyle, corners, density, background, glass, reducedMotion, haptics, appIcon, hoy, hoyStyle
     }
     // tolera ajustes guardados por versiones anteriores
     init(from d: Decoder) throws {
@@ -288,6 +306,10 @@ struct Settings: Codable, Hashable {
         jellyfinUserId = v(.jellyfinUserId, def.jellyfinUserId)
         jellyfinLastSync = (try? c.decodeIfPresent(Date.self, forKey: .jellyfinLastSync)) ?? nil
         askRating = v(.askRating, def.askRating); notifySmoke = v(.notifySmoke, def.notifySmoke)
+        theme = v(.theme, def.theme); amoled = v(.amoled, def.amoled); font = v(.font, def.font); textSize = v(.textSize, def.textSize)
+        cardStyle = v(.cardStyle, def.cardStyle); corners = v(.corners, def.corners); density = v(.density, def.density); background = v(.background, def.background)
+        glass = v(.glass, def.glass); reducedMotion = v(.reducedMotion, def.reducedMotion); haptics = v(.haptics, def.haptics); appIcon = v(.appIcon, def.appIcon)
+        hoy = v(.hoy, def.hoy).filter { Settings.allHoy.contains($0) }; hoyStyle = v(.hoyStyle, def.hoyStyle)
         // tarjetas nuevas de versiones futuras: al final
         for m in Settings.allModules where !todayOrder.contains(m) { todayOrder.append(m) }
         todayOrder = todayOrder.filter { Settings.allModules.contains($0) }

@@ -41,7 +41,7 @@ struct Film: Codable, Identifiable, Hashable {
     var poster: String? = nil
     var posterURL: String = ""
     var status: FilmStatus = .vista
-    /// de 0 a 5, de media en media estrella
+    /// de 0 a 5 de medio en medio; en pantalla, del 1 al 10
     var rating: Double = 0
     var liked: Bool = false
     var review: String = ""
@@ -149,7 +149,7 @@ extension Store {
     func askFilms(_ q: String) async {
         await run("films") { [self] in
             let list = s.films.map { f in
-                "- \(f.kind.label): \(f.title)\(f.year.isEmpty ? "" : " (\(f.year))") · \(f.status.label(f.kind))\(f.rating > 0 ? " · \(f.rating) estrellas" : "")\(f.liked ? " · me encantó" : "")\(f.review.isEmpty ? "" : " · reseña: \(f.review.prefix(300))")"
+                "- \(f.kind.label): \(f.title)\(f.year.isEmpty ? "" : " (\(f.year))") · \(f.status.label(f.kind))\(f.rating > 0 ? " · nota \(Int(f.rating * 2)) de 10" : "")\(f.liked ? " · me encantó" : "")\(f.review.isEmpty ? "" : " · reseña: \(f.review.prefix(300))")"
             }.joined(separator: "\n")
             let a = try await Claude.ask(system: "Eres un crítico de cine cercano que conoce los gustos de \(s.settings.name) por lo que ha visto y puntuado. Responde en español de España, en viñetas «•» cortas. Si recomiendas, da título (año) y por qué le va a gustar según lo que ha visto. No recomiendes lo que ya ha visto.",
                                          parts: [.text("Lo que he visto y quiero ver:\n\(list.isEmpty ? "(nada aún)" : list)\n\nPregunta: \(q)")], effort: "low")

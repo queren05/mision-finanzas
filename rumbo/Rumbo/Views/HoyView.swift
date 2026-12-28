@@ -29,21 +29,15 @@ struct HoyView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 14) {
+                VStack(spacing: 14 * Look.shared.space) {
                     header.appear(0)
-                    ForEach(Array(store.s.year.active(on: Day.today).enumerated()), id: \.element.id) { i, m in
-                        MetaCard(meta: m).appear(0.04 * Double(i + 1))
-                    }
-                    if store.s.year.active.contains(where: { !$0.started(Day.today) }) { soon.appear(0.2) }
-                    if !vital.isEmpty { vitals.appear(0.25) }
-                    WinsCard().appear(0.28)
-                    NavigationLink { YearView() } label: { YearCard() }.buttonStyle(PressableStyle(scale: 0.97)).appear(0.3)
+                    ForEach(Array(store.s.settings.hoy.enumerated()), id: \.element) { i, id in part(id).appear(0.05 * Double(i + 1)) }
                     Color.clear.frame(height: 24)
                 }
                 .frame(maxWidth: 700).frame(maxWidth: .infinity)
                 .padding(.horizontal, 16)
             }
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .refreshable { await reload() }
             .navigationTitle(greeting)
             .navigationDestination(for: Meta.self) { MetaDetail(id: $0.id) }
@@ -68,9 +62,28 @@ struct HoyView: View {
         }
     }
 
+    @ViewBuilder private func part(_ id: String) -> some View {
+        switch id {
+        case "propositos":
+            VStack(spacing: 14 * Look.shared.space) {
+                if store.s.settings.hoyStyle == "cuadricula" { LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) { ForEach(today) { MetaTile(meta: $0) } } }
+                else { ForEach(today) { MetaCard(meta: $0) } }
+                if store.s.year.active.contains(where: { m in !today.contains { $0.id == m.id } }) { soon }
+            }
+        case "comida": FoodToday()
+        case "salud": if !vital.isEmpty { vitals }
+        case "logros": WinsCard()
+        case "ano": NavigationLink { YearView() } label: { YearCard() }.buttonStyle(PressableStyle(scale: 0.97))
+        default: EmptyView()
+        }
+    }
+
+    /// los de hoy; el de fumar está siempre, para poder dar al botón cuando toque
+    private var today: [Meta] { store.s.year.active.filter { $0.started(Day.today) || ($0.source == .smoke && store.s.smoke.start == nil) } }
+
     /// los que aún no han empezado
     private var soon: some View {
-        let l = store.s.year.active.filter { !$0.started(Day.today) }, first = l.compactMap(\.from).min() ?? Day.today
+        let l = store.s.year.active.filter { m in !today.contains { $0.id == m.id } }, first = l.compactMap(\.from).min() ?? Day.today
         let n = Day.cal.dateComponents([.day], from: Day.date(Day.today), to: Day.date(first)).day ?? 0
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
@@ -186,9 +199,14 @@ struct MetaCard: View {
             let m = store.s.year.money
             guard let l = m.left, let w = m.weekly else { return "Lo lleva Caudal" }
             return l >= 0 ? "Quedan \(Money.eur(l)) de \(Money.eur(w))" : "Te has pasado \(Money.eur(-l))"
-        case .smoke: return store.s.smoke.start == nil ? "Sin empezar" : SmokeText.duration(store.s.smoke.seconds(Date()))
+        case .smoke: return store.s.smoke.start == nil ? smokeSoon : SmokeText.duration(store.s.smoke.seconds(Date()))
         default: return meta.perWeek >= 7 ? "Todos los días" : "\(store.week(meta)) de \(meta.perWeek) esta semana"
         }
+    }
+
+    private var smokeSoon: String {
+        guard let q = store.s.smoke.quitDay, let n = store.s.smoke.daysToQuit(Date()) else { return "Sin empezar" }
+        return n > 1 ? "Lo dejas el \(Day.header(Day.str(q))), en \(n) días" : n == 1 ? "Lo dejas mañana" : n == 0 ? "Lo dejas hoy" : "Cuando estés listo"
     }
 
     /// « a las 22:14», si se marcó hoy
@@ -223,6 +241,12 @@ struct MetaCard: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 14).background(d == true ? AnyShapeStyle(c) : AnyShapeStyle(c.opacity(0.18)), in: Capsule())
             }
             .buttonStyle(PressableStyle())
+        case .smoke where store.s.smoke.start == nil:
+            Button { Haptic.tap(); open = true } label: {
+                Text("Este ha sido mi último cigarro").font(.headline).foregroundStyle(c).frame(maxWidth: .infinity).padding(.vertical, 14).background(c.opacity(0.18), in: Capsule())
+            }
+            .buttonStyle(PressableStyle())
+            .sheet(isPresented: $open) { LastCigarette() }
         case .smoke:
             Button { Haptic.tap(); Router.shared.open("humo") } label: {
                 Label(d == true ? "Hoy, sin fumar" : d == false ? "Hoy has fumado" : "Abrir Sin humo", systemImage: d == true ? "checkmark" : "wind").font(.headline).foregroundStyle(d == true ? Color.black : c)
@@ -240,6 +264,26 @@ struct MetaCard: View {
                 .frame(height: 10)
             }
         }
+    }
+}
+
+/// cuándo fue el último; por defecto, ahora
+struct LastCigarette: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var date = Date()
+    var body: some View {
+        let c = Color(hex: "#86ddb4")
+        VStack(spacing: 22) {
+            Text("¿Cuándo fue el último?").font(.title2.weight(.bold)).padding(.top, 30)
+            DatePicker("", selection: $date, in: ...Date()).datePickerStyle(.wheel).labelsHidden()
+            Button { store.quit(date); dismiss() } label: {
+                Text("Empezar a contar").font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity).padding(.vertical, 16).background(c, in: Capsule())
+            }
+            .buttonStyle(PressableStyle())
+        }
+        .padding(.horizontal, 24).padding(.bottom, 12)
+        .presentationDetents([.medium]).presentationDragIndicator(.visible)
     }
 }
 
@@ -398,7 +442,7 @@ struct YearView: View {
             .frame(maxWidth: 700).frame(maxWidth: .infinity)
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground))
+        .appBackground()
         .navigationTitle("Mi \(year)")
         .onAppear {
             // las que ya se han ganado se quedan aunque se rompa la racha
@@ -443,7 +487,7 @@ struct MetaDetail: View {
                 .frame(maxWidth: 700).frame(maxWidth: .infinity)
                 .padding(16)
             }
-            .background(Color(.systemGroupedBackground))
+            .appBackground()
             .navigationTitle(m.name).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if m.source == .smoke { ToolbarItem(placement: .topBarTrailing) { Button("Sin humo") { Router.shared.open("humo") } } }
@@ -552,5 +596,56 @@ struct MetaDetail: View {
             }
         }
         .card()
+    }
+}
+
+/// un propósito en pequeño: al tocarlo se marca (o abre lo suyo)
+struct MetaTile: View {
+    @Environment(Store.self) private var store
+    var meta: Meta
+    @State private var last = false
+    var body: some View {
+        let c = Color(hex: meta.color), on = store.done(meta) == true, n = store.streak(meta)
+        Button { tap(on) } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack { Image(systemName: on ? "checkmark" : meta.icon).font(.title3.weight(.bold)); Spacer(); if n > 0 { Label("\(n)", systemImage: "flame.fill").font(.subheadline.weight(.bold)).monospacedDigit() } }
+                Spacer(minLength: 0)
+                Text(meta.name).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                Text(meta.source == .money ? store.s.year.money.left.map { $0 >= 0 ? "Quedan \(Money.eur($0))" : "Te has pasado" } ?? "Caudal" : on ? "Hecho" : meta.perWeek >= 7 ? "Hoy" : "\(store.week(meta)) de \(meta.perWeek)").font(.caption.weight(.medium)).opacity(0.75).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(on ? Color.black : c).padding(16).frame(height: 128).frame(maxWidth: .infinity, alignment: .leading)
+            .background(on ? c : c.opacity(0.16), in: RoundedRectangle(cornerRadius: 22 * Look.shared.cornerScale, style: .continuous))
+        }
+        .buttonStyle(PressableStyle())
+        .sheet(isPresented: $last) { LastCigarette() }
+    }
+    private func tap(_ on: Bool) {
+        switch meta.source {
+        case .hand: store.mark(meta.id, Day.today, on ? nil : true)
+        case .pills: for p in store.s.year.pills { store.mark("pill:" + p.id, Day.today, on ? nil : true) }
+        case .gym: Router.shared.open("gimnasio")
+        case .smoke: if store.s.smoke.start == nil { last = true } else { Router.shared.open("humo") }
+        case .money: break
+        }
+    }
+}
+
+/// lo comido hoy, en una línea; lleva al diario
+struct FoodToday: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        let m = store.eaten(Day.today), t = store.target
+        Button { Haptic.tap(); Router.shared.open("comida") } label: {
+            HStack(spacing: 16) {
+                ZStack { Ring(value: m.kcal / max(t.kcal, 1), size: 58, line: 7, color: foodColor); Image(systemName: "fork.knife").font(.footnote.weight(.bold)).foregroundStyle(foodColor) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(m.kcal > 0 ? "\(Int(m.kcal.rounded())) kcal" : "¿Qué has comido?").font(.headline).monospacedDigit()
+                    Text(m.kcal > 0 ? "\(Int(m.prot.rounded())) g de proteína de \(Int(t.prot))" : "Escríbelo y te digo lo que lleva").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                }
+                Spacer(minLength: 0); Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(Color.primary).card()
+        }
+        .buttonStyle(PressableStyle(scale: 0.98))
     }
 }
