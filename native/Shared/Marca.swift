@@ -34,7 +34,7 @@ struct CoinRing<Center: View>: View {
             CArc(line: line).fill(track)
             CArc(value: value, line: line).fill(color)
             Circle().fill(coin).frame(width: line * 1.15, height: line * 1.15).offset(x: size / 2 - line / 2)
-            center().frame(width: size * 0.68)
+            center().frame(width: size * 0.6)
         }
         .frame(width: size, height: size)
     }

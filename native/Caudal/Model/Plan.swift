@@ -165,6 +165,27 @@ extension AppState {
         return out
     }
 
+    /// lo ahorrado de verdad con el plan (sin lo que aún toca pasar a la cuenta de gastar) y lo que tocaría llevar
+    func progress(today: String = Day.today) -> (real: Double, goal: Double, year: Double)? {
+        guard let p = plan, p.on else { return nil }
+        let pays = paydays(12), year = pays.last?.total ?? 0
+        guard let s = saving(today: today) else { return (0, 0, year) }
+        var real = 0.0
+        let from = Day.add(p.start, days: -3)
+        for t in txs where t.date >= from && t.date <= today {
+            switch t.type {
+            case .expense: if t.accountId == p.saveId { real -= t.amount }
+            case .income, .adjust: if t.accountId == p.saveId { real += t.amount }
+            case .transfer:
+                if t.accountId == p.saveId { real -= t.amount }
+                if t.toAccountId == p.saveId { real += t.amount }
+            }
+        }
+        // cada nómina que ya ha entrado, a unos días de su fecha prevista
+        let goal = pays.last { $0.date <= Day.add(s.since, days: 5) }?.total ?? s.target
+        return (real - s.toMove, goal, year)
+    }
+
     // MARK: avisos del plan
 
     struct PlanNotice: Equatable { var id: String; var date: String; var hour: Int; var minute: Int; var title: String; var body: String }
@@ -173,7 +194,7 @@ extension AppState {
     func planNotices(today: String, hour: Int, minute: Int, eur: (Double) -> String) -> [PlanNotice] {
         guard let p = plan, p.on else { return [] }
         var out: [PlanNotice] = []
-        for k in 0..<8 {
+        for k in 0..<14 {
             let d = Day.add(today, days: k)
             guard d >= p.start, let w = week(of: d, today: d) else { continue }
             if d == w.start || d == p.start {

@@ -16,10 +16,34 @@ enum PlanAvisos {
 
     /// pide permiso la primera vez que hay plan
     static func pedir(_ st: AppState) async {
-        guard on, st.plan?.on == true, !ProcessInfo.processInfo.arguments.contains("-tab") else { return }
+        guard on, st.plan?.on == true, !ProcessInfo.processInfo.arguments.contains("-tab"), !ProcessInfo.processInfo.arguments.contains("-portfolio") else { return }
         let c = UNUserNotificationCenter.current()
         guard await c.notificationSettings().authorizationStatus == .notDetermined else { return }
         if (try? await c.requestAuthorization(options: [.alert, .sound])) == true { programar(st) }
+    }
+
+    struct Pendiente: Identifiable { var id: String; var cuando: Date; var titulo: String; var texto: String }
+    /// lo que el iPhone tiene programado de verdad, por orden
+    static func pendientes() async -> [Pendiente] {
+        await UNUserNotificationCenter.current().pendingNotificationRequests().compactMap { r in
+            guard r.identifier.hasPrefix("plan-"), let f = (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() else { return nil }
+            return Pendiente(id: r.identifier, cuando: f, titulo: r.content.title, texto: r.content.body)
+        }
+        .sorted { $0.cuando < $1.cuando }
+    }
+    static func permitidos() async -> Bool? {
+        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .notDetermined: return nil
+        case .denied: return false
+        default: return true
+        }
+    }
+    /// manda ahora uno de verdad, con los números de hoy
+    static func probar(_ st: AppState) async {
+        await pedir(st)
+        let w = st.week(of: max(Day.today, st.plan?.start ?? Day.today))
+        let x = texto(w.map { $0.left >= 0 ? "Te quedan \(Money.eur($0.left)) esta semana" : "Te has pasado \(Money.eur(-$0.left))" } ?? "Caudal", "Los avisos funcionan.")
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "aviso-prueba", content: x, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)))
     }
 
     /// quita los pendientes y los vuelve a poner con los números de ahora

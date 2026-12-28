@@ -76,9 +76,16 @@ do {
     igual("fondos", x[0].funds, 100); igual("acumulado", x[1].total, 660 + 770)
     n.recurring.append(Recurring(name: "Conjunta", type: "transfer", amount: 50, accountId: "r", toAccountId: "etf", day: 2, next: "2027-01-02"))
     igual("aportación", (n.paydays(1)[0].bills * 100).rounded(), 18666)
+    igual("sin empezar", n.progress(today: "2026-12-29")!.real, 0)
+    n.txs = [Tx(type: .income, amount: 1486.47, accountId: "tr", categoryId: "i_nomina", date: "2026-12-30"),
+             Tx(type: .transfer, amount: 926.47, accountId: "tr", toAccountId: "r", date: "2026-12-31")]
+    igual("ahorrado", (n.progress(today: "2027-01-08")!.real).rounded(), 560)
+    igual("tocaba", n.progress(today: "2027-01-08")!.goal, 660)
+    n.txs = []
     let a = n.planNotices(today: "2027-01-04", hour: 21, minute: 0) { "\(Int($0.rounded())) €" }
     igual("aviso de hoy", a.first { $0.id == "plan-dia-2027-01-04" }!.title, "Te quedan 150 € esta semana")
     igual("lunes", a.filter { $0.id.hasPrefix("plan-lunes") }.map(\.date), ["2027-01-04", "2027-01-11"])
+    igual("dos semanas", a.filter { $0.id.hasPrefix("plan-dia") }.count, 14)
     igual("domingo", a.first { $0.id == "plan-dia-2027-01-10" }!.title, "Semana conseguida")
     igual("cobro", a.filter { $0.id.hasPrefix("plan-nomina") }.map(\.date), ["2027-01-30", "2027-02-28"])
     igual("ids distintos", Set(a.map(\.id)).count, a.count)

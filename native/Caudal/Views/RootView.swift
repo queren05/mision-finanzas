@@ -198,6 +198,7 @@ struct RootView: View {
                     Asset(symbol: "MSCI World", ySymbol: "EUNL.DE", name: "MSCI World (Acc)", accountId: broker.id, manualPrice: 105, color: "#5fd3c8",
                           ops: [AssetOp(qty: 6, price: 98, date: Day.add(Day.today, days: -90), cashAccountId: save.id)]),
                 ]
+                st.job = Job(company: "Empresa", start: "2026-01-01", net: 1480, payDay: 30, accountId: save.id)
                 st.companies = []; st.shifts = []; st.people = []; st.debts = []; st.recurring = []
                 st.plan = SavingPlan(start: Day.add(Day.today, days: -40), spendId: main.id, saveId: save.id, steps: [.init(from: "2026-01-01", weekly: 150, monthly: 660)])
                 st.txs.append(Tx(type: .income, amount: 660, accountId: save.id, categoryId: "i_nomina", date: Day.add(Day.today, days: -22), time: "08:00", title: "Nómina"))

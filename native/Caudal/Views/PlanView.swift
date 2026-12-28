@@ -139,6 +139,8 @@ struct PlanView: View {
     @State private var avisos = PlanAvisos.on
     @State private var hora = PlanAvisos.hora
     @State private var openPay: String? = nil
+    @State private var pending: [PlanAvisos.Pendiente] = []
+    @State private var allowed: Bool? = nil
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -146,19 +148,35 @@ struct PlanView: View {
             if let p = store.state.plan {
                 if p.on {
                     Section { WeekCard().listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+                    if let x = store.state.paydays(1).first, x.net > 0 { Section("Reparto de la nómina") { PaySplit(pay: current(x)) } }
+                    if let g = store.state.progress() { Section("Cómo vas") { progress(g) } }
+                }
+                if p.on {
+                    let pays = store.state.paydays()
+                    Section("Mes a mes") { ForEach(pays) { payday($0) } }
                     let weeks = past(p)
                     if !weeks.isEmpty {
                         Section("Semanas anteriores") { ForEach(weeks) { row($0) } }
                     }
-                }
-                if p.on {
-                    let pays = store.state.paydays()
-                    Section("Cada nómina") { ForEach(pays) { payday($0) } }
                     Section("Avisos") {
                         Toggle("Lo que me queda cada día", isOn: $avisos)
                         if avisos {
                             DatePicker("Hora", selection: Binding(get: { Day.cal.date(bySettingHour: hora / 60, minute: hora % 60, second: 0, of: Date()) ?? Date() },
                                                                   set: { hora = Day.cal.component(.hour, from: $0) * 60 + Day.cal.component(.minute, from: $0) }), displayedComponents: .hourAndMinute)
+                            if allowed == false {
+                                Button { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } } label: {
+                                    Label("Permitir en Ajustes", systemImage: "bell.slash.fill").foregroundStyle(Color.negative)
+                                }
+                            } else {
+                                Button { Haptic.tap(); Task { await PlanAvisos.probar(store.state); await look() } } label: { Label("Probar ahora", systemImage: "bell.badge.fill") }
+                            }
+                            ForEach(pending.prefix(4)) { x in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(x.titulo).font(.subheadline.weight(.semibold))
+                                    Text(x.texto).font(.caption).foregroundStyle(.secondary)
+                                    Text(Day.header(Day.str(x.cuando)) + " · " + Day.time(x.cuando)).font(.caption2).foregroundStyle(.tertiary)
+                                }
+                            }
                         }
                     }
                 }
@@ -194,8 +212,10 @@ struct PlanView: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Listo") { typing = false }.bold() } }
-        .onChange(of: avisos) { _, v in PlanAvisos.on = v; PlanAvisos.programar(store.state); if v { Task { await PlanAvisos.pedir(store.state) } } }
-        .onChange(of: hora) { _, v in PlanAvisos.hora = v; PlanAvisos.programar(store.state) }
+        .onChange(of: avisos) { _, v in PlanAvisos.on = v; PlanAvisos.programar(store.state); Task { if v { await PlanAvisos.pedir(store.state) }; await look() } }
+        .onChange(of: hora) { _, v in PlanAvisos.hora = v; PlanAvisos.programar(store.state); Task { await look() } }
+        .task { await PlanAvisos.pedir(store.state); PlanAvisos.programar(store.state); await look() }
+        .onChange(of: store.state.plan) { _, _ in Task { try? await Task.sleep(nanoseconds: 800_000_000); await look() } }
         .onAppear { store.hideFAB = true }
         .onDisappear { store.hideFAB = false }
         .confirmationDialog("¿Seguro que quieres eliminar este tramo?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
@@ -207,6 +227,32 @@ struct PlanView: View {
     }
 
     // MARK: piezas
+
+    private func look() async {
+        try? await Task.sleep(nanoseconds: 300_000_000)   // lo que tarda el iPhone en guardarlos
+        pending = await PlanAvisos.pendientes(); allowed = await PlanAvisos.permitidos()
+    }
+    /// la nómina en la que estamos (o la primera, si aún no ha llegado)
+    private func current(_ first: AppState.Payday) -> AppState.Payday {
+        let limit = store.state.saving().map { Day.add($0.since, days: 5) } ?? Day.today
+        return store.state.paydays(24).last { $0.date <= limit } ?? first
+    }
+    private func progress(_ g: (real: Double, goal: Double, year: Double)) -> some View {
+        let ok = g.real >= g.goal - 0.5
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                AmountText(value: g.real, font: .title.weight(.bold), color: ok ? nil : .negative)
+                Spacer()
+                Text("de \(money(g.year)) en un año").font(.subheadline).foregroundStyle(.secondary)
+            }
+            ProgressBar(value: g.real / max(g.year, 0.01), color: ok ? .income : .negative, height: 12)
+            if g.goal > 0 {
+                Label(ok ? "Vas al día" : "Te faltan \(money(g.goal - g.real)) para ir al día", systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(ok ? Color.income : Color.negative)
+            }
+        }
+        .padding(.vertical, 4)
+    }
 
     /// una nómina: lo que se guarda y lo acumulado; al tocarla, el reparto entero
     private func payday(_ x: AppState.Payday) -> some View {
@@ -297,5 +343,50 @@ struct PlanView: View {
             if let i = store.state.home.firstIndex(where: { $0.id == "semana" }) { store.state.home.remove(at: i) }
             store.state.home.insert(HomeItem(id: "semana"), at: 0)
         }
+    }
+}
+
+/// en qué se va la nómina: una barra partida y su leyenda
+private struct PaySplit: View {
+    @Environment(Store.self) private var store
+    var pay: AppState.Payday
+
+    var body: some View {
+        let parts: [(String, Double, Color)] = [
+            ("Ahorro", pay.save - pay.funds, .income), ("Fondos", pay.funds, Color(hex: "#8cc2ff")),
+            ("Semanas", pay.weeks, .appAccent), ("Recibos y plazos", pay.bills, Color(hex: "#f6c850")),
+            ("Margen", max(0, pay.free), Color.primary.opacity(0.25)),
+        ].filter { $0.1 > 0.5 }
+        let total = max(parts.reduce(0) { $0 + $1.1 }, 0.01)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(Day.header(pay.date)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                Spacer()
+                AmountText(value: pay.net, font: .headline)
+            }
+            GeometryReader { g in
+                HStack(spacing: 3) {
+                    ForEach(parts, id: \.0) { p in
+                        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(p.2)
+                            .frame(width: max(4, (g.size.width - 3 * CGFloat(parts.count - 1)) * p.1 / total))
+                    }
+                }
+            }
+            .frame(height: 26)
+            ForEach(parts, id: \.0) { p in
+                HStack(spacing: 10) {
+                    Circle().fill(p.2).frame(width: 10, height: 10)
+                    Text(p.0).font(.subheadline)
+                    Spacer()
+                    Text("\(Int((p.1 / total * 100).rounded())) %").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    AmountText(value: p.1, font: .subheadline.weight(.semibold)).frame(minWidth: 84, alignment: .trailing)
+                }
+            }
+            if pay.free < -0.5 {
+                Label("Faltan \(store.hideAmounts ? "•••• €" : Money.eur(-pay.free))", systemImage: "exclamationmark.circle.fill")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.negative)
+            }
+        }
+        .padding(.vertical, 6)
     }
 }
