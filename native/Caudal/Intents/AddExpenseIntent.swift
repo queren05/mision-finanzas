@@ -43,7 +43,7 @@ struct AddNoticeIntent: AppIntent {
     }
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let store = Store.live ?? Store()
         let frase = store.apuntarAviso(titulo: titulo, mensaje: mensaje, cuenta: cuenta)
         // se manda ya al servidor, sin esperar más de unos segundos si no hay conexión
@@ -51,7 +51,7 @@ struct AddNoticeIntent: AppIntent {
         let tope = Task { try? await Task.sleep(nanoseconds: 6_000_000_000); envio.cancel() }
         await envio.value
         tope.cancel()
-        return withExtendedLifetime(store) { .result(dialog: "\(frase)") }
+        return withExtendedLifetime(store) { .result(value: frase) }
     }
 }
 

@@ -466,7 +466,11 @@ extension Store {
         switch r {
         case .nada: frase = "Nada que apuntar"
         case .repetido: frase = "Ya estaba apuntado"
-        case .duda: frase = "Sin entender"
+        case .duda:
+            frase = "Sin entender"
+            state.dudas.append(Duda(date: Day.str(ahora), time: Day.time(ahora), text: [titulo ?? "", mensaje].filter { !$0.isEmpty }.joined(separator: ". "), amount: Aviso.leer(titulo: titulo, mensaje: mensaje).importe))
+            saveNow()
+            PlanAvisos.ahora("No he podido apuntar un gasto", [titulo ?? "", mensaje].filter { !$0.isEmpty }.joined(separator: ". "), id: "aviso-duda")
         case .apuntado(var t):
             // un recibo fijo que iba a apuntarse estos días: cuenta como ese recibo y no se repite
             if t.type == .expense, let i = state.recurring.firstIndex(where: {
@@ -480,6 +484,10 @@ extension Store {
             save(t)
             saveNow()
             frase = resumen(t)
+            if PlanAvisos.cadaGasto {
+                let partes = frase.components(separatedBy: ". ")
+                PlanAvisos.ahora(partes[0], ([state.categories.first { $0.id == t.categoryId }?.name ?? (t.type == .transfer ? "Entre tus cuentas" : "Sin categoría")] + partes.dropFirst()).joined(separator: ". "), id: "aviso-gasto")
+            }
         }
         AvisosVistos.lista.insert(AvisoVisto(texto: [titulo ?? "", mensaje].filter { !$0.isEmpty }.joined(separator: "\n"), fecha: ahora, resultado: frase), at: 0)
         return frase

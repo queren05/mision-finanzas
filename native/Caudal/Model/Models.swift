@@ -298,6 +298,16 @@ struct DebtMove: Codable, Identifiable, Hashable {
     var total: Double? = nil
 }
 
+/// un aviso del banco que no se ha podido apuntar solo: se resuelve en el repaso
+struct Duda: Codable, Identifiable, Hashable {
+    var id: String = UUID().uuidString
+    var date: String
+    var time: String = "12:00"
+    var text: String
+    /// 0 si no se sabe o no está en euros
+    var amount: Double = 0
+}
+
 struct AppState: Codable {
     var version: Int = 3
     var seed: Int = 0
@@ -324,11 +334,13 @@ struct AppState: Codable {
     var payslips: [Payslip] = []
     /// plan de ahorro: tope a la semana y lo que se guarda de cada nómina
     var plan: SavingPlan? = nil
+    /// avisos por aclarar
+    var dudas: [Duda] = []
 
     init() {}
 
     // lee también los datos guardados por versiones anteriores (a las que les faltan campos nuevos)
-    enum CodingKeys: String, CodingKey { case version, seed, accounts, categories, txs, recurring, assets, goals, settings, quotes, snapshots, people, debts, companies, shifts, job, home, accountsStyle, payslips, plan }
+    enum CodingKeys: String, CodingKey { case version, seed, accounts, categories, txs, recurring, assets, goals, settings, quotes, snapshots, people, debts, companies, shifts, job, home, accountsStyle, payslips, plan, dudas }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 3
@@ -344,6 +356,7 @@ struct AppState: Codable {
         snapshots = try c.decodeIfPresent([Snapshot].self, forKey: .snapshots) ?? []
         people = try c.decodeIfPresent([Person].self, forKey: .people) ?? []
         debts = try c.decodeIfPresent([DebtMove].self, forKey: .debts) ?? []
+        dudas = try c.decodeIfPresent([Duda].self, forKey: .dudas) ?? []
         companies = try c.decodeIfPresent([Company].self, forKey: .companies) ?? []
         shifts = try c.decodeIfPresent([Shift].self, forKey: .shifts) ?? []
         job = (try? c.decodeIfPresent(Job.self, forKey: .job)) ?? nil

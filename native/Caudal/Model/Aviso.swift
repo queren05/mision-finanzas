@@ -18,7 +18,11 @@ struct Aviso: Equatable {
         // no ha salido dinero: pagos rechazados, peticiones, códigos
         if hay(["rechazad", "denegad", "fallid", "insuficiente", "no se ha podido", "no se pudo", "no hemos podido", "declined", "failed",
                 "te pide", "te ha pedido", "te solicita", "ha solicitado", "solicitud de", "requested", "codigo de"]) { return Aviso(tipo: .ignorar) }
-        guard let (importe, signo, r) = dinero(todo) else { return Aviso(tipo: .ignorar) }
+        guard let (importe, signo, r) = dinero(todo) else {
+            // un pago en otra moneda: no se sabe cuánto es en euros, pero no se puede perder
+            let otra = todo.range(of: "[$£¥]\\s?\\d|\\d\\s?[$£¥]|\\b(USD|GBP|JPY|CHF|SEK|NOK|DKK|PLN|CZK|HUF|RON|TRY|MAD)\\b|\\d\\s?(zł|kr|Kč|Ft|lei)", options: .regularExpression) != nil
+            return Aviso(tipo: otra && hay(["pagaste", "has pagado", "has gastado", "gastaste", "pago de", "compra de", "spent", "paid"]) ? .duda : .ignorar)
+        }
 
         let entra = hay(["has recibido", "recibiste", "recibido", "recibes", "te ha enviado", "te envio", "te ha mandado", "te ha pagado", "te ha hecho un bizum",
                          "bizum de", "has anadido", "se han anadido", "se ha anadido", "anadiste", "recarga", "ingreso", "received", "sent you"])

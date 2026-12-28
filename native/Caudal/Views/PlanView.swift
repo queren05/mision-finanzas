@@ -140,6 +140,7 @@ struct PlanView: View {
     @Environment(Store.self) private var store
     @State private var pendingDelete: Int? = nil
     @State private var avisos = PlanAvisos.on
+    @State private var cada = PlanAvisos.cadaGasto
     @State private var hora = PlanAvisos.hora
     @State private var openPay: String? = nil
     @State private var pending: [PlanAvisos.Pendiente] = []
@@ -162,7 +163,8 @@ struct PlanView: View {
                         Section("Semanas anteriores") { ForEach(weeks) { row($0) } }
                     }
                     Section("Avisos") {
-                        Toggle("Lo que me queda cada día", isOn: $avisos)
+                        Toggle("Repaso cada noche", isOn: $avisos)
+                        Toggle("Cada gasto que se apunte solo", isOn: $cada)
                         if avisos {
                             DatePicker("Hora", selection: Binding(get: { Day.cal.date(bySettingHour: hora / 60, minute: hora % 60, second: 0, of: Date()) ?? Date() },
                                                                   set: { hora = Day.cal.component(.hour, from: $0) * 60 + Day.cal.component(.minute, from: $0) }), displayedComponents: .hourAndMinute)
@@ -216,6 +218,7 @@ struct PlanView: View {
         .scrollDismissesKeyboard(.interactively)
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Listo") { typing = false }.bold() } }
         .onChange(of: avisos) { _, v in PlanAvisos.on = v; PlanAvisos.programar(store.state); Task { if v { await PlanAvisos.pedir(store.state) }; await look() } }
+        .onChange(of: cada) { _, v in PlanAvisos.cadaGasto = v }
         .onChange(of: hora) { _, v in PlanAvisos.hora = v; PlanAvisos.programar(store.state); Task { await look() } }
         .task { await PlanAvisos.pedir(store.state); PlanAvisos.programar(store.state); await look() }
         .onChange(of: store.state.plan) { _, _ in Task { try? await Task.sleep(nanoseconds: 800_000_000); await look() } }

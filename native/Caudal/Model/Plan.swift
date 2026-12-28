@@ -192,32 +192,50 @@ extension AppState {
 
     /// lo que se avisará los próximos días si no se gasta nada más (se rehace con cada gasto)
     func planNotices(today: String, hour: Int, minute: Int, eur: (Double) -> String) -> [PlanNotice] {
-        guard let p = plan, p.on else { return [] }
         var out: [PlanNotice] = []
         for k in 0..<14 {
             let d = Day.add(today, days: k)
-            guard d >= p.start, let w = week(of: d, today: d) else { continue }
-            if d == w.start || d == p.start {
-                out.append(.init(id: "plan-lunes-" + d, date: d, hour: 9, minute: 0, title: "Semana nueva: \(eur(w.budget))", body: "Son \(eur(w.budget / Double(w.daysLeft))) al día."))
+            var partes: [String] = []
+            // lo apuntado solo se sabe de hoy; para los demás días no se inventa nada
+            if k == 0 {
+                let g = txs.filter { $0.date == d && $0.type == .expense && !$0.excluded }
+                if !g.isEmpty { partes.append("\(g.count) \(g.count == 1 ? "gasto" : "gastos"), \(eur(g.reduce(0) { $0 + $1.amount })).") }
             }
-            let t: String, b: String
-            if d == w.end {
-                t = w.left >= 0 ? "Semana conseguida" : "Esta semana te has pasado \(eur(-w.left))"
-                b = w.left >= 0 ? "Te sobran \(eur(w.left)). Al ahorro." : "Mañana empiezas de cero."
-            } else if w.left < 0 {
-                t = "Te has pasado \(eur(-w.left))"; b = "El lunes vuelves a empezar."
-            } else {
-                t = "Te quedan \(eur(w.left)) esta semana"
-                b = w.daysLeft == 2 ? "Solo falta mañana." : "Para \(w.daysLeft - 1) días: \(eur(w.left / Double(max(1, w.daysLeft - 1)))) al día."
+            if !dudas.isEmpty { partes.append(dudas.count == 1 ? "Queda 1 por aclarar." : "Quedan \(dudas.count) por aclarar.") }
+            if let p = plan, p.on, d >= p.start, let w = week(of: d, today: d) {
+                if d == w.start || d == p.start {
+                    out.append(.init(id: "plan-lunes-" + d, date: d, hour: 9, minute: 0, title: "Semana nueva: \(eur(w.budget))", body: "Son \(eur(w.budget / Double(w.daysLeft))) al día."))
+                }
+                if d == w.end { partes.append(w.left >= 0 ? "Semana conseguida: te sobran \(eur(w.left))." : "Esta semana te has pasado \(eur(-w.left)).") }
+                else if w.left < 0 { partes.append("Te has pasado \(eur(-w.left)) esta semana.") }
+                else { partes.append("Te quedan \(eur(w.left)) esta semana.") }
             }
-            out.append(.init(id: "plan-dia-" + d, date: d, hour: hour, minute: minute, title: t, body: b))
+            out.append(.init(id: "plan-dia-" + d, date: d, hour: hour, minute: minute, title: "¿Repasas los gastos de hoy?",
+                             body: partes.isEmpty ? "Mira si falta alguno y si están en su categoría." : partes.joined(separator: " ")))
         }
+        guard let p = plan, p.on else { return out }
         let nombre = { (id: String) in accounts.first { $0.id == id }?.name ?? "la cuenta" }
         for x in paydays(24) where x.date >= today && x.date <= Day.add(today, days: 62) {
             out.append(.init(id: "plan-nomina-" + x.date, date: x.date, hour: 11, minute: 0, title: "Día de cobro",
                              body: x.net > 0 ? "Deja \(eur(x.save)) en \(nombre(p.saveId)) y pasa \(eur(x.net - x.save)) a \(nombre(p.spendId))." : "Deja \(eur(x.save)) en \(nombre(p.saveId))."))
         }
         return out
+    }
+
+    // MARK: devoluciones
+
+    /// gastos de los que puede venir ese dinero: del último mes y de ese importe o más
+    func devolubles(_ i: Tx) -> [Tx] {
+        txs.filter { $0.type == .expense && $0.amount >= i.amount - 0.005 && $0.date <= i.date && $0.date >= Day.add(i.date, days: -31) }.sorted { $0.sortKey > $1.sortKey }
+    }
+    /// te devuelven tu parte: el gasto se queda en lo que te ha costado a ti y el ingreso desaparece
+    mutating func devolver(_ ingreso: String, de gasto: String, eur: (Double) -> String) {
+        guard ingreso != gasto, let i = txs.first(where: { $0.id == ingreso && $0.type == .income }), let k = txs.firstIndex(where: { $0.id == gasto && $0.type == .expense }), txs[k].amount >= i.amount - 0.005 else { return }
+        let antes = txs[k].amount, quien = i.title.isEmpty ? "Te devolvieron" : i.title + " te devolvió"
+        let n = "Gastaste \(eur(antes)). \(quien) \(eur(i.amount)) (\(Day.shortLabel(i.date)))"
+        txs[k].amount = max(0, ((antes - i.amount) * 100).rounded() / 100)
+        txs[k].note = txs[k].note.isEmpty || txs[k].note == "Apuntado solo" ? n : txs[k].note + ". " + n
+        txs.removeAll { $0.id == ingreso }
     }
 
     // MARK: categoría automática

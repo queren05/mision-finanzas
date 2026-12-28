@@ -14,9 +14,24 @@ enum PlanAvisos {
         set { d.set(newValue, forKey: "plan-hora") }
     }
 
+    /// avisar también cada vez que se apunta un gasto solo
+    static var cadaGasto: Bool {
+        get { d.bool(forKey: "avisos-cada-gasto") }
+        set { d.set(newValue, forKey: "avisos-cada-gasto") }
+    }
+    /// el último día repasado: esa noche ya no se avisa
+    static var repasado: String {
+        get { d.string(forKey: "avisos-repasado") ?? "" }
+        set { d.set(newValue, forKey: "avisos-repasado") }
+    }
+    /// uno al momento, con el icono de Caudal
+    static func ahora(_ t: String, _ b: String, id: String) {
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id + "-" + UUID().uuidString, content: texto(t, b), trigger: nil))
+    }
+
     /// pide permiso la primera vez que hay plan
     static func pedir(_ st: AppState) async {
-        guard on, st.plan?.on == true, !ProcessInfo.processInfo.arguments.contains("-tab"), !ProcessInfo.processInfo.arguments.contains("-portfolio") else { return }
+        guard on, !ProcessInfo.processInfo.arguments.contains("-tab"), !ProcessInfo.processInfo.arguments.contains("-portfolio") else { return }
         let c = UNUserNotificationCenter.current()
         guard await c.notificationSettings().authorizationStatus == .notDetermined else { return }
         if (try? await c.requestAuthorization(options: [.alert, .sound])) == true { programar(st) }
@@ -52,7 +67,7 @@ enum PlanAvisos {
         let avisos = on ? st.planNotices(today: Day.today, hour: hora / 60, minute: hora % 60, eur: Money.eur) : []
         let ahora = Date()
         var nuevos: [UNNotificationRequest] = []
-        for a in avisos {
+        for a in avisos where !(a.id == "plan-dia-" + Day.today && repasado == Day.today && st.dudas.isEmpty) {
             var f = Day.cal.dateComponents([.year, .month, .day], from: Day.date(a.date))
             f.hour = a.hour; f.minute = a.minute
             guard let cuando = Day.cal.date(from: f), cuando > ahora else { continue }

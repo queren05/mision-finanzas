@@ -88,7 +88,9 @@ final class AvisosDelegado: NSObject, UNUserNotificationCenterDelegate {
     static let shared = AvisosDelegado()
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound, .list] }
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let u = URL(string: "caudal://tab/plan") else { return }
+        let id = response.notification.request.identifier
+        let repaso = ["plan-dia", "aviso-duda", "aviso-gasto"].contains { id.hasPrefix($0) }
+        guard let u = URL(string: repaso ? "caudal://repaso" : "caudal://tab/plan") else { return }
         _ = await MainActor.run { UIApplication.shared.open(u) }
     }
 }

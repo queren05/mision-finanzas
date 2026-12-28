@@ -50,6 +50,7 @@ struct RootView: View {
     /// pantallas que no están en la barra (desde un widget)
     @State fileprivate var suelta: MainTab? = nil
     @State private var plan = false
+    @State private var repaso = false
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -115,12 +116,14 @@ struct RootView: View {
         }
         .sheet(isPresented: $newTx) { TxEditor(original: nil) }
         .sheet(item: $suelta) { TabScreen(tab: $0) }
+        .sheet(isPresented: $repaso) { RepasoView() }
         .sheet(isPresented: $plan) { NavigationStack { PlanView() } }
         // al tocar un widget: caudal://nuevo · caudal://tab/txs|invest|debts|home|more
         .onOpenURL { url in
             switch url.host {
             case "nuevo":
                 newTx = true
+            case "repaso": repaso = true
             case "tab":
                 let t = url.pathComponents.filter { $0 != "/" }.first ?? "home"
                 switch t {
@@ -149,6 +152,7 @@ struct RootView: View {
                 }
             }
             if args.contains("-new") { newTx = true }
+            if args.contains("-repaso") { store.state.dudas = [Duda(date: Day.today, time: "18:20", text: "Pagaste 12 $ en Steam")]; repaso = true }
             if args.contains("-widgets") { tab = .more }
             if args.contains("-lookdemo") {   // (solo para las capturas del simulador)
                 store.state.settings.background = "agua"

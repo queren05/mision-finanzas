@@ -83,10 +83,10 @@ do {
     igual("tocaba", n.progress(today: "2027-01-08")!.goal, 660)
     n.txs = []
     let a = n.planNotices(today: "2027-01-04", hour: 21, minute: 0) { "\(Int($0.rounded())) €" }
-    igual("aviso de hoy", a.first { $0.id == "plan-dia-2027-01-04" }!.title, "Te quedan 150 € esta semana")
+    igual("aviso de hoy", a.first { $0.id == "plan-dia-2027-01-04" }!.body, "Te quedan 150 € esta semana.")
     igual("lunes", a.filter { $0.id.hasPrefix("plan-lunes") }.map(\.date), ["2027-01-04", "2027-01-11"])
     igual("dos semanas", a.filter { $0.id.hasPrefix("plan-dia") }.count, 14)
-    igual("domingo", a.first { $0.id == "plan-dia-2027-01-10" }!.title, "Semana conseguida")
+    igual("domingo", a.first { $0.id == "plan-dia-2027-01-10" }!.body.hasPrefix("Semana conseguida"), true)
     igual("cobro", a.filter { $0.id.hasPrefix("plan-nomina") }.map(\.date), ["2027-01-30", "2027-02-28"])
     igual("ids distintos", Set(a.map(\.id)).count, a.count)
 }
@@ -111,6 +111,24 @@ igual("repetido", mov("Yu Chen", "Has pagado 2 € en Yu Chen", "2027-01-08", "1
 igual("otro igual más tarde", mov("Yu Chen", "Has pagado 2 € en Yu Chen", "2027-01-08", "14:03") == .repetido, false)
 igual("recibo fijo", mov("Bambu", "Has pagado 119,66 € en Bambu", "2027-01-07"), .repetido)
 igual("rechazado", mov("Amazon", "Pago rechazado de 24,79 €"), .nada)
+
+// repaso, dudas y devoluciones
+prueba("Steam", "Pagaste 12 $ en Steam", .duda)
+prueba("Revolut", "Gana hasta 200 $ invitando a tus amigos", .ignorar)
+prueba("Revolut", "Has pagado 15,20 € (17,90 $) en Steam", .gasto, 15.2, "Steam")
+do {
+    var x = AppState(); let e = { (v: Double) in "\(v) €" }
+    igual("sin plan también avisa", x.planNotices(today: "2027-01-04", hour: 21, minute: 0, eur: e).map(\.title).first, "¿Repasas los gastos de hoy?")
+    x.txs = [Tx(id: "g", type: .expense, amount: 26.58, accountId: "r", date: "2026-12-18", title: "Papa John's", note: "Apuntado solo"), Tx(id: "p", type: .expense, amount: 5, accountId: "r", date: "2026-12-20"), Tx(id: "i", type: .income, amount: 13.29, accountId: "r", date: "2026-12-28", title: "Noelia")]
+    x.dudas = [Duda(date: "2026-12-28", text: "Pagaste 12 $")]
+    igual("cuerpo", x.planNotices(today: "2026-12-20", hour: 21, minute: 0, eur: e)[0].body, "1 gasto, 5.0 €. Queda 1 por aclarar.")
+    igual("candidatos", x.devolubles(x.txs[2]).map(\.id), ["g"])
+    let antes = x.txs[2].amount - x.txs[0].amount
+    x.devolver("i", de: "p", eur: e); igual("no cabe", x.txs.count, 3)
+    x.devolver("i", de: "g", eur: e)
+    igual("neto", x.txs[0].amount, 13.29); igual("ingreso fuera", x.txs.count, 2); igual("mismo saldo", abs(-x.txs[0].amount - antes) < 0.001, true)
+    let y = try! JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(x)); igual("dudas guardadas", y.dudas, x.dudas)
+}
 
 // el plan se guarda y se lee, y los datos antiguos sin plan también
 let copia = try! JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(st))
