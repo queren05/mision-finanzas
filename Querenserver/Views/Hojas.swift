@@ -70,7 +70,7 @@ struct HojaGuardado: View {
     @Environment(Casa.self) private var casa
     @Environment(\.dismiss) private var cierra
     var x: Guardado
-    @State private var f: Ficha?; @State private var previa: Previa?; @State private var no: String?
+    @State private var f: Ficha?; @State private var previa: Previa?; @State private var no: String?; @State private var sueltas = false
     var body: some View {
         Hoja(fondo: f?.fondo, titulo: f?.titulo ?? x.titulo, sub: Txt.junta(x.ano, (f?.generos ?? []).prefix(2).joined(separator: ", "))) {
             Datos(l: [Dato(t: "Ocupa", v: x.gb > 0 ? Txt.gb(x.gb) : "Nada"), Dato(t: "La ha visto", v: x.vista.isEmpty ? "Nadie" : Txt.cuantos(x.vista.count, "persona", "personas")), Dato(t: "Añadida", v: Dia.corto(x.alta))]).tarjeta()
@@ -78,10 +78,12 @@ struct HojaGuardado: View {
             if let s = f?.sinopsis, !s.isEmpty { Text(s).lineSpacing(3) }
             if x.app == "carpeta" { Text("No la lleva Sonarr. Para borrarla, pídeselo a Claude.").font(.subheadline).foregroundStyle(Color.ojo) }
             else {
+                if x.app == "sonarr" && x.gb > 0 { Button("Borrar temporadas") { Toque.suave(); sueltas = true }.buttonStyle(Grande(tipo: 1)) }
                 Espera { await mira() } label: { Label(x.gb > 0 ? "Borrar del servidor" : "Dejar de buscarla", systemImage: "trash") }.buttonStyle(Grande(tipo: 2))
             }
         }
         .task { if let t = x.tmdb, !Casa.demo { f = try? await casa.pide("/api/ficha?tipo=\(x.app == "radarr" ? "movie" : "tv")&id=\(t)") } }
+        .sheet(isPresented: $sueltas) { HojaSueltas(x: x) { cierra() } }
         .alert("Ahora no", isPresented: Binding(get: { no != nil }, set: { if !$0 { no = nil } })) { Button("Vale") {} } message: { Text(no ?? "") }
         .alert(previa.map { ($0.gb > 0 ? "¿Borrar " : "¿Quitar ") + $0.titulo + "?" } ?? "", isPresented: Binding(get: { previa != nil }, set: { if !$0 { previa = nil } }), presenting: previa) { p in
             Button(p.gb > 0 ? "Borrar" : "Quitar", role: .destructive) { Task { if await casa.orden("borrar", ["app": x.app, "id": x.id, "titulo": p.titulo]) { cierra() } } }
@@ -93,6 +95,48 @@ struct HojaGuardado: View {
             let p: Previa = try await casa.pide("/api/previa?app=\(x.app)&id=\(x.id)")
             if p.bajando { no = "\(p.titulo) se está bajando. Espera a que acabe." }
             else if p.bloqueado { no = "\(p.titulo) se está compartiendo y el tracker lo exige. Podrás borrarla en \(Txt.cuantos(Int(p.faltan_dias.rounded(.up)), "día", "días"))." }
+            else { previa = p }
+        } catch is CancellationError {} catch { no = error.localizedDescription }
+    }
+}
+
+/// borrar temporadas sueltas: lo demás de la serie se queda y lo borrado no se vuelve a bajar solo
+struct HojaSueltas: View {
+    @Environment(Casa.self) private var casa
+    @Environment(\.dismiss) private var cierra
+    var x: Guardado; var hecho: () -> Void
+    @State private var l: [Guardada]?; @State private var si: Set<Int> = []; @State private var previa: Previa?; @State private var no: String?
+    private var gb: Double { (l ?? []).filter { si.contains($0.n) }.reduce(0) { $0 + $1.gb } }
+    private var cuales: String { let t = si.sorted().map(String.init); return si == [0] ? "los especiales" : t.count == 1 ? "la temporada " + t[0] : "las temporadas " + t.dropLast().joined(separator: ", ") + " y " + (t.last ?? "") }
+    var body: some View {
+        Hoja(titulo: x.titulo) {
+            if let l {
+                Filas(l, id: \.id, sangria: 0) { t in
+                    Button { Toque.elige(); if si.contains(t.n) { si.remove(t.n) } else { si.insert(t.n) } } label: {
+                        HStack { VStack(alignment: .leading, spacing: 2) { Text(t.n == 0 ? "Especiales" : "Temporada \(t.n)").font(.headline); Text(Txt.junta(Txt.cuantos(t.caps, "capítulo", "capítulos"), Txt.gb(t.gb))).font(.subheadline).foregroundStyle(.secondary) }; Spacer()
+                            Image(systemName: si.contains(t.n) ? "checkmark.circle.fill" : "circle").contentTransition(.symbolEffect(.replace)).font(.title2).foregroundStyle(si.contains(t.n) ? Color.acento : Color.secondary) }.contentShape(Rectangle())
+                    }.buttonStyle(Toca()).accessibilityAddTraits(si.contains(t.n) ? .isSelected : [])
+                }
+                Espera { await mira() } label: { Text(si.isEmpty ? "Elige alguna" : "Borrar " + Txt.cuantos(si.count, "temporada", "temporadas") + ", " + Txt.gb(gb)) }.buttonStyle(Grande(tipo: 2)).disabled(si.isEmpty)
+            } else { ProgressView().frame(maxWidth: .infinity) }
+        }
+        .task { if Casa.demo { l = (1...11).map { Guardada(n: $0, gb: 13.4, caps: 12) }; return }
+            do { l = try await casa.pide("/api/guardadas?id=\(x.id)") } catch is CancellationError {} catch { casa.aviso = error.localizedDescription; cierra() } }
+        .alert("Ahora no", isPresented: Binding(get: { no != nil }, set: { if !$0 { no = nil } })) { Button("Vale") {} } message: { Text(no ?? "") }
+        .alert("¿Borrar \(cuales)?", isPresented: Binding(get: { previa != nil }, set: { if !$0 { previa = nil } }), presenting: previa) { p in
+            Button("Borrar", role: .destructive) { Task { if await casa.orden("borrar_temporadas", ["id": x.id, "titulo": p.titulo, "temporadas": si.sorted()]) { cierra(); hecho() } } }
+            Button("Cancelar", role: .cancel) {}
+        } message: { p in Text(aviso(p)) }
+    }
+    private func aviso(_ p: Previa) -> String {
+        let m = (p.a_medias ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key) va por la \($0.value) y no la ha acabado. " }.joined()
+        return m + "No se puede deshacer y no se volverán a bajar solas. Ganas \(Txt.gb(p.gb))." + (p.compartidos > 0 ? " Vienen en un pack con otras, así que parte del espacio no se libera." : "")
+    }
+    private func mira() async {
+        do {
+            let p: Previa = try await casa.pide("/api/previa?app=sonarr&id=\(x.id)&t=" + si.sorted().map(String.init).joined(separator: ","))
+            if p.bajando { no = "Se está bajando. Espera a que acabe." }
+            else if p.bloqueado { no = "Se está compartiendo y el tracker lo exige. Podrás borrarla en \(Txt.cuantos(Int(p.faltan_dias.rounded(.up)), "día", "días"))." }
             else { previa = p }
         } catch is CancellationError {} catch { no = error.localizedDescription }
     }

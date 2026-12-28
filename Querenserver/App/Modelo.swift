@@ -51,7 +51,8 @@ struct Guardado: Decodable, Identifiable, Hashable {
 struct Ficha: Decodable { var titulo: String?; var ano: String?; var cartel: String?; var fondo: String?; var sinopsis: String?; var nota: Double?; var generos: [String]?; var min: Int?; var temporadas: Int?; var estado: Int?; var perfil: Int? }
 struct Perfil: Codable, Identifiable { var id: Int; var n: String; var q: String; var tipos: [String] }
 struct Temporada: Decodable, Identifiable { var n: Int; var caps: Int; var ano: String; var estado: Int; var id: Int { n } }
-struct Previa: Decodable { var titulo: String; var gb: Double; var compartidos: Int; var bloqueado: Bool; var bajando: Bool; var faltan_dias: Double }
+struct Previa: Decodable { var titulo: String; var gb: Double; var compartidos: Int; var bloqueado: Bool; var bajando: Bool; var faltan_dias: Double; var a_medias: [String: Int]? }
+struct Guardada: Decodable, Identifiable { var n: Int; var gb: Double; var caps: Int; var id: Int { n } }
 struct Subida: Decodable, Identifiable { var hash: String; var nombre: String; var gb: Double; var videos: Int; var donde: String; var tipo: String; var buscar: String; var ano: String; var ya: Bool; var cabe: Bool; var libre: Double; var id: String { hash } }
 /// Jellyseerr o Jellyfin, sin salir de la app
 struct Web: Identifiable { var puerto: Int; var id: Int { puerto }; var url: URL { URL(string: "http://\(Servidor.fuera):\(puerto)")! } }
