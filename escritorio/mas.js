@@ -65,12 +65,12 @@ const More = {
     };
   },
   recurring() {
-    const monthly = S.recurring.filter((r) => r.active).reduce((s, r) => s + (r.freq === "monthly" ? r.amount : r.freq === "weekly" ? (r.amount * 52) / 12 : r.amount / 12), 0);
+    const monthly = S.recurring.filter((r) => r.active && !r.until).reduce((s, r) => s + (r.freq === "monthly" ? r.amount : r.freq === "weekly" ? (r.amount * 52) / 12 : r.amount / 12), 0);
     const FREQ = { weekly: "Cada semana", monthly: "Cada mes", yearly: "Cada año" };
     return {
       title: "Recurrentes",
       body: `<div class="card row"><b class="grow">Fijo al mes</b><b>${Money.eur(monthly)}</b></div><div style="height:18px"></div>
-        <div class="list">${S.recurring.map((r) => `<div class="li"><div class="row" style="padding:10px 0"><span class="grow"><b style="display:block" class="${r.active ? "" : "sec"}">${esc(r.name)}</b><span class="sec" style="font-size:12px">${FREQ[r.freq]} · próximo ${Day.header(r.next).toLowerCase()}</span></span><b class="num">${Money.eur(r.amount)}</b></div>
+        <div class="list">${S.recurring.map((r) => `<div class="li"><div class="row" style="padding:10px 0"><span class="grow"><b style="display:block" class="${r.active ? "" : "sec"}">${esc(r.name)}</b><span class="sec" style="font-size:12px">${(r.until ? "A plazos, hasta el " + Day.header(r.until) : FREQ[r.freq])} · próximo ${Day.header(r.next).toLowerCase()}</span></span><b class="num">${Money.eur(r.amount)}</b></div>
           <div class="acts"><button data-act="toggleRecurring" data-arg="${r.id}" title="${r.active ? "Pausar" : "Reanudar"}">${r.active ? "❚❚" : "▶"}</button><button class="del" data-act="askDelRecurring" data-arg="${r.id}">${ic("trash-2")}</button></div></div>`).join("")}</div>`,
     };
   },

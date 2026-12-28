@@ -124,6 +124,8 @@ struct Recurring: Codable, Identifiable, Hashable {
     /// próxima fecha yyyy-MM-dd
     var next: String
     var active: Bool = true
+    /// último pago (compras a plazos): después se para solo
+    var until: String? = nil
 }
 
 enum OpSide: String, Codable, CaseIterable, Identifiable {

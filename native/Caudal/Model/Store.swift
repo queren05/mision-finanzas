@@ -329,6 +329,7 @@ final class Store {
                     state.txs.append(Tx(type: type, amount: r.amount, accountId: r.accountId, toAccountId: r.toAccountId, categoryId: r.categoryId, date: r.next, time: "08:00", title: r.name, recurringId: r.id))
                 }
                 r.next = nextDate(r, after: r.next)
+                if let u = r.until, r.next > u { r.active = false; break }
             }
             state.recurring[i] = r
         }
@@ -340,7 +341,7 @@ final class Store {
         var out: [Upcoming] = []
         for r in state.recurring where r.active {
             var d = r.next; var n = 0
-            while d <= end && n < 10 { out.append(Upcoming(r: r, date: d)); d = nextDate(r, after: d); n += 1 }
+            while d <= end && d <= (r.until ?? d) && n < 10 { out.append(Upcoming(r: r, date: d)); d = nextDate(r, after: d); n += 1 }
         }
         return out.sorted { $0.date < $1.date }
     }
@@ -463,6 +464,7 @@ extension Store {
                 t.recurringId = state.recurring[i].id
                 t.categoryId = state.recurring[i].categoryId ?? t.categoryId
                 state.recurring[i].next = nextDate(state.recurring[i], after: state.recurring[i].next)
+                if let u = state.recurring[i].until, state.recurring[i].next > u { state.recurring[i].active = false }
             }
             save(t)
             saveNow()

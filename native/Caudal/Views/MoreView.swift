@@ -413,7 +413,7 @@ struct RecurringList: View {
     @State private var pendingDelete: Recurring? = nil
     @State private var askDelete = false
     var body: some View {
-        let monthly = store.state.recurring.filter { $0.active }.reduce(0.0) { acc, r in
+        let monthly = store.state.recurring.filter { $0.active && $0.until == nil }.reduce(0.0) { acc, r in
             acc + (r.freq == .monthly ? r.amount : r.freq == .weekly ? r.amount * 52 / 12 : r.amount / 12)
         }
         List {
@@ -423,7 +423,7 @@ struct RecurringList: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(r.name).font(.body.weight(.semibold)).foregroundStyle(r.active ? .primary : .secondary)
-                            Text("\(r.freq.label) · próximo \(Day.header(r.next))").font(.caption).foregroundStyle(.secondary)
+                            Text(r.until.map { !r.active ? "Terminado" : r.next >= $0 ? "Último pago \(Day.header(r.next))" : "Próximo \(Day.header(r.next)) · hasta \(Day.header($0))" } ?? "\(r.freq.label) · próximo \(Day.header(r.next))").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Text(Money.eur(r.amount)).monospacedDigit()
@@ -487,6 +487,10 @@ struct RecurringEditor: View {
                     Picker("Frecuencia", selection: $r.freq) { ForEach(Freq.allCases) { Text($0.label).tag($0) } }
                     DatePicker("Próximo cargo", selection: $next, displayedComponents: .date)
                     Toggle("Activo", isOn: $r.active)
+                    Toggle("Tiene último pago", isOn: Binding(get: { r.until != nil }, set: { v in withAnimation { r.until = v ? Day.str(next) : nil } }))
+                    if let u = r.until {
+                        DatePicker("Último pago", selection: Binding(get: { Day.date(u) }, set: { r.until = Day.str($0) }), displayedComponents: .date)
+                    }
                 }
             }
             .navigationTitle(original == nil ? "Nuevo recurrente" : "Editar recurrente")

@@ -123,7 +123,8 @@ enum Seed {
         if s.seed < 15, s.plan == nil, ["a_revolut", "a_tr"].allSatisfy({ id in s.accounts.contains { $0.id == id } }) {
             // Dic 2026: plan de ahorro de 2027 (tope semanal en Revolut; el resto de la nómina se queda en Trade Republic)
             s.plan = SavingPlan(start: "2026-12-30", spendId: "a_revolut", saveId: "a_tr",
-                                steps: [.init(from: "2026-12-30", weekly: 150, monthly: 660), .init(from: "2027-02-01", weekly: 125, monthly: 770)])
+                                steps: [.init(from: "2026-12-30", weekly: 150, monthly: 560), .init(from: "2027-02-01", weekly: 125, monthly: 860),
+                                        .init(from: "2027-03-01", weekly: 125, monthly: 890)])
             s.home.removeAll { $0.id == "semana" }
             s.home.insert(HomeItem(id: "semana"), at: 0)
         }
