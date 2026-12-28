@@ -1,0 +1,57 @@
+import Foundation
+// sh rumbo/Tests/probar.sh
+var fallos = 0
+func igual<T: Equatable>(_ q: String, _ a: T, _ b: T) { if a != b { fallos += 1; print("FALLO: \(q): sale \(a), esperado \(b)") } }
+func g(_ t: String) -> Workout { GymParser.parse(t, date: "2027-01-05", weight: 75) }
+func ej(_ w: Workout) -> [String] { w.items.map { e in "\(e.name) \(e.sets)x\(e.reps) \(e.kg) \(e.minutes) \(e.km)" } }
+igual("normal", ej(g("Press banca 4x10 con 40 kg, sentadilla 3 series de 12 a 60 kg y 20 min de cinta")), ["Press banca 4x10 40.0 0.0 0.0", "Sentadilla 3x12 60.0 0.0 0.0", "Cinta (andar) 0x0 0.0 20.0 0.0"])
+igual("decimales", ej(g("curl martillo 3x12 con 12,5")), ["Curl martillo 3x12 12.5 0.0 0.0"])
+igual("palabras", ej(g("He hecho cuatro series de diez de jalón al pecho con 45 kilos")), ["Jalón al pecho 4x10 45.0 0.0 0.0"])
+igual("suelto", ej(g("Hoy pecho: banca, 4x8 con 50. Luego corrí... correr 5 km en 30 min")).count, 2)
+igual("correr", g("correr 5 km en 30 minutos").kcal, 375)
+igual("una hora", g("una hora de gym, prensa 4x12 100kg").minutes, 60)
+igual("rumano", ej(g("peso muerto rumano 3x10 60kg")), ["Peso muerto rumano 3x10 60.0 0.0 0.0"])
+igual("desconocido", ej(g("Pullover 3x12 con 20 kg")), ["Pullover 3x12 20.0 0.0 0.0"])
+igual("y con números", ej(g("dominadas 3x8 y fondos 3x10")).count, 2)
+igual("vacío", g("me duele todo").items.count, 0)
+igual("vacío kcal", g("me duele todo").kcal, 0)
+var a = g("press banca 4x10 40kg"); a.date = "2027-01-01"; let b = g("press banca 4x10 42,5kg")
+igual("récord", [a, b].change(b.items[0], before: b)?.text, "Récord")
+let c0 = g("press banca 4x10 37,5kg"); igual("menos", [a, c0].change(c0.items[0], before: c0)?.text, "−2,5 kg")
+igual("primera vez", [a].change(a.items[0], before: a) == nil, true)
+
+// rachas
+var y = YearState(); let nada: (String) -> Bool? = { _ in nil }
+let food = y.metas[2], daily = Meta(id: "x", name: "X", icon: "", color: "")
+for d in 1...10 { y.set("x", String(format: "2027-01-%02d", d), true) }
+igual("racha", y.streak(daily, today: "2027-01-10", smoke: nada), 10)
+igual("hoy sin decir", y.streak(daily, today: "2027-01-11", smoke: nada), 10)
+y.set("x", "2027-01-05", false); igual("perdona uno", y.streak(daily, today: "2027-01-10", smoke: nada), 9)
+y.set("x", "2027-01-08", false); igual("dos no", y.streak(daily, today: "2027-01-10", smoke: nada), 2 + 2)
+igual("hoy no", { y.set("x", "2027-01-11", false); return y.streak(daily, today: "2027-01-11", smoke: nada) }(), 0)
+for d in [4, 5, 6, 7, 8, 11, 12, 13, 14, 15] { y.set("food", String(format: "2027-01-%02d", d), true) }
+igual("semanas", y.streak(food, today: "2027-01-19", smoke: nada), 2)
+igual("días de la semana", y.week(food, of: "2027-01-09", smoke: nada), 5)
+y.set("pill:minoxidil", "2027-01-01", true); igual("pastillas a medias", y.done(y.metas[3], "2027-01-01", smoke: nada), nil)
+y.set("pill:dutasterida", "2027-01-01", true); igual("pastillas", y.done(y.metas[3], "2027-01-01", smoke: nada), true)
+igual("caja", y.pills[0].ends, "2027-04-01")
+y.money.done = ["2027-01-04": true, "2027-01-11": true, "2027-01-18": false]
+igual("ahorro", y.streak(y.metas[4], today: "2027-01-19", smoke: nada), 2)
+igual("medalla que no se pierde", { y.seen = ["x-30"]; y.metas.append(daily); return y.medals(today: "2027-02-20", smoke: nada).first { $0.id == "x-30" }!.got }(), true)
+igual("se guarda", try! JSONDecoder().decode(YearState.self, from: JSONEncoder().encode(y)), y)
+igual("vacío se lee", try! JSONDecoder().decode(YearState.self, from: Data("{}".utf8)).metas.count, 5)
+
+// comida
+igual("ids", Set(Recipes.all.map(\.id)).count, Recipes.all.count)
+var f = FoodState(); let first = f.deck().map(\.id)
+for r in Recipes.all where r.tags.contains("pescado") { f.vote(r, false) }
+for r in Recipes.all.filter({ $0.tags.first == "pollo" }).prefix(3) { f.vote(r, true) }
+igual("aprende", f.deck().first!.tags.contains("pollo"), true)
+igual("no repite", f.deck().contains { f.liked.contains($0.id) || f.disliked.contains($0.id) }, false)
+f.never = ["huevo"]; f.makeMenu(from: "2027-01-04")
+igual("menú", f.menu.count, 7); igual("sin huevo", f.menu.values.flatMap { $0 }.contains { Recipes.by($0)!.tags.contains("huevo") }, false)
+igual("variado", Set(f.menu.values.flatMap { $0 }).count >= 7, true)
+igual("sin repetir el mismo día", f.menu.values.allSatisfy { Set($0).count == $0.count }, true)
+igual("compra", f.shopping(from: "2027-01-04").isEmpty, false)
+print(Recipes.all.count, "recetas; primeras:", first.prefix(5)); print("semana:", f.menu.sorted { $0.key < $1.key }.map(\.value), f.cost(from: "2027-01-04"))
+print(fallos == 0 ? "Pruebas: todo bien" : "Pruebas: \(fallos) fallos"); exit(fallos == 0 ? 0 : 1)

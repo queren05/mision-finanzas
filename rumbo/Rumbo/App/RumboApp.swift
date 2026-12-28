@@ -42,7 +42,7 @@ struct RumboApp: App {
                     if store.jellyfinLinked { Jellyfin.scheduleRefresh() }
                 }
                 if p == .active {
-                    Task { await store.loadAgenda(); try? await store.syncJellyfin() }
+                    Task { await store.syncYear(); _ = try? await store.syncJellyfin() }
                     if !ProcessInfo.processInfo.arguments.contains("-demo") { Task { await store.checkBackup() } }
                     if locked { unlock() }
                 }
@@ -64,41 +64,39 @@ struct RumboApp: App {
     }
 }
 
-/// páginas de la app; Hoy va siempre la primera y las demás se eligen en Personalizar
+/// páginas de la app; Sin humo se abre por encima
 enum Page: String, CaseIterable, Identifiable {
-    case hoy, cerebro, revision, cine, marca, humo, deseos
+    case hoy, gimnasio, comida, cine, deseos, humo
+    static let tabs: [Page] = [.hoy, .gimnasio, .comida, .cine, .deseos]
     var id: String { rawValue }
     var label: String {
         switch self {
         case .hoy: "Hoy"
-        case .cerebro: "Cerebro"
-        case .revision: "Revisión"
+        case .gimnasio: "Gimnasio"
+        case .comida: "Comer"
         case .cine: "Cine"
-        case .marca: "Marca"
-        case .humo: "Sin humo"
         case .deseos: "Deseos"
+        case .humo: "Sin humo"
         }
     }
     var icon: String {
         switch self {
-        case .hoy: "sun.max.fill"
-        case .cerebro: "brain.head.profile"
-        case .revision: "moon.stars.fill"
+        case .hoy: "checkmark.circle.fill"
+        case .gimnasio: "dumbbell.fill"
+        case .comida: "fork.knife"
         case .cine: "film.stack.fill"
-        case .marca: "paintpalette.fill"
-        case .humo: "wind"
         case .deseos: "gift.fill"
+        case .humo: "wind"
         }
     }
     @MainActor @ViewBuilder var view: some View {
         switch self {
-        case .hoy: TodayView()
-        case .cerebro: BrainView()
-        case .revision: ReviewView()
-        case .cine: LibraryView()
-        case .marca: BrandView()
+        case .hoy: HoyView()
+        case .gimnasio: GymView()
+        case .comida: FoodView()
+        case .cine: CineView()
+        case .deseos: DeseosView()
         case .humo: SmokeView()
-        case .deseos: WishView()
         }
     }
 }
@@ -106,7 +104,7 @@ enum Page: String, CaseIterable, Identifiable {
 extension Router {
     /// va a la pestaña o, si no está en la barra, la abre por encima
     func open(_ page: String) {
-        if page == "hoy" || Store.shared.s.settings.tabs.contains(page) { tab = page } else { sheetPage = page }
+        if Page.tabs.contains(where: { $0.rawValue == page }) { sheetPage = nil; tab = page } else { sheetPage = page }
     }
 }
 
@@ -116,14 +114,12 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var router = router
-        let pages = [Page.hoy] + store.s.settings.tabs.compactMap(Page.init(rawValue:))
         TabView(selection: $router.tab) {
-            ForEach(pages) { p in
+            ForEach(Page.tabs) { p in
                 p.view.tag(p.rawValue).tabItem { Label(p.label, systemImage: p.icon) }
             }
         }
         .onChange(of: router.tab) { _, _ in Haptic.select() }
-        .onChange(of: store.s.settings.tabs) { _, t in if router.tab != "hoy" && !t.contains(router.tab) { router.tab = "hoy" } }
         .sheet(item: Binding(get: { router.sheetPage.flatMap(Page.init(rawValue:)) }, set: { router.sheetPage = $0?.rawValue })) { p in
             p.view.presentationDragIndicator(.visible)
         }
@@ -140,7 +136,7 @@ struct RootView: View {
             Button("Vale") { store.error = nil }
         } message: { Text(store.error ?? "") }
         .task {
-            // (capturas automáticas: -tab brain|review|library|brand|smoke, -demo rellena datos de ejemplo)
+            // (capturas automáticas: -tab gimnasio|comida|cine|deseos|humo, -demo rellena datos de ejemplo)
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-demo") { Demo.fill(store) }
             if args.contains("-celebrar") { store.s.smoke.seen.removeAll { $0 == "time-604800" } }
@@ -190,8 +186,7 @@ struct RootView: View {
                 store.s.smoke = sm
             }
             if let i = args.firstIndex(of: "-tab"), i + 1 < args.count {
-                let map = ["brain": "cerebro", "review": "revision", "library": "cine", "brand": "marca", "smoke": "humo", "wish": "deseos"]
-                if let p = map[args[i + 1]] { router.open(p) }
+                router.open(args[i + 1])
             }
             if args.contains("-rate"), let f = store.s.films.first { router.rateFilm = f.id }
         }
@@ -203,86 +198,65 @@ private struct RateID: Identifiable { var id: String }
 /// botón del engranaje (Ajustes) que va arriba en todas las pestañas
 struct SettingsButton: View {
     @State private var open = false
-    @State private var demoPersonalize = false
     var body: some View {
-        Button { open = true } label: { Image(systemName: "gearshape.fill") }
-            .sheet(isPresented: $open) { SettingsView() }
-            .sheet(isPresented: $demoPersonalize) { NavigationStack { PersonalizeView() } }
-            .task {
-                // (captura automática de Personalizar)
-                if ProcessInfo.processInfo.arguments.contains("-personalize") && Router.shared.tab == "hoy" { demoPersonalize = true }
-            }
+        Button { open = true } label: { Image(systemName: "gearshape.fill") }.accessibilityLabel("Ajustes").sheet(isPresented: $open) { SettingsView() }
     }
 }
 
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var key = ""
-    @State private var showKey = false
+    @State private var healthFailed = false
 
     var body: some View {
         @Bindable var store = store
+        let st = store.s
         NavigationStack {
             Form {
                 Section {
-                    NavigationLink { PersonalizeView() } label: { Label("Personalizar", systemImage: "slider.horizontal.below.square.and.square.filled") }
+                    NavigationLink { MetasEditor() } label: { Label("Propósitos", systemImage: "checklist") }
+                    Toggle(isOn: $store.s.year.notify) { Label("Preguntarme cada noche", systemImage: "bell.fill") }
+                    if st.year.notify {
+                        DatePicker("Hora", selection: Binding(get: { Calendar.current.date(bySettingHour: st.year.hour / 60, minute: st.year.hour % 60, second: 0, of: Date()) ?? Date() },
+                                                              set: { store.s.year.hour = Calendar.current.component(.hour, from: $0) * 60 + Calendar.current.component(.minute, from: $0) }), displayedComponents: .hourAndMinute)
+                    }
+                    Toggle(isOn: $store.s.settings.notifySmoke) { Label("Logros sin fumar", systemImage: "wind") }
+                }
+                Section("Conexiones") {
+                    Toggle(isOn: Binding(get: { store.s.year.health }, set: { v in
+                        if v { Task { let ok = await Health.connect(); store.s.year.health = ok; healthFailed = !ok; if ok { await store.syncYear() } } } else { store.s.year.health = false }
+                    })) { Label("Salud", systemImage: "heart.fill") }
+                    LabeledContent { Text(st.year.money.updated == nil ? "Sin datos" : "Conectado").foregroundStyle(.secondary) } label: { Label("Caudal", systemImage: "eurosign.circle.fill") }
                     NavigationLink { JellyfinSettings() } label: {
-                        HStack {
-                            Label("Jellyfin", systemImage: "play.tv.fill")
-                            Spacer()
-                            if store.jellyfinLinked { Text(store.s.settings.jellyfinUser).foregroundStyle(.secondary) }
-                        }
+                        LabeledContent { if store.jellyfinLinked { Text(st.settings.jellyfinUser) } } label: { Label("Jellyfin", systemImage: "play.tv.fill") }
                     }
-                }
-                if store.s.settings.ai {
-                Section {
-                    HStack {
-                        Group { if showKey { TextField("sk-ant-…", text: $key) } else { SecureField("sk-ant-…", text: $key) } }
-                            .textInputAutocapitalization(.never).autocorrectionDisabled().font(.system(.body, design: .monospaced))
-                        Button { showKey.toggle() } label: { Image(systemName: showKey ? "eye.slash" : "eye") }
-                    }
-                    Link(destination: URL(string: "https://console.anthropic.com/settings/keys")!) { Label("Conseguir una clave", systemImage: "key.fill") }
-                } header: { Text("Claude") } footer: {
-                    Text("La inteligencia de Rumbo (briefing, preguntar a tus documentos, revisiones, kit de marca y biblioteca) usa Claude con tu clave. Se guarda en el Llavero del iPhone. Cada uso cuesta unos céntimos en tu cuenta de Anthropic.")
-                }
                 }
                 Section("Tú") {
                     TextField("Tu nombre", text: $store.s.settings.name)
+                    Stepper(value: $store.s.year.weight, in: 40...180, step: 0.5) { LabeledContent("Peso", value: "\(st.year.weight.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "es_ES")))) kg") }
                     Toggle(isOn: $store.s.settings.faceID) { Label("Bloquear con Face ID", systemImage: "faceid") }
-                    VStack(alignment: .leading) {
-                        Text("Color")
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(palette, id: \.self) { c in
-                                    Circle().fill(Color(hex: c)).frame(width: 30, height: 30)
-                                        .overlay(Circle().strokeBorder(.white, lineWidth: store.s.settings.accent == c ? 3 : 0))
-                                        .onTapGesture { Haptic.select(); withAnimation(.spring) { store.s.settings.accent = c } }
-                                }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(palette, id: \.self) { c in
+                                Circle().fill(Color(hex: c)).frame(width: 30, height: 30)
+                                    .overlay(Circle().strokeBorder(.white, lineWidth: st.settings.accent == c ? 3 : 0))
+                                    .onTapGesture { Haptic.select(); withAnimation(.spring) { store.s.settings.accent = c } }
                             }
-                            .padding(3)
                         }
+                        .padding(3)
                     }
                 }
-                Section("Avisos") {
-                    Toggle("Briefing por la mañana", isOn: $store.s.settings.notifyBriefing)
-                    if store.s.settings.notifyBriefing { Stepper("A las \(store.s.settings.briefingHour):00", value: $store.s.settings.briefingHour, in: 5...12) }
-                    Toggle("Chequeo nocturno", isOn: $store.s.settings.notifyCheckIn)
-                    if store.s.settings.notifyCheckIn { Stepper("A las \(store.s.settings.checkInHour):00", value: $store.s.settings.checkInHour, in: 18...23) }
-                    Toggle("Revisión semanal (domingo)", isOn: $store.s.settings.notifyWeekly)
-                    Toggle("Logros sin fumar", isOn: $store.s.settings.notifySmoke)
+                Section {
+                    NavigationLink { ScrollView { RemindersCard().padding(16) }.background(Color(.systemGroupedBackground)).navigationTitle("Recordatorios") } label: { Label("Recordatorios", systemImage: "alarm.fill") }
+                    if !(st.docs.isEmpty && st.tasks.isEmpty && st.wishes.isEmpty && st.library.isEmpty) { NavigationLink { OldData() } label: { Label("Lo de antes", systemImage: "archivebox.fill") } }
                 }
                 BackupSettings()
-                Section { LabeledContent("Versión", value: "1.0") }
+                Section { LabeledContent("Versión", value: "2.0") }
             }
             .navigationTitle("Ajustes")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Listo") { if store.s.settings.ai { Keychain.apiKey = key }; store.scheduleNotifications(); Haptic.success(); dismiss() }.bold()
-                }
-            }
-            .onAppear { key = Keychain.apiKey }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Listo") { store.scheduleNotifications(); Haptic.success(); dismiss() }.bold() } }
+            .alert("No se ha podido conectar con Salud", isPresented: $healthFailed) { Button("Vale") {} } message: { Text("La firma con la que está instalada la app no tiene permiso para Salud.") }
         }
     }
 }

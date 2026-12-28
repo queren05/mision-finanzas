@@ -315,9 +315,11 @@ struct RState: Codable {
     var smoke = Smoke()
     var wishes: [Wish] = []
     var settings = Settings()
+    /// propósitos, entrenos, comida y logros
+    var year = YearState()
 
     init() {}
-    enum CodingKeys: String, CodingKey { case tasks, reminders, briefing, docs, brainQA, checkIns, weekly, brandInfo, kit, pieces, library, libraryQA, films, filmQA, smoke, wishes, settings }
+    enum CodingKeys: String, CodingKey { case tasks, reminders, briefing, docs, brainQA, checkIns, weekly, brandInfo, kit, pieces, library, libraryQA, films, filmQA, smoke, wishes, settings, year }
     // tolera datos guardados por versiones anteriores
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -338,6 +340,7 @@ struct RState: Codable {
         smoke = (try? c.decodeIfPresent(Smoke.self, forKey: .smoke)) ?? Smoke()
         wishes = (try? c.decodeIfPresent([Wish].self, forKey: .wishes)) ?? []
         settings = (try? c.decodeIfPresent(Settings.self, forKey: .settings)) ?? Settings()
+        year = (try? c.decodeIfPresent(YearState.self, forKey: .year)) ?? YearState()
     }
 }
 

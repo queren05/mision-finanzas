@@ -83,7 +83,7 @@ extension RState {
     var backupSummary: String {
         var p: [String] = []
         func add(_ n: Int, _ one: String, _ many: String) { if n > 0 { p.append(n == 1 ? "1 \(one)" : "\(n) \(many)") } }
-        add(tasks.count, "tarea", "tareas"); add(reminders.count, "recordatorio", "recordatorios"); add(docs.count, "nota", "notas")
+        add(year.workouts.count, "entreno", "entrenos"); add(year.wins.count, "logro", "logros"); add(tasks.count, "tarea", "tareas"); add(reminders.count, "recordatorio", "recordatorios"); add(docs.count, "nota", "notas")
         add(films.count, "película o serie", "películas y series"); add(pieces.count, "contenido de marca", "contenidos de marca")
         return p.isEmpty ? "una copia vacía" : p.joined(separator: ", ")
     }
