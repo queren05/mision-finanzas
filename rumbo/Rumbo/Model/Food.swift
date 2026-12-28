@@ -87,6 +87,12 @@ struct FoodState: Codable, Hashable {
         return out + later.sorted { (maybe.firstIndex(of: $0.id) ?? 0) < (maybe.firstIndex(of: $1.id) ?? 0) }
     }
 
+    /// el mazo, dejando delante y en su orden las cartas que ya se están viendo
+    func queue(keeping seen: [String]) -> [String] {
+        let all = deck().map(\.id), front = seen.filter(all.contains)
+        return front + all.filter { !front.contains($0) }
+    }
+
     enum Voto { case si, no, guardar, quiza }
     mutating func vote(_ r: Recipe, _ v: Voto) {
         forget(r.id)

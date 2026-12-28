@@ -50,75 +50,135 @@ struct FoodView: View {
 private struct Deck: View {
     @Environment(Store.self) private var store
     @Binding var open: Recipe?
-    @State private var drag: CGSize = .zero
+    /// orden fijo: lo que ya se ve no cambia al votar
+    @State private var queue: [String] = []
+    /// las que están saliendo; la siguiente ya se puede tocar
+    @State private var flying: [Flying] = []
     @State private var last: String? = nil
 
+    struct Flying: Equatable { var id: String; var vote: FoodState.Voto }
+
     var body: some View {
-        let deck = store.s.year.food.deck()
+        let waiting = queue.filter { id in !flying.contains { $0.id == id } }
+        let shown = flying.map(\.id) + waiting.prefix(3)
         VStack(spacing: 20) {
             ZStack {
-                if deck.isEmpty {
+                if waiting.isEmpty && flying.isEmpty && store.s.year.food.deck().isEmpty {
                     VStack(spacing: 16) {
                         EmptyCard(icon: "checkmark.seal.fill", title: "Ya las has visto todas", text: "")
                         Button("Volver a ver las que no") { withAnimation { store.s.year.food.disliked = [] } }.buttonStyle(.bordered).disabled(store.s.year.food.disliked.isEmpty)
                     }
                 }
-                ForEach(Array(deck.prefix(3).enumerated()).reversed(), id: \.element.id) { i, r in
-                    RecipeCard(r: r)
-                        .overlay(alignment: .top) { if i == 0 { stamp } }
-                        .scaleEffect(1 - CGFloat(i) * 0.05).offset(y: CGFloat(i) * 16)
-                        .offset(i == 0 ? drag : .zero).rotationEffect(.degrees(i == 0 ? Double(drag.width / 18) : 0), anchor: .bottom)
-                        .allowsHitTesting(i == 0)
-                        .onTapGesture { Haptic.tap(); open = r }
-                        .gesture(DragGesture().onChanged { drag = $0.translation }.onEnded { g in
-                            let x = g.predictedEndTranslation.width, y = g.predictedEndTranslation.height
-                            if max(abs(x), abs(y)) < 170 { withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { drag = .zero } }
-                            else if abs(x) >= abs(y) { throwCard(r, x > 0 ? .si : .no) } else { throwCard(r, y < 0 ? .guardar : .quiza) }
-                        })
-                        .accessibilityAction(named: "Me gusta") { throwCard(r, .si) }
-                        .accessibilityAction(named: "No me gusta") { throwCard(r, .no) }
-                        .accessibilityAction(named: "Guardar") { throwCard(r, .guardar) }
-                        .accessibilityAction(named: "Quizá") { throwCard(r, .quiza) }
+                ForEach(shown.reversed(), id: \.self) { id in
+                    if let r = Recipes.by(id) {
+                        let out = flying.first { $0.id == id }?.vote
+                        SwipeCard(r: r, depth: out == nil ? waiting.firstIndex(of: id) ?? 0 : 0, out: out, open: { open = r }) { cast(r, $0) }
+                    }
                 }
             }
             .frame(maxHeight: .infinity)
-            if let top = deck.first {
+            if let top = waiting.first.flatMap({ Recipes.by($0) }) {
                 HStack(spacing: 16) {
-                    round("xmark", .negative, 62, "No me gusta") { throwCard(top, .no) }
-                    round("questionmark", Color(hex: "#f6c850"), 50, "Quizá") { throwCard(top, .quiza) }
-                    round("arrow.uturn.backward", .secondary, 42, "Deshacer") {
-                        guard let l = last else { return }
-                        withAnimation(.spring) { store.s.year.food.forget(l) }; last = nil
-                    }
-                    .disabled(last == nil).opacity(last == nil ? 0.35 : 1)
-                    round("bookmark.fill", Color(hex: "#8cc2ff"), 50, "Guardar") { throwCard(top, .guardar) }
-                    round("heart.fill", .income, 62, "Me gusta") { throwCard(top, .si) }
+                    round("xmark", .negative, 62, "No me gusta") { cast(top, .no) }
+                    round("questionmark", Color(hex: "#f6c850"), 50, "Quizá") { cast(top, .quiza) }
+                    round("arrow.uturn.backward", .secondary, 42, "Deshacer", undo).disabled(last == nil).opacity(last == nil ? 0.35 : 1)
+                    round("bookmark.fill", Color(hex: "#8cc2ff"), 50, "Guardar") { cast(top, .guardar) }
+                    round("heart.fill", .income, 62, "Me gusta") { cast(top, .si) }
                 }
             }
         }
         .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 14)
+        .onAppear { refill() }
+        .onChange(of: store.s.year.food.never) { refill() }
+        .onChange(of: store.s.year.food.disliked.isEmpty) { refill() }
     }
 
-    /// lo que pasará si sueltas
-    private var stamp: some View {
-        let x = drag.width, y = drag.height, side = abs(x) >= abs(y)
-        let v: (String, Color, CGFloat) = side ? (x > 0 ? ("Me gusta", .income, x) : ("No", .negative, -x)) : (y < 0 ? ("Guardar", Color(hex: "#8cc2ff"), -y) : ("Quizá", Color(hex: "#f6c850"), y))
-        return Text(v.0).font(.system(.title, design: .rounded, weight: .black)).foregroundStyle(.black).padding(.horizontal, 22).padding(.vertical, 12).background(v.1, in: Capsule())
-            .opacity(Double(min(1, max(0, (v.2 - 20) / 80)))).padding(.top, 26)
+    private func refill() { queue = store.s.year.food.queue(keeping: Array(queue.prefix(2))) }
+
+    private func cast(_ r: Recipe, _ v: FoodState.Voto) {
+        // una carta, un voto
+        guard !flying.contains(where: { $0.id == r.id }), queue.first(where: { id in !flying.contains { $0.id == id } }) == r.id else { return }
+        if v == .no || v == .quiza { Haptic.soft() } else { Haptic.success() }
+        withAnimation(.easeOut(duration: 0.3)) {
+            flying.append(Flying(id: r.id, vote: v))
+            store.s.year.food.vote(r, v)
+            queue = store.s.year.food.queue(keeping: Array(queue.filter { $0 != r.id }.prefix(2)))
+        } completion: {
+            flying.removeAll { $0.id == r.id }
+        }
+        last = r.id
     }
+
+    private func undo() {
+        guard let l = last, !flying.contains(where: { $0.id == l }) else { return }
+        Haptic.tap()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            store.s.year.food.forget(l)
+            queue = store.s.year.food.queue(keeping: [l] + queue.filter { $0 != l }.prefix(2))
+        }
+        last = nil
+    }
+
     private func round(_ icon: String, _ c: Color, _ s: CGFloat, _ label: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) { Image(systemName: icon).font(.system(size: s * 0.38, weight: .heavy)).foregroundStyle(c).frame(width: s, height: s).background(Color.cardBG, in: Circle()) }
             .buttonStyle(PressableStyle(scale: 0.86)).accessibilityLabel(label)
     }
-    private func throwCard(_ r: Recipe, _ v: FoodState.Voto) {
-        if v == .no || v == .quiza { Haptic.soft() } else { Haptic.success() }
-        let to: CGSize = switch v { case .si: CGSize(width: 700, height: 40); case .no: CGSize(width: -700, height: 40); case .guardar: CGSize(width: 0, height: -1000); case .quiza: CGSize(width: 0, height: 1000) }
-        withAnimation(.easeIn(duration: 0.22)) { drag = to }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            store.s.year.food.vote(r, v); last = r.id
-            var t = Transaction(); t.disablesAnimations = true
-            withTransaction(t) { drag = .zero }
+}
+
+/// una carta con su propio movimiento: no se lo pasa a la siguiente
+private struct SwipeCard: View {
+    var r: Recipe
+    var depth: Int
+    var out: FoodState.Voto?
+    var open: () -> Void
+    var vote: (FoodState.Voto) -> Void
+    @State private var drag: CGSize = .zero
+    @GestureState private var held = false
+
+    var body: some View {
+        RecipeCard(r: r)
+            .overlay(alignment: .top) { stamp }
+            .scaleEffect(1 - CGFloat(depth) * 0.05).offset(y: CGFloat(depth) * 16)
+            .offset(place).rotationEffect(.degrees(Double(place.width / 18)), anchor: .bottom)
+            .allowsHitTesting(depth == 0 && out == nil)
+            .onTapGesture { Haptic.tap(); open() }
+            .gesture(DragGesture(minimumDistance: 10)
+                .updating($held) { _, h, _ in h = true }
+                .onChanged { if out == nil { drag = $0.translation } }
+                .onEnded(end))
+            // al soltar sin llegar, o si el sistema corta el gesto, vuelve a su sitio
+            .onChange(of: held) { if !held { withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { drag = .zero } } }
+            .accessibilityAction(named: "Me gusta") { vote(.si) }
+            .accessibilityAction(named: "No me gusta") { vote(.no) }
+            .accessibilityAction(named: "Guardar") { vote(.guardar) }
+            .accessibilityAction(named: "Quizá") { vote(.quiza) }
+    }
+
+    private var place: CGSize {
+        switch out {
+        case nil: drag
+        case .si: CGSize(width: 700, height: 40)
+        case .no: CGSize(width: -700, height: 40)
+        case .guardar: CGSize(width: 0, height: -1000)
+        case .quiza: CGSize(width: 0, height: 1000)
         }
+    }
+
+    /// manda hacia dónde has movido el dedo; el impulso solo ayuda a llegar
+    private func end(_ g: DragGesture.Value) {
+        let d = g.translation, p = g.predictedEndTranslation
+        let side = abs(d.width) >= abs(d.height)
+        let moved = side ? d.width : d.height, thrown = side ? p.width : p.height
+        guard abs(moved) > 110 || (abs(moved) > 35 && abs(thrown) > 190 && (moved > 0) == (thrown > 0)) else { return }
+        vote(side ? (moved > 0 ? .si : .no) : (moved < 0 ? .guardar : .quiza))
+    }
+
+    /// lo que pasará si sueltas
+    private var stamp: some View {
+        let x = place.width, y = place.height, side = abs(x) >= abs(y)
+        let v: (String, Color, CGFloat) = side ? (x > 0 ? ("Me gusta", .income, x) : ("No", .negative, -x)) : (y < 0 ? ("Guardar", Color(hex: "#8cc2ff"), -y) : ("Quizá", Color(hex: "#f6c850"), y))
+        return Text(v.0).font(.system(.title, design: .rounded, weight: .black)).foregroundStyle(.black).padding(.horizontal, 22).padding(.vertical, 12).background(v.1, in: Capsule())
+            .opacity(Double(min(1, max(0, (v.2 - 20) / 80)))).padding(.top, 26)
     }
 }
 

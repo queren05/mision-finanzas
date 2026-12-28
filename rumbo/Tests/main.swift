@@ -92,6 +92,19 @@ for r in Recipes.all where r.tags.contains("pescado") { f.vote(r, false) }
 for r in Recipes.all.filter({ $0.tags.first == "pollo" }).prefix(3) { f.vote(r, true) }
 igual("aprende", f.deck().first!.tags.contains("pollo"), true)
 igual("no repite", f.deck().contains { f.liked.contains($0.id) || f.disliked.contains($0.id) }, false)
+do {   // al votar, las dos cartas de detrás siguen siendo las mismas y en el mismo orden
+    var g = FoodState(), q = g.queue(keeping: [])
+    let votos: [FoodState.Voto] = [.si, .no, .guardar, .quiza]
+    var vistas: [String] = []
+    for i in 0..<30 {
+        let top = q[0], detras = Array(q[1...2])
+        vistas.append(top); g.vote(Recipes.by(top)!, votos[i % 4])
+        q = g.queue(keeping: Array(q.filter { $0 != top }.prefix(2)))
+        igual("las de detrás no cambian \(i)", Array(q.prefix(2)), detras)
+        igual("sin repetidas \(i)", Set(q).count, q.count)
+    }
+    igual("una carta por voto", Set(vistas).count, 30)
+}
 f.never = ["huevo"]; f.makeMenu(from: "2027-01-04")
 igual("menú", f.menu.count, 7); igual("sin huevo", f.menu.values.flatMap { $0 }.contains { Recipes.by($0)!.tags.contains("huevo") }, false)
 igual("variado", Set(f.menu.values.flatMap { $0 }).count >= 7, true)
