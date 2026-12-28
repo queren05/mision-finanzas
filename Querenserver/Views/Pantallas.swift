@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 // MARK: - Inicio
 
 struct Inicio: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @State private var ve: Titulo?; @State private var toca: Int?; @Namespace private var ns
     private var saludo: String {
         let h = Calendar.current.component(.hour, from: Date()), s = h < 6 || h >= 21 ? "Buenas noches" : h < 14 ? "Buenos días" : "Buenas tardes"
@@ -13,6 +13,7 @@ struct Inicio: View {
     var body: some View {
         Pantalla(titulo: saludo) {
             portada.entra(0)
+            InvitaAvisos()
             if !casa.peticiones.isEmpty { Bloque(cab: Cabecera("Por aprobar")) { Filas(casa.peticiones, id: \.id) { Peticiones(p: $0) } } }
             tarjetas.entra(1)
             if !casa.viendo.isEmpty {
@@ -70,7 +71,7 @@ struct Inicio: View {
     }
 }
 struct Peticiones: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     var p: Peticion; @State private var no = false
     var body: some View {
         HStack(spacing: 12) {
@@ -85,7 +86,7 @@ struct Peticiones: View {
 // MARK: - Descargas
 
 struct FilaDescarga: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     var t: Descarga; @State private var meter = false
     var body: some View {
         let parada = t.e == "pausa", mal = t.e == "ayuda" || t.e == "nadie"
@@ -105,7 +106,7 @@ struct FilaDescarga: View {
     }
 }
 struct Bajando: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @State private var ve: Atascada?; @Namespace private var ns
     var body: some View {
         Pantalla(titulo: "Descargas") {
@@ -134,7 +135,7 @@ struct Bajando: View {
 // MARK: - Pedir
 
 struct Pedir: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @Environment(\.openURL) private var abre
     @State private var q = ""; @State private var res: [Titulo]?; @State private var va = false; @State private var fallo: String?
     @State private var que = "moda"; @State private var ve: Titulo?; @State private var archivo = false; @Namespace private var ns
@@ -186,7 +187,7 @@ struct Pedir: View {
 // MARK: - Biblioteca
 
 struct Biblioteca: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @State private var q = ""; @State private var ve: Guardado?; @State private var lleno = 0.0; @Namespace private var ns
     private static let col: [Color] = [.azul, .rosa, .verde, .arena]
     private var l: [Guardado] {
@@ -204,7 +205,7 @@ struct Biblioteca: View {
             if let r = casa.reparto { reparto(r).entra(0) }
             VStack(alignment: .leading, spacing: 14) {
                 Buscador(pista: "Buscar en la biblioteca", t: $q)
-                Fichas(l: [("gb", "Lo que más ocupa"), ("limpiar", "Para limpiar"), ("alta", "Lo último"), ("az", "De la A a la Z"), ("falta", "Sin descargar")], v: $casa.orden)
+                Fichas(l: [("gb", "Lo que más ocupa"), ("limpiar", "Para limpiar"), ("alta", "Lo último"), ("az", "De la A a la Z"), ("falta", "Sin descargar")], v: Binding(get: { casa.orden }, set: { casa.orden = $0 }))
                 if casa.guardados == nil { Hueso(n: 5) }
                 else {
                     let l = l, t = l.reduce(0) { $0 + $1.gb }

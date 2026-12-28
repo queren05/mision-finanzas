@@ -12,6 +12,7 @@ struct Reparte: TimelineProvider {
     }
     func getTimeline(in c: Context, completion: @escaping (Timeline<Foto1>) -> Void) {
         Task {
+            await Avisador.recoge()  // el widget se despierta mas a menudo que la app
             let r = await Resumen.pide(), v = r ?? Resumen.guardado()
             // con algo bajando se mira mas a menudo; iOS decide al final
             completion(Timeline(entries: [Foto1(date: Date(), r: v, viejo: r == nil)], policy: .after(Date().addingTimeInterval((v?.bajando ?? 0) > 0 ? 420 : 900))))

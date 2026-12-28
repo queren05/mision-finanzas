@@ -15,18 +15,18 @@ struct Hoja<C: View>: View {
                 c()
             }.padding(.horizontal, 20).padding(.bottom, 28)
         }
-        .background(Color.black).overlay(alignment: .topTrailing) { Button { cierra() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 38, height: 38).cristal(Circle()) }.buttonStyle(Toca()).padding(14).accessibilityLabel("Cerrar") }
+        .scrollIndicators(.hidden).background(Color.black).overlay(alignment: .topTrailing) { Button { cierra() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 38, height: 38).cristal(Circle()) }.buttonStyle(Toca()).padding(14).accessibilityLabel("Cerrar") }
         .presentationDragIndicator(.visible).presentationCornerRadius(30).presentationBackground(.black).fontDesign(.rounded).tint(Color.acento)
     }
 }
 
 struct HojaFicha: View {
     static let estados = [2: "Ya está pedida", 3: "Está en camino", 4: "La tienes a medias", 5: "Ya la tienes"]
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @Environment(\.dismiss) private var cierra
     @Environment(\.openURL) private var abre
     var x: Titulo
-    @State private var f: Ficha?; @State private var temps: [Temporada]?; @State private var si: Set<Int> = []; @State private var fallo: String?
+    @State private var f: Ficha?; @State private var temps: [Temporada]?; @State private var si: Set<Int> = []; @State private var fallo: String?; @State private var perfil = 4
     var body: some View {
         let e = f?.estado ?? 0
         Hoja(fondo: f?.fondo, titulo: f?.titulo ?? x.titulo, sub: f.map { Txt.junta($0.ano, ($0.min ?? 0) > 0 ? "\($0.min!) min" : nil, ($0.temporadas ?? 0) > 0 ? Txt.cuantos($0.temporadas!, "temporada", "temporadas") : nil, ($0.nota ?? 0) > 0 ? Txt.num($0.nota!) + " de nota" : nil, ($0.generos ?? []).prefix(2).joined(separator: ", ")) } ?? x.ano ?? "") {
@@ -34,17 +34,18 @@ struct HojaFicha: View {
             else if let f {
                 if let s = Self.estados[e] { Text(s).font(.subheadline.weight(.bold)).foregroundStyle(e == 5 ? Color.bien : Color.ojo) }
                 Text((f.sinopsis ?? "").isEmpty ? "Sin sinopsis en español." : f.sinopsis!).lineSpacing(3)
+                if x.tipo == "movie" && (e < 2 || e > 5) { Calidad(tipo: "movie", v: $perfil) }
                 VStack(spacing: 10) {
                     if e >= 4 { Button { abre(URL(string: "http://\(Servidor.fuera):8097")!) } label: { Label("Ver en Jellyfin", systemImage: "play.fill") }.buttonStyle(Grande()) }
                     if x.tipo == "tv" ? e != 5 : (e < 2 || e > 5) {
-                        Espera { if x.tipo == "tv" { await trae() } else if await casa.orden("pedir", ["tipo": "movie", "id": x.id]) { cierra() } } label: { Text(x.tipo == "tv" ? "Elegir temporadas" : "Pedir") }.buttonStyle(Grande(tipo: e >= 4 && e <= 5 ? 1 : 0))
+                        Espera { if x.tipo == "tv" { await trae() } else if await casa.orden("pedir", ["tipo": "movie", "id": x.id, "perfil": perfil]) { cierra() } } label: { Text(x.tipo == "tv" ? "Elegir temporadas" : "Pedir") }.buttonStyle(Grande(tipo: e >= 4 && e <= 5 ? 1 : 0))
                     }
                 }
             } else if let fallo { Text(fallo).foregroundStyle(Color.mal) } else { VStack(alignment: .leading, spacing: 12) { ForEach(0..<4, id: \.self) { i in Capsule().frame(maxWidth: i == 3 ? 180 : .infinity).frame(height: 12) } }.foregroundStyle(Color.primary.opacity(0.13)).modifier(Brillo()).padding(.vertical, 10) }
         }.animation(.smooth(duration: 0.35), value: f == nil)
         .task {
             if Casa.demo { f = Ficha(titulo: x.titulo, ano: x.ano, sinopsis: "Una historia de ejemplo para ver cómo queda la ficha con un texto de varias líneas, como los que vienen de verdad.", nota: 7.8, generos: ["Drama", "Intriga"], min: 118, estado: 1); return }
-            do { f = try await casa.pide("/api/ficha?tipo=\(x.tipo)&id=\(x.id)") } catch is CancellationError {} catch { fallo = error.localizedDescription }
+            do { let y: Ficha = try await casa.pide("/api/ficha?tipo=\(x.tipo)&id=\(x.id)"); perfil = y.perfil ?? 4; f = y } catch is CancellationError {} catch { fallo = error.localizedDescription }
         }
     }
     private func trae() async {
@@ -60,12 +61,13 @@ struct HojaFicha: View {
                     if x.estado < 2 { Image(systemName: si.contains(x.n) ? "checkmark.circle.fill" : "circle").contentTransition(.symbolEffect(.replace)).font(.title2).foregroundStyle(si.contains(x.n) ? Color.acento : Color.secondary) } }.contentShape(Rectangle())
             }.buttonStyle(Toca()).disabled(x.estado >= 2).accessibilityAddTraits(si.contains(x.n) ? .isSelected : [])
         }
-        if !l.isEmpty { Espera { if await casa.orden("pedir", ["tipo": "tv", "id": x.id, "temporadas": si.sorted()]) { cierra() } } label: { Text(si.isEmpty ? "Elige alguna" : "Pedir " + Txt.cuantos(si.count, "temporada", "temporadas")).contentTransition(.numericText()).animation(.smooth, value: si.count) }.buttonStyle(Grande()).disabled(si.isEmpty) }
+        if !l.isEmpty { Calidad(tipo: "tv", v: $perfil) }
+        if !l.isEmpty { Espera { if await casa.orden("pedir", ["tipo": "tv", "id": x.id, "temporadas": si.sorted(), "perfil": perfil]) { cierra() } } label: { Text(si.isEmpty ? "Elige alguna" : "Pedir " + Txt.cuantos(si.count, "temporada", "temporadas")).contentTransition(.numericText()).animation(.smooth, value: si.count) }.buttonStyle(Grande()).disabled(si.isEmpty) }
     }
 }
 
 struct HojaGuardado: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @Environment(\.dismiss) private var cierra
     var x: Guardado
     @State private var f: Ficha?; @State private var previa: Previa?; @State private var no: String?
@@ -97,7 +99,7 @@ struct HojaGuardado: View {
 }
 
 struct HojaAtascada: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @Environment(\.dismiss) private var cierra
     var x: Atascada
     var body: some View {
@@ -117,7 +119,7 @@ struct HojaAtascada: View {
 }
 
 struct EligeTitulo: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @Environment(\.dismiss) private var cierra
     var t: Subida
     @State private var q = ""; @State private var tipo = "movie"; @State private var res: [Titulo]?
@@ -149,7 +151,7 @@ struct EligeTitulo: View {
 // MARK: - Servidor
 
 struct Sala: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @State private var ve: Direccion?; @State private var revisa = false; @State private var sale = false; @State private var apaga: Grupo?; @Namespace private var ns
     var body: some View {
         Pantalla(titulo: "Servidor") {
@@ -179,13 +181,7 @@ struct Sala: View {
                     }
                 }
             }
-            if let a = casa.avisos {
-                Bloque(cab: Cabecera("Avisos")) { Filas(a.activo ? [0, 1, 2] : [0], id: \.self) { i in
-                    if i == 0 { HStack(spacing: 14) { Redondo(icono: "bell"); VStack(alignment: .leading, spacing: 2) { Text("Avisos en el móvil").font(.headline); Text("Llegadas, peticiones y fallos").font(.subheadline).foregroundStyle(.secondary) }; Spacer(minLength: 0)
-                        Toggle("Avisos", isOn: Binding(get: { a.activo }, set: { v in Task { await casa.orden(v ? "avisos_si" : "avisos_no") } })).labelsHidden().tint(.green) } }
-                    else { Button { if i == 1 { UIPasteboard.general.string = a.canal; casa.aviso = "Copiado. Pégalo en la app ntfy, en «+»." } else { Task { await casa.orden("avisos_prueba") } } } label: { HStack(spacing: 14) { Redondo(icono: i == 1 ? "doc.on.doc" : "paperplane"); Text(i == 1 ? "Copiar canal para ntfy" : "Enviar una prueba").font(.headline); Spacer() }.contentShape(Rectangle()) }.buttonStyle(Toca()) }
-                } }
-            }
+            AjusteAvisos().entra(3)
             if let t = casa.trackers {
                 Bloque(cab: Cabecera("Ratio")) { Filas(t, id: \.id, sangria: 0) { x in HStack { VStack(alignment: .leading, spacing: 2) { Text(x.n).font(.headline); Text(x.error != nil ? "No responde ahora" : "\(x.siembra ?? 0) compartiendo · " + ((x.hnr ?? 0) == 0 ? "sin H&R" : Txt.cuantos(x.hnr!, "H&R nuevo", "H&R nuevos"))).font(.subheadline).foregroundStyle(.secondary) }; Spacer(); Text(x.ratio.map { Txt.num($0, 2) } ?? "—").font(.headline).monospacedDigit().foregroundStyle((x.ratio ?? 1) < 1 ? Color.mal : Color.primary) } } }
             }
@@ -197,7 +193,7 @@ struct Sala: View {
     }
 }
 struct HojaServicio: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @Environment(\.dismiss) private var cierra
     @Environment(\.openURL) private var abre
     var x: Direccion; @State private var seguro = false
@@ -216,7 +212,7 @@ struct HojaServicio: View {
     }
 }
 struct HojaRevision: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @State private var l: [Prueba]?; @State private var fallo: String?; @State private var vez = 0
     var body: some View {
         let mal = (l ?? []).filter { !$0.ok }.count

@@ -148,13 +148,12 @@ struct Logo: View {
     }
 }
 
-/// imagen con memoria, para que los carteles no parpadeen al desplazarse
 struct Foto: View {
     var ruta: String?; var letra = ""
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @State private var img: UIImage?
-    private static let memoria: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 300; return c }()
-    static func tmdb(_ p: String?, _ w: String) -> String? { p.map { "https://image.tmdb.org/t/p/\(w)\($0)" } }
+    static func tmdb(_ p: String?, _ w: String) -> String? { p.map { "/img/\(w.dropFirst())\($0)" } }
+    init(ruta: String?, letra: String = "") { self.ruta = ruta; self.letra = letra; _img = State(initialValue: ruta.flatMap { Almacen.uno.enMemoria($0) }) }
     var body: some View {
         ZStack {
             Color.primary.opacity(0.1)
@@ -162,10 +161,12 @@ struct Foto: View {
             else { Text(letra).font(.footnote.weight(.bold)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(6) }
         }
         .task(id: ruta) {
-            guard let ruta else { img = nil; return }
-            if let m = Foto.memoria.object(forKey: ruta as NSString) { img = m; return }
-            img = nil
-            if let d = await casa.imagen(ruta), let i = UIImage(data: d) { Foto.memoria.setObject(i, forKey: ruta as NSString); withAnimation(.easeOut(duration: 0.25)) { img = i } }
+            guard let ruta, !Casa.demo else { return }
+            if let m = Almacen.uno.enMemoria(ruta) { img = m; return }
+            let pase = casa.pase, t = Date()
+            guard let i = await Task.detached(priority: .userInitiated, operation: { await Almacen.uno.trae(ruta, pase) }).value, !Task.isCancelled else { return }
+            // si ha sido inmediato, sin fundido
+            if Date().timeIntervalSince(t) < 0.06 { img = i } else { withAnimation(.easeOut(duration: 0.2)) { img = i } }
         }.accessibilityHidden(true)
     }
 }
@@ -239,6 +240,21 @@ struct Buscador: View {
         }.padding(.horizontal, 14).frame(height: 46).background(Color.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
+/// calidad con la que se pide
+struct Calidad: View {
+    @Environment(Casa.self) private var casa
+    var tipo: String; @Binding var v: Int
+    var body: some View {
+        let l = casa.perfiles.filter { $0.tipos.contains(tipo) }
+        if l.count > 1 {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Calidad").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
+                Fichas(l: l.map { (String($0.id), $0.n) }, v: Binding(get: { String(v) }, set: { v = Int($0) ?? 4 }))
+                Text(l.first { $0.id == v }?.q ?? "").font(.footnote).foregroundStyle(.secondary).contentTransition(.opacity)
+            }
+        }
+    }
+}
 /// boton que espera a su orden
 struct Espera<L: View>: View {
     var f: () async -> Void; @ViewBuilder var label: () -> L
@@ -249,7 +265,7 @@ struct Vacio: View { var t: String; init(_ t: String) { self.t = t }; var body: 
 
 /// la pantalla de cada pestaña: titulo grande y columna
 struct Pantalla<C: View>: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     var titulo: String; @ViewBuilder var c: () -> C
     var body: some View {
         NavigationStack {
@@ -259,7 +275,7 @@ struct Pantalla<C: View>: View {
                     c()
                 }.animation(.smooth, value: casa.sinRed).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 96).frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
-            .background(Color.black).refreshable { await casa.refresca(todo: true); Toque.suave() }.navigationTitle(titulo).scrollDismissesKeyboard(.immediately)
+            .scrollIndicators(.hidden).background(Color.black).refreshable { await casa.refresca(todo: true); Toque.suave() }.navigationTitle(titulo).scrollDismissesKeyboard(.immediately)
             .toolbarBackground(.hidden, for: .navigationBar)
             // el contenido se desvanece al pasar por debajo del titulo, sin franja; en reposo no tapa nada
             .overlay(alignment: .top) { VStack(spacing: 0) { Color.black.frame(height: 160); LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 34) }.offset(y: -190).frame(height: 0, alignment: .top).allowsHitTesting(false) }

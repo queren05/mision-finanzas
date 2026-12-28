@@ -2,7 +2,8 @@ import SwiftUI
 import WidgetKit
 
 @main struct QuerenserverApp: App {
-    @StateObject private var casa = Casa()
+    @State private var casa = Casa()
+    @UIApplicationDelegateAdaptor(Delegado.self) private var delegado
     @Environment(\.scenePhase) private var fase
     init() {
         // titulos grandes con la letra redondeada, como el resto
@@ -16,16 +17,17 @@ import WidgetKit
     var body: some Scene {
         WindowGroup {
             Group { if casa.token == nil { Entrada().transition(.opacity) } else { Raiz().transition(.opacity.combined(with: .scale(scale: 1.04))) } }.animation(.smooth(duration: 0.45), value: casa.token == nil)
-                .environmentObject(casa).fontDesign(.rounded).tint(Color.acento).preferredColorScheme(.dark)
+                .environment(casa).fontDesign(.rounded).tint(Color.acento).preferredColorScheme(.dark)
                 .onOpenURL { casa.abre($0) }
-                .onChange(of: fase) { _, f in if f == .background { WidgetCenter.shared.reloadAllTimelines() } }
-                .task { if Casa.demo { casa.carga_demo() } }
+                .onChange(of: fase) { _, f in if f == .background { WidgetCenter.shared.reloadAllTimelines(); Avisador.programa() } }
+                .task { if Casa.demo { casa.carga_demo() } else { await casa.recuerda() } }
         }
+        .backgroundTask(.appRefresh(Avisador.tarea)) { Avisador.programa(); await Avisador.recoge() }
     }
 }
 
 struct Raiz: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @Environment(\.scenePhase) private var fase
     @Namespace private var ns
     @State private var muestra = false; @State private var vistas: Set<Pestana> = [.inicio]
@@ -59,7 +61,8 @@ struct Raiz: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .task(id: "\(casa.tab.rawValue)-\(fase == .active)") {
             guard fase == .active else { return }
-            while !Task.isCancelled { await casa.refresca(); try? await Task.sleep(for: .seconds(1)) }
+            var n = 0
+            while !Task.isCancelled { if n % 45 == 0 { Task { await Avisador.recoge() } }; n += 1; await casa.refresca(); try? await Task.sleep(for: .seconds(1)) }
         }
         .onChange(of: casa.aviso) { _, a in
             guard let a else { return }
@@ -67,7 +70,7 @@ struct Raiz: View {
             Task { try? await Task.sleep(for: .seconds(max(3, Double(a.count) * 0.065))); if casa.aviso == a { withAnimation { muestra = false }; casa.aviso = nil } }
         }
         .onChange(of: casa.tab) { a, b in vistas.formUnion([a, b]) }
-        .sheet(item: $casa.subida) { EligeTitulo(t: $0) }
+        .sheet(item: Binding(get: { casa.subida }, set: { casa.subida = $0 })) { EligeTitulo(t: $0) }
     }
     private var barra: some View {
         HStack(spacing: 0) {
@@ -84,7 +87,7 @@ struct Raiz: View {
 }
 
 struct Entrada: View {
-    @EnvironmentObject private var casa: Casa
+    @Environment(Casa.self) private var casa
     @State private var u = ""; @State private var c = ""; @State private var e: String?; @State private var va = false
     var body: some View {
         VStack(spacing: 18) {

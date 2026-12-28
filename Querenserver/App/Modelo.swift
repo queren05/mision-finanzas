@@ -1,5 +1,6 @@
 import SwiftUI
 import Security
+import ImageIO
 
 // MARK: - Datos del panel (mismos nombres que en el servidor)
 
@@ -46,7 +47,8 @@ struct Guardado: Decodable, Identifiable, Hashable {
         let f = vista.values.filter { !$0.isEmpty }.max(); return "Visto" + (f.map { " " + Dia.hace($0) } ?? "")
     }
 }
-struct Ficha: Decodable { var titulo: String?; var ano: String?; var cartel: String?; var fondo: String?; var sinopsis: String?; var nota: Double?; var generos: [String]?; var min: Int?; var temporadas: Int?; var estado: Int? }
+struct Ficha: Decodable { var titulo: String?; var ano: String?; var cartel: String?; var fondo: String?; var sinopsis: String?; var nota: Double?; var generos: [String]?; var min: Int?; var temporadas: Int?; var estado: Int?; var perfil: Int? }
+struct Perfil: Codable, Identifiable { var id: Int; var n: String; var q: String; var tipos: [String] }
 struct Temporada: Decodable, Identifiable { var n: Int; var caps: Int; var ano: String; var estado: Int; var id: Int { n } }
 struct Previa: Decodable { var titulo: String; var gb: Double; var compartidos: Int; var bloqueado: Bool; var bajando: Bool; var faltan_dias: Double }
 struct Subida: Decodable, Identifiable { var hash: String; var nombre: String; var gb: Double; var videos: Int; var donde: String; var tipo: String; var buscar: String; var ano: String; var ya: Bool; var cabe: Bool; var libre: Double; var id: String { hash } }
@@ -90,24 +92,27 @@ enum Pestana: String, CaseIterable, Identifiable {
     var icono: String { ["inicio": "house", "pedir": "plus.circle", "descargas": "arrow.down.to.line", "biblioteca": "film.stack", "servidor": "server.rack"][rawValue]! }
 }
 
-@MainActor final class Casa: ObservableObject {
+/// @Observable: cada pantalla se repinta solo si cambia lo suyo
+@MainActor @Observable final class Casa {
     static let demo = ProcessInfo.processInfo.arguments.contains("-demo")
-    @Published var token: String? = Casa.demo ? "demo" : Llavero.lee()
-    @Published var quien = UserDefaults.standard.string(forKey: "quien") ?? ""
-    @Published var tab: Pestana = .inicio
-    @Published var orden = "gb"
-    @Published var aviso: String?
-    var avisoMal = false
-    @Published var sinRed: String?
-    @Published var subida: Subida?
+    var token: String? = Casa.demo ? "demo" : Llavero.lee()
+    var quien = UserDefaults.standard.string(forKey: "quien") ?? ""
+    var tab: Pestana = .inicio
+    var orden = "gb"
+    var aviso: String?
+    @ObservationIgnored var avisoMal = false
+    var sinRed: String?
+    var subida: Subida?
 
-    @Published var vivo: Vivo?; @Published var sistema: Sistema?; @Published var espacio: Espacio?; @Published var servicios: Servicios?
-    @Published var direcciones: Direcciones?; @Published var descargas: Descargas?; @Published var viendo: [Viendo] = []; @Published var peticiones: [Peticion] = []
-    @Published var nuevo: [Titulo]?; @Published var ideas: Ideas?; @Published var atascadas: [Atascada]?; @Published var reparto: Reparto?
-    @Published var guardados: [Guardado]?; @Published var claude: Claude?; @Published var avisos: Avisos?; @Published var trackers: [Tracker]?
+    var vivo: Vivo?; var sistema: Sistema?; var espacio: Espacio?; var servicios: Servicios?
+    var direcciones: Direcciones?; var descargas: Descargas?; var viendo: [Viendo] = []; var peticiones: [Peticion] = []
+    var nuevo: [Titulo]?; var ideas: Ideas?; var atascadas: [Atascada]?; var reparto: Reparto?
+    var guardados: [Guardado]?; var claude: Claude?; var avisos: Avisos?; var trackers: [Tracker]?
 
-    private var host = Servidor.fuera
-    private var ultimo: [String: Date] = [:]
+    var perfiles: [Perfil] = []
+    @ObservationIgnored private var host = Servidor.fuera
+    @ObservationIgnored private var ultimo: [String: Date] = [:]
+    @ObservationIgnored private var huellas: [String: Int] = [:]
     private static let cada: [String: Double] = ["vivo": 3, "espacio": 30, "servicios": 30, "sistema": 60, "descargas": 5, "viendo": 15, "peticiones": 60, "nuevo": 600, "pesados": 900, "ideas": 7200,
                                                  "atascadas": 120, "reparto": 300, "direcciones": 3600, "claude": 15, "avisos": 300, "trackers": 1800]
     private static let bloques: [Pestana: [String]] = [.inicio: ["vivo", "espacio", "servicios", "sistema", "descargas", "viendo", "peticiones", "nuevo", "pesados"], .pedir: ["ideas"], .descargas: ["descargas", "atascadas"],
@@ -147,48 +152,65 @@ enum Pestana: String, CaseIterable, Identifiable {
         if r.statusCode != 200 { throw Fallo(texto: ((try? JSONDecoder().decode([String: String].self, from: d))?["error"]) ?? "El servidor ha contestado algo raro.") }
         do { return try JSONDecoder().decode(T.self, from: d) } catch { throw Fallo(texto: "No entiendo la respuesta del servidor.") }
     }
-    func imagen(_ ruta: String) async -> Data? {
-        if ruta.hasPrefix("https") { return try? await URLSession.shared.data(from: URL(string: ruta)!).0 }
-        guard !Casa.demo, let (d, r) = try? await manda(ruta, nil, espera: 20), r.statusCode == 200 else { return nil }
-        return d
-    }
+    /// la cookie para que el almacen de carteles pueda pedir los suyos
+    var pase: (host: String, cookie: String)? { token.map { (host, "panel=" + $0) } }
 
-    private struct Caja<T: Decodable>: Decodable { var datos: T? }
-    private func bloque<T: Decodable>(_ n: String, _ p: ReferenceWritableKeyPath<Casa, T?>) async {
-        do { if let d = try await pide("/api/bloques?b=" + n, como: [String: Caja<T>].self)[n]?.datos { self[keyPath: p] = d }; sinRed = nil }
-        catch is CancellationError {} catch { if token != nil { sinRed = error.localizedDescription } }
-    }
-    private func lista<T: Decodable>(_ n: String, _ p: ReferenceWritableKeyPath<Casa, [T]>) async {
-        do { if let d = try await pide("/api/bloques?b=" + n, como: [String: Caja<[T]>].self)[n]?.datos { self[keyPath: p] = d }; sinRed = nil }
-        catch is CancellationError {} catch { if token != nil { sinRed = error.localizedDescription } }
-    }
-    private func trae(_ n: String) async {
-        ultimo[n] = Date()
+    private func pon<T: Decodable>(_ p: ReferenceWritableKeyPath<Casa, T>, _ d: Data) { if let x = try? JSONDecoder().decode(T.self, from: d) { self[keyPath: p] = x } }
+    private func pon<T: Decodable>(_ p: ReferenceWritableKeyPath<Casa, T?>, _ d: Data) { if let x = try? JSONDecoder().decode(T.self, from: d) { self[keyPath: p] = x } }
+    private func aplica(_ n: String, _ d: Data) {
         switch n {
-        case "vivo": await bloque(n, \.vivo)
-        case "sistema": await bloque(n, \.sistema)
-        case "espacio": await bloque(n, \.espacio)
-        case "servicios": await bloque(n, \.servicios)
-        case "direcciones": await bloque(n, \.direcciones)
-        case "descargas": await bloque(n, \.descargas)
-        case "viendo": await lista(n, \.viendo)
-        case "peticiones": await lista(n, \.peticiones)
-        case "nuevo": await bloque(n, \.nuevo)
-        case "ideas": await bloque(n, \.ideas)
-        case "atascadas": await bloque(n, \.atascadas)
-        case "reparto": await bloque(n, \.reparto)
-        case "pesados": await bloque(n, \.guardados)
-        case "claude": await bloque(n, \.claude)
-        case "avisos": await bloque(n, \.avisos)
-        case "trackers": await bloque(n, \.trackers)
+        case "vivo": pon(\.vivo, d)
+        case "sistema": pon(\.sistema, d)
+        case "espacio": pon(\.espacio, d)
+        case "servicios": pon(\.servicios, d)
+        case "direcciones": pon(\.direcciones, d)
+        case "descargas": pon(\.descargas, d)
+        case "viendo": pon(\.viendo, d)
+        case "peticiones": pon(\.peticiones, d)
+        case "nuevo": pon(\.nuevo, d)
+        case "ideas": pon(\.ideas, d); Almacen.adelanta((ideas?.moda ?? []).compactMap { Foto.tmdb($0.cartel, "w342") }, pase)
+        case "atascadas": pon(\.atascadas, d)
+        case "reparto": pon(\.reparto, d)
+        case "pesados": pon(\.guardados, d)
+        case "claude": pon(\.claude, d)
+        case "avisos": pon(\.avisos, d)
+        case "trackers": pon(\.trackers, d)
         default: break
         }
     }
-    /// pide lo que toque de la pestaña abierta; con `todo`, aunque sea reciente
+    private static let guardables: Set<String> = ["sistema", "espacio", "servicios", "direcciones", "descargas", "nuevo", "ideas", "atascadas", "reparto", "pesados", "trackers", "claude"]
+    private nonisolated static func fichero(_ n: String) -> URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("b-\(n).json") }
+    /// lo de la ultima vez, para no abrir nunca en blanco
+    func recuerda() async {
+        guard token != nil, !Casa.demo else { return }
+        let l = await Task.detached { Casa.guardables.compactMap { n in (try? Data(contentsOf: Casa.fichero(n))).map { (n, $0) } } }.value
+        for (n, d) in l where huellas[n] == nil { aplica(n, d) }
+        if let p: [Perfil] = try? await pide("/api/perfiles") { perfiles = p }
+    }
+
+    /// pide de una vez lo que toque de la pestaña abierta; con `todo`, aunque sea reciente
     func refresca(todo: Bool = false) async {
         guard token != nil, !Casa.demo else { return }
         let ns = (Casa.bloques[tab] ?? []).filter { n in todo || Date().timeIntervalSince(ultimo[n] ?? .distantPast) > (Casa.cada[n] ?? 60) }
-        await withTaskGroup(of: Void.self) { g in for n in ns { g.addTask { await self.trae(n) } } }
+        guard !ns.isEmpty else { return }
+        for n in ns { ultimo[n] = Date() }
+        do {
+            let (d, r) = try await manda("/api/bloques?b=" + ns.joined(separator: ","), nil, espera: 30)
+            if r.statusCode == 401 { sal(); return }
+            let partes: [(String, Data, Int)] = await Task.detached {
+                guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: [String: Any]] else { return [] }
+                return o.compactMap { n, x in
+                    guard let y = x["datos"], !(y is NSNull), let z = try? JSONSerialization.data(withJSONObject: y, options: [.sortedKeys, .fragmentsAllowed]) else { return nil }
+                    return (n, z, z.hashValue)
+                }
+            }.value
+            for (n, z, h) in partes where huellas[n] != h {
+                huellas[n] = h; aplica(n, z)
+                if Casa.guardables.contains(n) { Task.detached(priority: .background) { try? z.write(to: Casa.fichero(n)) } }
+            }
+            if sinRed != nil { sinRed = nil }
+        } catch is CancellationError { for n in ns { ultimo[n] = nil } }
+        catch { if token != nil, sinRed != error.localizedDescription { sinRed = error.localizedDescription } }
     }
 
     // MARK: ordenes
@@ -210,10 +232,13 @@ enum Pestana: String, CaseIterable, Identifiable {
             guard let c = r.value(forHTTPHeaderField: "Set-Cookie"), let i = c.range(of: "panel=") else { return "El servidor no me ha dado sesión." }
             let t = String(c[i.upperBound...].prefix { $0 != ";" }); Llavero.guarda(t); token = t
             if let y: [String: String] = try? await pide("/api/yo") { quien = y["quien"] ?? ""; UserDefaults.standard.set(quien, forKey: "quien") }
-            await refresca(todo: true); return nil
+            await recuerda(); await refresca(todo: true); return nil
         } catch { return error.localizedDescription }
     }
-    func sal() { Llavero.guarda(nil); token = nil; ultimo = [:]; subida = nil }
+    func sal() {
+        Llavero.guarda(nil); token = nil; ultimo = [:]; huellas = [:]; subida = nil
+        for n in Casa.guardables { try? FileManager.default.removeItem(at: Casa.fichero(n)) }
+    }
     func cierra() async { _ = try? await pide("/api/salir", Data("{}".utf8), como: [String: String].self); sal() }
 
     /// un .torrent elegido o compartido desde Safari
@@ -227,5 +252,47 @@ enum Pestana: String, CaseIterable, Identifiable {
         if url.isFileURL { Task { await recibe(url) }; return }
         guard url.scheme == "querenserver" else { return }
         if url.host == "limpiar" { orden = "limpiar"; tab = .biblioteca } else if let t = Pestana(rawValue: url.host ?? "") { tab = t }
+    }
+}
+
+// MARK: - Carteles: memoria, disco y servidor, por ese orden
+
+final class Almacen: @unchecked Sendable {
+    static let uno = Almacen()
+    private let memoria = NSCache<NSString, UIImage>()
+    private let carpeta: URL
+    private let sesion: URLSession
+    private init() {
+        memoria.totalCostLimit = 90_000_000
+        carpeta = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("carteles", isDirectory: true)
+        try? FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+        let c = URLSessionConfiguration.ephemeral; c.httpMaximumConnectionsPerHost = 10; c.timeoutIntervalForRequest = 15; c.httpShouldSetCookies = false; c.urlCache = nil
+        sesion = URLSession(configuration: c)
+    }
+    private func fichero(_ r: String) -> URL { carpeta.appendingPathComponent(String(r.map { $0.isLetter || $0.isNumber ? $0 : "_" })) }
+    func enMemoria(_ r: String) -> UIImage? { memoria.object(forKey: r as NSString) }
+
+    func trae(_ r: String, _ pase: (host: String, cookie: String)?) async -> UIImage? {
+        if let m = enMemoria(r) { return m }
+        let f = fichero(r)
+        if let d = try? Data(contentsOf: f), let i = Almacen.lista(d) { guarda(r, i); return i }
+        guard let pase else { return nil }
+        var q = URLRequest(url: Servidor.url(pase.host, r)); q.setValue(pase.cookie, forHTTPHeaderField: "Cookie")
+        var d: Data?
+        if let (x, h) = try? await sesion.data(for: q), (h as? HTTPURLResponse)?.statusCode == 200 { d = x }
+        else if !Task.isCancelled, r.hasPrefix("/img/"), let u = URL(string: "https://image.tmdb.org/t/p/w" + r.dropFirst(5)) { d = try? await sesion.data(from: u).0 }
+        guard let d, let i = Almacen.lista(d) else { return nil }
+        try? d.write(to: f); guarda(r, i); return i
+    }
+    private func guarda(_ r: String, _ i: UIImage) { memoria.setObject(i, forKey: r as NSString, cost: Int(i.size.width * i.size.height * i.scale * i.scale * 4)) }
+    /// ya descomprimida, para que no se note al desplazarse
+    private static func lista(_ d: Data) -> UIImage? {
+        guard let s = CGImageSourceCreateWithData(d as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let i = CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 1000] as CFDictionary) else { return nil }
+        return UIImage(cgImage: i)
+    }
+    static func adelanta(_ l: [String], _ pase: (host: String, cookie: String)?) {
+        guard let pase else { return }
+        Task.detached(priority: .utility) { await withTaskGroup(of: Void.self) { g in for r in l { g.addTask { _ = await uno.trae(r, pase) } } } }
     }
 }
