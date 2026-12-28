@@ -27,7 +27,7 @@ import SafariServices
     }
 }
 
-/// la barra es la del sistema: Liquid Glass de verdad en iOS 26, y se encoge al bajar
+/// la barra es la del sistema: Liquid Glass de verdad en iOS 26, siempre entera (David no quiere que se encoja)
 struct Raiz: View {
     @Environment(Casa.self) private var casa
     @Environment(\.scenePhase) private var fase
@@ -41,7 +41,6 @@ struct Raiz: View {
             Biblioteca().tabItem { Label("Biblioteca", systemImage: "film.stack") }.tag(Pestana.biblioteca)
             Sala().tabItem { Label("Servidor", systemImage: "server.rack") }.tag(Pestana.servidor)
         }
-        .modifier(Encoge())
         .sensoryFeedback(.selection, trigger: casa.tab)
         .overlay(alignment: .bottom) {
             if muestra, let a = casa.aviso {
@@ -68,9 +67,6 @@ struct Navegador: UIViewControllerRepresentable {
     var url: URL
     func makeUIViewController(context: Context) -> SFSafariViewController { let v = SFSafariViewController(url: url); v.preferredControlTintColor = UIColor(Color.acento); v.dismissButtonStyle = .close; return v }
     func updateUIViewController(_ v: SFSafariViewController, context: Context) {}
-}
-private struct Encoge: ViewModifier {
-    func body(content: Content) -> some View { if #available(iOS 26.0, *) { content.tabBarMinimizeBehavior(.onScrollDown) } else { content } }
 }
 
 struct Entrada: View {
