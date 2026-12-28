@@ -27,7 +27,7 @@ struct Inicio: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Cabecera("Recién llegado", "Actualizar") { Task { await casa.orden("escanear") } }
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .top, spacing: 12) { ForEach(n, id: \.clave) { x in Button { Toque.suave(); ve = x } label: { Cartel(x: x, sub: sub(x)).frame(width: 114) }.buttonStyle(Hunde()).origen(x.clave, ns).scrollTransition(axis: .horizontal) { c, f in c.scaleEffect(f.isIdentity ? 1 : 0.92).opacity(f.isIdentity ? 1 : 0.65) } } }.padding(.horizontal, 16).scrollTargetLayout()
+                        LazyHStack(alignment: .top, spacing: 12) { ForEach(n, id: \.clave) { x in Button { Toque.suave(); ve = x } label: { Cartel(x: x, sub: sub(x), ns: ns).frame(width: 114) }.buttonStyle(Hunde()).scrollTransition(axis: .horizontal) { c, f in c.scaleEffect(f.isIdentity ? 1 : 0.92).opacity(f.isIdentity ? 1 : 0.65) } } }.padding(.horizontal, 16).scrollTargetLayout()
                     }.padding(.horizontal, -16).scrollTargetBehavior(.viewAligned)
                 }.entra(3)
             }
@@ -159,7 +159,7 @@ struct Pedir: View {
                     Fichas(l: [("moda", "De moda"), ("pelis", "Pelis"), ("series", "Series")], v: $que)
                     if let i = casa.ideas {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12, alignment: .top)], spacing: 18) {
-                            ForEach(que == "moda" ? i.moda : que == "pelis" ? i.pelis : i.series, id: \.clave) { x in Button { Toque.suave(); ve = x } label: { Cartel(x: x, sub: Txt.junta(x.ano, que == "moda" ? (x.tipo == "tv" ? "serie" : "peli") : nil)) }.buttonStyle(Hunde()).origen(x.clave, ns).transition(.opacity.combined(with: .scale(scale: 0.94))) }
+                            ForEach(que == "moda" ? i.moda : que == "pelis" ? i.pelis : i.series, id: \.clave) { x in Button { Toque.suave(); ve = x } label: { Cartel(x: x, sub: Txt.junta(x.ano, que == "moda" ? (x.tipo == "tv" ? "serie" : "peli") : nil), ns: ns) }.buttonStyle(Hunde()).transition(.opacity.combined(with: .scale(scale: 0.94))) }
                         }.id(que).transition(.opacity)
                     } else { HuesoCarteles() }
                 }.entra(0)

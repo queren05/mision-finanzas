@@ -44,7 +44,7 @@ struct Hueso: View {
 }
 struct HuesoCarteles: View {
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12, alignment: .top)], spacing: 18) { ForEach(0..<9, id: \.self) { _ in VStack(alignment: .leading, spacing: 8) { RoundedRectangle(cornerRadius: 16, style: .continuous).aspectRatio(2 / 3, contentMode: .fit); Capsule().frame(width: 70, height: 10) } } }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12, alignment: .top)], spacing: 18) { ForEach(0..<9, id: \.self) { _ in VStack(alignment: .leading, spacing: 8) { RoundedRectangle(cornerRadius: 12, style: .continuous).aspectRatio(2 / 3, contentMode: .fit); Capsule().frame(width: 70, height: 10) } } }
             .foregroundStyle(Color.primary.opacity(0.13)).modifier(Brillo()).accessibilityLabel("Cargando")
     }
 }
@@ -177,11 +177,11 @@ struct Mini: View {
     }
 }
 struct Cartel: View {
-    var x: Titulo; var sub: String
+    var x: Titulo; var sub: String; var ns: Namespace.ID
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Color.clear.aspectRatio(2 / 3, contentMode: .fit).overlay { Foto(ruta: Foto.tmdb(x.cartel, "w342"), letra: x.titulo) }.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            Text(x.titulo).font(.footnote.weight(.semibold)).lineLimit(1).padding(.top, 5)
+            Color.clear.aspectRatio(2 / 3, contentMode: .fit).overlay { Foto(ruta: Foto.tmdb(x.cartel, "w342"), letra: x.titulo) }.clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).origen(x.clave, ns, 12)  // solo la imagen: si no, la esquina redonda se come la fecha
+            Text(x.titulo).font(.footnote.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).padding(.top, 5)
             Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }.contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
