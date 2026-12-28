@@ -17,10 +17,22 @@ struct Ring: View {
     }
 }
 
+/// la racha: apagada hasta que cumples hoy
+struct Flame: View {
+    var n: Int
+    var on: Bool
+    var color: Color = .orange
+    var body: some View {
+        Label("\(n)", systemImage: on ? "flame.fill" : "flame").font(.subheadline.weight(.bold)).monospacedDigit()
+            .foregroundStyle(on ? AnyShapeStyle(color) : AnyShapeStyle(.secondary)).contentTransition(.numericText())
+            .symbolEffect(.bounce, value: on)
+            .accessibilityLabel(on ? "Racha de \(n)" : "Racha de \(n), falta hoy")
+    }
+}
+
 /// Hoy: los propósitos del día, con un toque
 struct HoyView: View {
     @Environment(Store.self) private var store
-    @State private var vital: [VitalItem] = []
     @State private var party = false
     @State private var before = -1
     @State private var demoYear = false
@@ -36,6 +48,7 @@ struct HoyView: View {
                 }
                 .frame(maxWidth: 700).frame(maxWidth: .infinity)
                 .padding(.horizontal, 16)
+                .id(store.day)
             }
             .appBackground()
             .refreshable { await reload() }
@@ -71,7 +84,7 @@ struct HoyView: View {
                 if store.s.year.active.contains(where: { m in !today.contains { $0.id == m.id } }) { soon }
             }
         case "comida": FoodToday()
-        case "salud": if !vital.isEmpty { vitals }
+        case "salud": if !store.vital.isEmpty { vitals } else if !store.s.year.health { conectar }
         case "logros": WinsCard()
         case "ano": NavigationLink { YearView() } label: { YearCard() }.buttonStyle(PressableStyle(scale: 0.97))
         default: EmptyView()
@@ -106,7 +119,7 @@ struct HoyView: View {
         .card(18)
     }
 
-    private func reload() async { await store.syncYear(); let v = await VitalLink.today(); withAnimation { vital = v } }
+    private func reload() async { await store.startHealth(); await store.syncYear() }
     private var greeting: String {
         let h = Calendar.current.component(.hour, from: Date())
         return (h < 6 ? "Buenas noches" : h < 14 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches") + ", " + store.s.settings.name
@@ -143,17 +156,38 @@ struct HoyView: View {
     private func cheer(_ n: Int, _ t: Int) -> String {
         if n == t && t > 0 { return "Lo has hecho todo. Mañana, más." }
         let top = store.s.year.active(on: Day.today).map { ($0, store.streak($0)) }.max { $0.1 < $1.1 }
+        if let top, top.1 >= 2, !store.lit(top.0), top.0.perWeek >= 7, top.0.source != .money { return "\(top.0.name): te falta hoy para llegar a \(top.1 + 1) días." }
         if let top, top.1 >= 2 { return "\(top.0.name): \(top.1) \(top.0.perWeek >= 7 && top.0.source != .money ? "días seguidos" : "semanas seguidas"). No lo sueltes." }
         return n == 0 ? "Empieza por el más fácil." : "Te \(t - n == 1 ? "queda uno" : "quedan \(t - n)")."
     }
 
+    @State private var healthFailed = false
+    private var conectar: some View {
+        Button {
+            Haptic.tap()
+            Task {
+                let ok = await Health.connect(); store.s.year.health = ok; healthFailed = !ok
+                if ok { await reload() }
+            }
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "heart.fill").font(.headline).foregroundStyle(.black).frame(width: 42, height: 42).background(Color(hex: "#f2afcb"), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                Text("Ver mis pasos y calorías").font(.headline)
+                Spacer(); Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(Color.primary).card(14)
+        }
+        .buttonStyle(PressableStyle(scale: 0.98))
+        .alert("No se ha podido conectar con Salud", isPresented: $healthFailed) { Button("Vale") {} }
+    }
+
     private var vitals: some View {
         HStack(spacing: 10) {
-            ForEach(vital) { v in
+            ForEach(store.vital) { v in
                 VStack(alignment: .leading, spacing: 4) {
                     Image(systemName: v.symbol).font(.footnote.weight(.bold)).foregroundStyle(Color(hex: v.color))
-                    Text(v.value).font(.system(.headline, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
-                    Text(v.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(v.value).font(.system(.headline, design: .rounded)).monospacedDigit().contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(v.at == nil ? Color.primary : Color.secondary)
+                    Text(v.at.map { "\(v.title), \($0)" } ?? v.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -180,9 +214,7 @@ struct MetaCard: View {
                         Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     Spacer(minLength: 4)
-                    if n > 0 {
-                        Label("\(n)", systemImage: "flame.fill").font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Color.orange).contentTransition(.numericText())
-                    }
+                    if n > 0 { Flame(n: n, on: store.lit(meta)) }
                 }
                 .contentShape(Rectangle())
             }
@@ -477,7 +509,7 @@ struct MetaDetail: View {
             ScrollView {
                 VStack(spacing: 16) {
                     HStack(spacing: 12) {
-                        box("\(store.streak(m))", weekly ? "semanas seguidas" : "días seguidos", "flame.fill", .orange)
+                        box("\(store.streak(m))", weekly ? "semanas seguidas" : "días seguidos", store.lit(m) ? "flame.fill" : "flame", store.lit(m) ? .orange : .secondary)
                         box(m.source == .money ? (store.s.year.money.done[YearState.monday(Day.today)] == false ? "No" : "En marcha") : "\(store.week(m))/\(m.perWeek)", "esta semana", "calendar", c)
                     }
                     if m.source != .money { calendar(m, c) }
@@ -608,7 +640,7 @@ struct MetaTile: View {
         let c = Color(hex: meta.color), on = store.done(meta) == true, n = store.streak(meta)
         Button { tap(on) } label: {
             VStack(alignment: .leading, spacing: 10) {
-                HStack { Image(systemName: on ? "checkmark" : meta.icon).font(.title3.weight(.bold)); Spacer(); if n > 0 { Label("\(n)", systemImage: "flame.fill").font(.subheadline.weight(.bold)).monospacedDigit() } }
+                HStack { Image(systemName: on ? "checkmark" : meta.icon).font(.title3.weight(.bold)); Spacer(); if n > 0 { Flame(n: n, on: store.lit(meta), color: on ? .black : .orange) } }
                 Spacer(minLength: 0)
                 Text(meta.name).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
                 Text(meta.source == .money ? store.s.year.money.left.map { $0 >= 0 ? "Quedan \(Money.eur($0))" : "Te has pasado" } ?? "Caudal" : on ? "Hecho" : meta.perWeek >= 7 ? "Hoy" : "\(store.week(meta)) de \(meta.perWeek)").font(.caption.weight(.medium)).opacity(0.75).lineLimit(1).minimumScaleFactor(0.7)
@@ -634,7 +666,7 @@ struct MetaTile: View {
 struct FoodToday: View {
     @Environment(Store.self) private var store
     var body: some View {
-        let m = store.eaten(Day.today), t = store.target
+        let m = store.eaten(Day.today), t = store.goal(Day.today)
         Button { Haptic.tap(); Router.shared.open("comida") } label: {
             HStack(spacing: 16) {
                 ZStack { Ring(value: m.kcal / max(t.kcal, 1), size: 58, line: 7, color: foodColor); Image(systemName: "fork.knife").font(.footnote.weight(.bold)).foregroundStyle(foodColor) }

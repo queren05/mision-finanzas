@@ -33,6 +33,7 @@ struct RumboApp: App {
                 if !ProcessInfo.processInfo.arguments.contains("-demo") && !ProcessInfo.processInfo.arguments.contains("-testadd") && !ProcessInfo.processInfo.arguments.contains("-tab") { store.scheduleNotifications() }
                 if store.s.settings.faceID { locked = true; unlock() }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in store.newDay(); Task { await store.syncYear() } }
             .onChange(of: phase) { _, p in
                 if p == .background {
                     store.saveNow()
@@ -44,6 +45,8 @@ struct RumboApp: App {
                     if store.jellyfinLinked || !Deseos.shared.token.isEmpty { Jellyfin.scheduleRefresh() }
                 }
                 if p == .active {
+                    store.newDay()
+                    Task { await store.startHealth() }
                     Task { await store.syncYear(); _ = try? await store.syncJellyfin(); await Deseos.shared.vigilar() }
                     if !ProcessInfo.processInfo.arguments.contains("-demo") { Task { await store.checkBackup(); await store.recogerComidas() } }
                     if locked { unlock() }
@@ -230,7 +233,7 @@ struct SettingsView: View {
                 }
                 Section("Conexiones") {
                     Toggle(isOn: Binding(get: { store.s.year.health }, set: { v in
-                        if v { Task { let ok = await Health.connect(); store.s.year.health = ok; healthFailed = !ok; if ok { await store.syncYear() } } } else { store.s.year.health = false }
+                        if v { Task { let ok = await Health.connect(); store.s.year.health = ok; healthFailed = !ok; if ok { await store.startHealth(); await store.syncYear() } } } else { store.s.year.health = false }
                     })) { Label("Salud", systemImage: "heart.fill") }
                     LabeledContent { Text(st.year.money.updated == nil ? "Sin datos" : "Conectado").foregroundStyle(.secondary) } label: { Label("Caudal", systemImage: "eurosign.circle.fill") }
                     NavigationLink { JellyfinSettings() } label: {
@@ -247,7 +250,7 @@ struct SettingsView: View {
                     if !(st.docs.isEmpty && st.tasks.isEmpty && st.wishes.isEmpty && st.library.isEmpty) { NavigationLink { OldData() } label: { Label("Lo de antes", systemImage: "archivebox.fill") } }
                 }
                 BackupSettings()
-                Section { LabeledContent("Versión", value: "2.0") }
+                Section { LabeledContent("Versión", value: "2.1") }
             }
             .navigationTitle("Ajustes")
             .navigationBarTitleDisplayMode(.inline)

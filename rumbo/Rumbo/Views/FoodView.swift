@@ -391,6 +391,7 @@ private struct Liked: View {
                             .foregroundStyle(Color.primary).background(Color.cardBG).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         }
                         .buttonStyle(PressableStyle())
+                        .contextMenu { Button { Haptic.tap(); withAnimation { store.s.year.food.forget(r.id) } } label: { Label("Devolver a Descubrir", systemImage: "arrow.uturn.backward") } }
                     }
                 }
             }

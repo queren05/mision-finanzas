@@ -43,7 +43,11 @@ enum CaudalLink {
 
 // MARK: - Vitalidad: lo último que ha mandado
 
-struct VitalItem: Decodable, Identifiable { var id: String; var title: String; var value: String; var unit: String; var color: String; var symbol: String }
+struct VitalItem: Codable, Hashable, Identifiable {
+    var id: String; var title: String; var value: String; var unit: String; var color: String; var symbol: String
+    /// de qué hora es, si no es de ahora mismo
+    var at: String? = nil
+}
 
 enum VitalLink {
     private struct Root: Decodable { var updated: Double; var items: [VitalItem] }
@@ -51,7 +55,14 @@ enum VitalLink {
         guard let d = try? await CaudalLink.get("vitalidad/widget"), let r = try? JSONDecoder().decode(Root.self, from: d) else { return [] }
         // lo de otro día no vale para hoy
         guard Day.str(Date(timeIntervalSinceReferenceDate: r.updated)) == Day.today else { return [] }
-        return ["steps", "activeEnergy", "sleep", "restingHR"].compactMap { id in r.items.first { $0.id == id } }
+        let when = Date(timeIntervalSinceReferenceDate: r.updated), old = Date().timeIntervalSince(when) > 1200
+        return ["steps", "activeEnergy", "sleep", "restingHR"].compactMap { id in
+            guard var x = r.items.first(where: { $0.id == id }) else { return nil }
+            if id == "activeEnergy" { x.symbol = "bolt.fill" }   // la llama es la racha
+            // los pasos y las calorías cambian todo el día: si no son de ahora, se dice la hora
+            if old && (id == "steps" || id == "activeEnergy") { x.at = Day.time(when) }
+            return x
+        }
     }
 }
 
@@ -78,6 +89,40 @@ enum Health {
         await withCheckedContinuation { c in
             store.execute(HKSampleQuery(sampleType: HKQuantityType(t), predicate: nil, limit: 1, sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)]) { _, l, _ in
                 c.resume(returning: (l?.first as? HKQuantitySample)?.quantity.doubleValue(for: unit))
+            })
+        }
+    }
+    /// lo dormido anoche, en segundos; si lo apuntan el reloj y el móvil a la vez, no se cuenta dos veces
+    static func slept() async -> TimeInterval? {
+        let from = Calendar.current.startOfDay(for: Date()).addingTimeInterval(-6 * 3600)
+        let p = HKQuery.predicateForSamples(withStart: from, end: nil)
+        let asleep = Set(HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue))
+        return await withCheckedContinuation { c in
+            store.execute(HKSampleQuery(sampleType: HKCategoryType(.sleepAnalysis), predicate: p, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, l, _ in
+                let s = Tramos.total((l as? [HKCategorySample] ?? []).filter { asleep.contains($0.value) }.map { ($0.startDate, $0.endDate) })
+                c.resume(returning: s > 0 ? s : nil)
+            })
+        }
+    }
+    /// lo de hoy, leído de Salud en este momento
+    static func today() async -> [VitalItem] {
+        async let st = sum(.stepCount, .count()), en = sum(.activeEnergyBurned, .kilocalorie()), sl = slept(), hr = last(.restingHeartRate, HKUnit.count().unitDivided(by: .minute()))
+        var out: [VitalItem] = []
+        if let v = await st { out.append(VitalItem(id: "steps", title: "Pasos", value: Int(v.rounded()).formatted(.number.grouping(.automatic).locale(Locale(identifier: "es_ES"))), unit: "", color: "#86ddb4", symbol: "figure.walk")) }
+        if let v = await en { out.append(VitalItem(id: "activeEnergy", title: "Kcal activas", value: "\(Int(v.rounded()))", unit: "kcal", color: "#ffa983", symbol: "bolt.fill")) }
+        if let v = await sl { let m = Int(v / 60); out.append(VitalItem(id: "sleep", title: "Sueño", value: "\(m / 60) h \(m % 60)", unit: "", color: "#bfaeff", symbol: "bed.double.fill")) }
+        if let v = await hr { out.append(VitalItem(id: "restingHR", title: "En reposo", value: "\(Int(v.rounded()))", unit: "lpm", color: "#f2afcb", symbol: "heart.fill")) }
+        return out
+    }
+    private static var watching = false
+    /// avisa cuando Salud apunta más pasos o calorías
+    static func watch(_ changed: @escaping @MainActor () -> Void) {
+        guard !watching, HKHealthStore.isHealthDataAvailable() else { return }
+        watching = true
+        for t in [HKQuantityTypeIdentifier.stepCount, .activeEnergyBurned] {
+            store.execute(HKObserverQuery(sampleType: HKQuantityType(t), predicate: nil) { _, done, e in
+                if e == nil { Task { @MainActor in changed() } }
+                done()
             })
         }
     }
@@ -118,6 +163,7 @@ extension Store {
     }
     func done(_ m: Meta, _ day: String = Day.today) -> Bool? { s.year.done(m, day, smoke: smoked) }
     func streak(_ m: Meta) -> Int { s.year.streak(m, today: Day.today, smoke: smoked) }
+    func lit(_ m: Meta) -> Bool { s.year.lit(m, today: Day.today, smoke: smoked) }
     func week(_ m: Meta, of day: String = Day.today) -> Int { s.year.week(m, of: day, smoke: smoked) }
     func level(_ day: String) -> Double { s.year.level(day, smoke: smoked) }
     var medals: [YearState.Medal] { s.year.medals(today: Day.today, smoke: smoked) }
@@ -151,15 +197,51 @@ extension Store {
         scheduleYear()
     }
 
+    /// un entreno corregido sustituye al de antes
+    func replace(_ w: Workout) {
+        guard let i = s.year.workouts.firstIndex(where: { $0.id == w.id }) else { return }
+        withAnimation(.spring) { s.year.workouts[i] = w }
+        Haptic.success(); scheduleYear()
+    }
+
+    /// al volver a la app o pasar de medianoche: todo mira al día de hoy
+    @MainActor
+    func newDay() { if day != Day.today { withAnimation { day = Day.today; vital = [] }; scheduleYear() } }
+
+    /// pasos, calorías, sueño y pulso: de Salud ahora mismo y, lo que falte, de Vitalidad
+    @MainActor
+    func syncVital() async {
+        var out = s.year.health ? await Health.today() : []
+        if out.count < 4 { let v = await VitalLink.today(); out += v.filter { x in !out.contains { $0.id == x.id } } }
+        let order = ["steps", "activeEnergy", "sleep", "restingHR"]
+        out.sort { (order.firstIndex(of: $0.id) ?? 9) < (order.firstIndex(of: $1.id) ?? 9) }
+        if out != vital { withAnimation { vital = out } }
+    }
+
+    /// Salud, si está conectada: pide lo que falte por permitir y se queda atenta a los cambios
+    @MainActor
+    func startHealth() async {
+        guard s.year.health, !ProcessInfo.processInfo.arguments.contains("-demo") else { return }
+        _ = await Health.connect()
+        Health.watch { [weak self] in
+            guard let self, self.vitalTask == nil else { return }
+            self.vitalTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                await self.syncVital(); self.vitalTask = nil
+            }
+        }
+    }
+
     /// Caudal, Vitalidad y Salud
     @MainActor
     func syncYear() async {
+        await syncVital()
         if let m = try? await CaudalLink.weeks(), m.done != s.year.money.done || m.left != s.year.money.left { s.year.money = m }
         if s.year.health {
             let d = await Health.workoutDays(since: Day.add(Day.today, days: -60))
             let all = Array(Set(s.year.healthDays + d)).sorted()
             if all != s.year.healthDays { s.year.healthDays = all }
-            if let kg = await Health.last(.bodyMass, .gramUnit(with: .kilo)), kg > 30, abs(kg - s.year.weight) > 0.05 { s.year.weight = kg }
+            if let kg = await Health.last(.bodyMass, .gramUnit(with: .kilo)), kg > 30, abs(kg - s.year.weight) > 0.05 { s.year.weight = (kg * 10).rounded() / 10 }
         }
     }
 
@@ -192,7 +274,7 @@ extension Store {
             // hoy, solo lo que falta por contestar
             let left = s.year.active(on: d).filter { $0.source != .money && $0.source != .smoke && $0.perWeek >= 5 && (k > 0 || done($0) == nil) }
             if left.isEmpty { continue }
-            let extra = best.map { $0.1 >= 2 ? " \($0.0.name): llevas \($0.1 + k) días." : "" } ?? ""
+            let extra = k > 0 ? "" : best.map { $0.1 >= 2 ? " \($0.0.name): llevas \($0.1) días." : "" } ?? ""
             add("year-\(k)", d, s.year.hour, "¿Qué tal el día?", left.map(\.name).joined(separator: " · ") + "." + extra, cat: "propositos")
         }
         add("year-inicio", Meta.year, 11 * 60, "Empieza tu 2027", s.smoke.start == nil ? "Cuando te fumes el último, dale al botón." : "Hoy cuentan todos tus propósitos.")

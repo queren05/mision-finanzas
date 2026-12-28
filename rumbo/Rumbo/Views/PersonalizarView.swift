@@ -4,7 +4,7 @@ import SwiftUI
 struct PersonalizarView: View {
     @Environment(Store.self) private var store
     @State private var ask = false
-    static let blocks: [(id: String, name: String, icon: String)] = [("propositos", "Propósitos", "checklist"), ("comida", "Lo que he comido", "fork.knife"), ("salud", "Vitalidad", "heart.fill"), ("logros", "Pequeños logros", "sparkles"), ("ano", "Mi año", "square.grid.3x3.fill")]
+    static let blocks: [(id: String, name: String, icon: String)] = [("propositos", "Propósitos", "checklist"), ("comida", "Lo que he comido", "fork.knife"), ("salud", "Pasos y calorías", "heart.fill"), ("logros", "Pequeños logros", "sparkles"), ("ano", "Mi año", "square.grid.3x3.fill")]
 
     var body: some View {
         let s = store.s.settings

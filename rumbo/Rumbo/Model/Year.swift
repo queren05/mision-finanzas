@@ -99,11 +99,11 @@ struct YearState: Codable, Hashable {
         marks[id + "|" + day] = v.map { $0 ? 1 : 0 }
         times[id + "|" + day] = v == true ? time : nil
     }
-    /// las pastillas ya iban desde el 23 de diciembre, todos los días hasta el 28; lo demás empieza el 1 de enero
+    /// las pastillas ya iban desde el 23 de diciembre, todos los días hasta el 27; lo demás empieza el 1 de enero
     mutating func startNotes() {
         for i in metas.indices where metas[i].from == nil { metas[i].from = Meta.defaults.first { $0.id == metas[i].id }?.from }
         for p in pills where p.id == "minoxidil" || p.id == "dutasterida" {
-            for d in 23...28 where mark("pill:" + p.id, "2026-12-\(d)") == nil { set("pill:" + p.id, "2026-12-\(d)", true) }
+            for d in 23...27 where mark("pill:" + p.id, "2026-12-\(d)") == nil { set("pill:" + p.id, "2026-12-\(d)", true) }
         }
     }
 
@@ -142,7 +142,7 @@ struct YearState: Codable, Hashable {
     func streak(_ m: Meta, today: String, smoke: (String) -> Bool?) -> Int {
         if m.perWeek >= 7 && m.source != .money {
             var d = today, n = 0, since = 99
-            if done(m, d, smoke: smoke) != true && done(m, d, smoke: smoke) == nil { d = Day.add(d, days: -1) }   // hoy aún no ha acabado
+            if done(m, d, smoke: smoke) == nil { d = Day.add(d, days: -1) }   // hoy aún no ha acabado
             for _ in 0..<800 {
                 if done(m, d, smoke: smoke) == true { n += 1; since += 1 }
                 else if since >= 6 && n > 0 && done(m, Day.add(d, days: -1), smoke: smoke) == true { since = 0 }
@@ -160,6 +160,12 @@ struct YearState: Codable, Hashable {
             n += 1; mon = Day.add(mon, days: -7)
         }
         return n
+    }
+
+    /// la llama se enciende cuando has cumplido hoy (o la semana, si va por semanas)
+    func lit(_ m: Meta, today: String, smoke: (String) -> Bool?) -> Bool {
+        if m.source == .money { return money.done[YearState.monday(today)] != false && streak(m, today: today, smoke: smoke) > 0 }
+        return done(m, today, smoke: smoke) == true || (m.perWeek < 7 && week(m, of: today, smoke: smoke) >= m.perWeek)
     }
 
     /// 0…1: cuánto se hizo ese día (para los cuadritos del año)

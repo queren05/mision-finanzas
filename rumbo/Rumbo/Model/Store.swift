@@ -11,6 +11,11 @@ final class Store {
             if oldValue.settings != s.settings { Look.shared.s = s.settings; saveNow() } else { scheduleSave() }
         }
     }
+    /// el día que enseña la app
+    var day = Day.today
+    /// pasos, calorías, sueño y pulso de hoy
+    var vital: [VitalItem] = []
+    @ObservationIgnored var vitalTask: Task<Void, Never>? = nil
     /// copia del servidor esperando a que digas si la recuperas
     var pendingRestore: RState? = nil
     @ObservationIgnored var pendingKeys: [String: String] = [:]

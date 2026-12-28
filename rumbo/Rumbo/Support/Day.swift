@@ -82,3 +82,12 @@ enum Day {
     static func monthStart(_ s: String) -> String { String(s.prefix(7)) + "-01" }
     static func monthKey(_ s: String) -> String { String(s.prefix(7)) }
 }
+
+/// tramos de tiempo que se pueden pisar
+enum Tramos {
+    static func total(_ l: [(Date, Date)]) -> TimeInterval {
+        var n: TimeInterval = 0, end = Date.distantPast
+        for (a, b) in l.sorted(by: { $0.0 < $1.0 }) where b > end { n += b.timeIntervalSince(max(a, end)); end = b }
+        return n
+    }
+}

@@ -10,6 +10,8 @@ extension Store {
     func eaten(_ d: String) -> Macros { meals(d).reduce(Macros()) { $0 + $1.total } }
     /// lo que gastaste entrenando ese día
     func burned(_ d: String) -> Double { s.year.workouts.filter { $0.date == d }.reduce(0) { $0 + $1.kcal } }
+    /// lo que toca comer ese día, con lo entrenado
+    func goal(_ d: String) -> Macros { var t = target; t.kcal += burned(d) * 0.7; return t }
     func add(_ m: Comida) { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { s.year.meals.append(m) }; Haptic.success() }
 }
 
@@ -43,13 +45,14 @@ struct Diario: View {
             .padding(.horizontal, 16).padding(.bottom, 20)
         }
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: store.day) { _, d in day = d }
         .sheet(item: $editing) { MealEditor(meal: $0) }
         .sheet(isPresented: $setup) { BodySetup() }
         .fullScreenCover(isPresented: $scan) { ScanSheet { b in store.add(Comida(date: day, time: Day.time(Date()), text: b.name, items: [b])) } }
         .onAppear { if ProcessInfo.processInfo.arguments.contains("-escribe") { text = "200 g de macarrones con tomate y carne picada" } }
     }
 
-    private var goal: Macros { var t = store.target; t.kcal += store.burned(day) * 0.7; return t }
+    private var goal: Macros { store.goal(day) }
     private func move(_ n: Int) { Haptic.select(); withAnimation(.easeOut(duration: 0.2)) { day = Day.add(day, days: n) } }
 
     private func resumen(_ m: Macros, _ t: Macros) -> some View {

@@ -7,6 +7,8 @@ struct GymView: View {
     @State private var text = ""
     @State private var date = Date()
     @State private var pending: Workout? = nil
+    /// el que se está corrigiendo: no se toca hasta guardar
+    @State private var fixing: Workout? = nil
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -28,7 +30,7 @@ struct GymView: View {
             .navigationTitle("Gimnasio")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { SettingsButton() } }
             .confirmationDialog("¿Seguro que quieres eliminar este entreno?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible, presenting: pending) { w in
-                Button("Eliminar", role: .destructive) { withAnimation { store.s.year.workouts.removeAll { $0.id == w.id } } }
+                Button("Eliminar", role: .destructive) { if fixing?.id == w.id { fixing = nil; text = "" }; withAnimation { store.s.year.workouts.removeAll { $0.id == w.id } } }
             }
             .onAppear { if ProcessInfo.processInfo.arguments.contains("-entreno") { text = "Press banca 4x10 con 45 kg, jalón al pecho 3x12 con 50 y 20 min de cinta" } }
         }
@@ -54,8 +56,11 @@ struct GymView: View {
             HStack {
                 DatePicker("", selection: $date, in: ...Date(), displayedComponents: .date).labelsHidden()
                 Spacer()
+                if fixing != nil { Button("Cancelar") { Haptic.tap(); typing = false; fixing = nil; text = ""; date = Date() }.font(.headline).padding(.trailing, 6) }
                 Button {
-                    typing = false; store.add(w); text = ""; date = Date()
+                    typing = false
+                    if let f = fixing { var x = w; x.id = f.id; store.replace(x); fixing = nil } else { store.add(w) }
+                    text = ""; date = Date()
                 } label: { Text("Guardar").font(.headline).foregroundStyle(.black).padding(.horizontal, 26).padding(.vertical, 12).background(Color(hex: "#8cc2ff"), in: Capsule()) }
                     .buttonStyle(PressableStyle()).disabled(empty).opacity(empty ? 0.4 : 1)
             }
@@ -117,7 +122,7 @@ struct GymView: View {
                 Spacer()
                 if w.kcal > 0 { Text("≈ \(Int(w.kcal)) kcal").font(.subheadline.weight(.semibold)).foregroundStyle(Color(hex: "#ffa983")) }
                 Menu {
-                    Button { text = w.text; date = Day.date(w.date); withAnimation { store.s.year.workouts.removeAll { $0.id == w.id } }; typing = true } label: { Label("Corregir", systemImage: "pencil") }
+                    Button { text = w.text; date = Day.date(w.date); fixing = w; typing = true } label: { Label("Corregir", systemImage: "pencil") }
                     Button(role: .destructive) { Haptic.warning(); pending = w } label: { Label("Eliminar", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis").frame(width: 32, height: 32).contentShape(Rectangle()) }
             }

@@ -53,7 +53,8 @@ igual("enlace en un texto", Deseo.enlace("Mira esto: https://amzn.eu/d/abc123 me
 
 // lo que ya iba desde diciembre
 var z = YearState(); z.startNotes()
-igual("pastillas desde el 23", z.streak(z.metas[3], today: "2026-12-28", smoke: nada), 6)
+igual("pastillas desde el 23, hoy sin marcar", z.streak(z.metas[3], today: "2026-12-28", smoke: nada), 5)
+for p in z.pills { z.set("pill:" + p.id, "2026-12-28", true) }
 igual("mañana sin marcar", z.streak(z.metas[3], today: "2026-12-29", smoke: nada), 6)
 igual("antes del 23 nada", z.done(z.metas[3], "2026-12-22", smoke: nada), nil)
 igual("lo demás no cuenta aún", z.active(on: "2026-12-29").map(\.id), ["pills", "money"])
@@ -92,6 +93,23 @@ for r in Recipes.all where r.tags.contains("pescado") { f.vote(r, false) }
 for r in Recipes.all.filter({ $0.tags.first == "pollo" }).prefix(3) { f.vote(r, true) }
 igual("aprende", f.deck().first!.tags.contains("pollo"), true)
 igual("no repite", f.deck().contains { f.liked.contains($0.id) || f.disliked.contains($0.id) }, false)
+do {   // la llama solo se enciende al cumplir hoy
+    var g = YearState(); let m = g.metas.first { $0.id == "pills" }!
+    func toma(_ d: String, _ v: Bool?) { for p in g.pills { g.set("pill:" + p.id, d, v) } }
+    for d in 23...27 { toma("2026-12-\(d)", true) }
+    let hoy = "2026-12-28"
+    igual("racha de ayer", g.streak(m, today: hoy, smoke: nada), 5); igual("apagada", g.lit(m, today: hoy, smoke: nada), false)
+    toma(hoy, true)
+    igual("racha con hoy", g.streak(m, today: hoy, smoke: nada), 6); igual("encendida", g.lit(m, today: hoy, smoke: nada), true)
+    toma(hoy, false)
+    igual("si dices que no", g.streak(m, today: hoy, smoke: nada), 0); igual("apagada si no", g.lit(m, today: hoy, smoke: nada), false)
+    toma(hoy, nil); g.startNotes(); igual("hoy no se marca solo", g.done(m, hoy, smoke: nada), nil)
+    let gym = Meta(id: "x", name: "X", icon: "", color: "", perWeek: 2)
+    g.set("x", "2026-12-28", true); g.set("x", "2026-12-29", true)
+    igual("semana cumplida", g.lit(gym, today: "2026-12-31", smoke: nada), true)
+    let t0 = Date(timeIntervalSince1970: 0); func h(_ x: Double) -> Date { t0.addingTimeInterval(x * 3600) }
+    igual("sueño sin repetir", Tramos.total([(h(0), h(3)), (h(1), h(2)), (h(2.5), h(5)), (h(6), h(7))]) / 3600, 6)
+}
 do {   // al votar, las dos cartas de detrás siguen siendo las mismas y en el mismo orden
     var g = FoodState(), q = g.queue(keeping: [])
     let votos: [FoodState.Voto] = [.si, .no, .guardar, .quiza]
