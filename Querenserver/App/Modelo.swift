@@ -1,6 +1,7 @@
 import SwiftUI
 import Security
 import ImageIO
+import WidgetKit
 
 // MARK: - Datos del panel (mismos nombres que en el servidor)
 
@@ -115,6 +116,7 @@ enum Pestana: String, CaseIterable, Identifiable {
     var perfiles: [Perfil] = []
     @ObservationIgnored private var host = Servidor.fuera
     @ObservationIgnored private var ultimo: [String: Date] = [:]
+    @ObservationIgnored private var avisados = Date.distantPast
     @ObservationIgnored private var huellas: [String: Int] = [:]
     private static let cada: [String: Double] = ["vivo": 4, "espacio": 5, "servicios": 5, "sistema": 30, "descargas": 4, "viendo": 5, "peticiones": 5, "nuevo": 600, "pesados": 900, "ideas": 7200,
                                                  "atascadas": 30, "reparto": 60, "direcciones": 3600, "claude": 5, "avisos": 300, "trackers": 1800]
@@ -167,7 +169,11 @@ enum Pestana: String, CaseIterable, Identifiable {
         case "espacio": pon(\.espacio, d)
         case "servicios": pon(\.servicios, d)
         case "direcciones": pon(\.direcciones, d)
-        case "descargas": pon(\.descargas, d)
+        case "descargas":
+            let antes = descargas.map { "\($0.pausado)" + $0.lista.map { $0.k + $0.e }.sorted().joined() }
+            pon(\.descargas, d)
+            // si cambia lo que baja o su estado, los widgets se enteran ya (como mucho una vez por minuto)
+            if let antes, antes != descargas.map({ "\($0.pausado)" + $0.lista.map { $0.k + $0.e }.sorted().joined() }), Date().timeIntervalSince(avisados) > 60 { avisados = Date(); WidgetCenter.shared.reloadAllTimelines() }
         case "viendo": pon(\.viendo, d)
         case "peticiones": pon(\.peticiones, d)
         case "nuevo": pon(\.nuevo, d)

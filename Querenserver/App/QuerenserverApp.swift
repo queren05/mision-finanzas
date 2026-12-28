@@ -21,7 +21,7 @@ import SafariServices
                 .environment(casa).fontDesign(.rounded).tint(Color.acento).preferredColorScheme(.dark)
                 .onOpenURL { casa.abre($0) }
                 .onChange(of: fase) { _, f in if f == .background { WidgetCenter.shared.reloadAllTimelines(); Avisador.programa() } }
-                .task { if Casa.demo { casa.carga_demo() } else { await casa.recuerda() } }
+                .task { if ProcessInfo.processInfo.arguments.contains("-widgets") { Muestras.saca() }; if Casa.demo { casa.carga_demo() } else { await casa.recuerda() } }
         }
         .backgroundTask(.appRefresh(Avisador.tarea)) { Avisador.programa(); await Avisador.recoge() }
     }

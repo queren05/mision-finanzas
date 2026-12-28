@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.5"
+    MARKETING_VERSION: "1.6"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
     DEVELOPMENT_LANGUAGE: es
@@ -80,5 +80,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: es.david.querenserver.widgets
         PRODUCT_NAME: QuerenserverWidgets
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET"
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES

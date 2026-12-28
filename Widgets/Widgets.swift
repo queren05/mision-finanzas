@@ -20,14 +20,6 @@ struct Reparte: TimelineProvider {
     }
 }
 
-struct Pausa: AppIntent {
-    static var title: LocalizedStringResource = "Pausar o seguir las descargas"
-    static var isDiscoverable = false
-    @Parameter(title: "Pausar") var pausar: Bool
-    init() {}
-    init(_ p: Bool) { pausar = p }
-    func perform() async throws -> some IntentResult { _ = await Resumen.orden(pausar ? "pausar" : "reanudar"); return .result() }
-}
 struct Aprueba: AppIntent {
     static var title: LocalizedStringResource = "Aprobar una petición"
     static var isDiscoverable = false
@@ -98,30 +90,6 @@ struct Lista: View {
         }
     }
 }
-struct VistaDescargas: View {
-    @Environment(\.widgetFamily) private var f
-    var e: Foto1
-    var body: some View {
-        Fondo(url: "descargas") {
-            if let r = e.r {
-                switch f {
-                case .accessoryRectangular: if let t = r.titulos.first { VStack(alignment: .leading, spacing: 3) { Text(t.n).font(.headline).lineLimit(1); ProgressView(value: min(1, t.p)); Text(t.e == "baja" ? Txt.junta("\(Int(t.p * 100)) %", Txt.eta(t.eta)) : Txt.estado(t.e) ?? "").foregroundStyle(.secondary) } } else { Text("Nada bajando").frame(maxWidth: .infinity, alignment: .leading) }
-                case .systemSmall:
-                    VStack(alignment: .leading, spacing: 4) { Titular(t: "Descargas", e: e)
-                        if let t = r.titulos.first { Spacer(minLength: 0); Text(t.n).font(.headline.weight(.heavy)).lineLimit(2).minimumScaleFactor(0.8); Text("\(Int(t.p * 100)) %").font(.system(size: 30, weight: .heavy, design: .rounded)).contentTransition(.numericText()); Text(t.e == "baja" ? "faltan " + (Txt.eta(t.eta) ?? "…") : Txt.estado(t.e) ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                        else { Spacer(); Image(systemName: "checkmark.circle").font(.title2).foregroundStyle(Color.bien); Text("Nada bajando").font(.headline.weight(.heavy)); Text(Txt.gb(r.libre_gb) + " libres").font(.caption).foregroundStyle(.secondary) } }.frame(maxWidth: .infinity, alignment: .leading)
-                default:
-                    VStack(alignment: .leading, spacing: f == .systemLarge ? 14 : 9) {
-                        HStack { Titular(t: r.bajando == 0 ? "Descargas" : "Bajando \(r.bajando)", e: e); if r.bajando > 0 { Button(intent: Pausa(!r.pausado)) { Label(r.pausado ? "Seguir" : "Pausar", systemImage: r.pausado ? "play.fill" : "pause.fill").font(.caption.weight(.bold)).padding(.horizontal, 11).padding(.vertical, 7).background(Color.acento, in: Capsule()).foregroundStyle(.black) }.buttonStyle(.plain) } }
-                        Lista(r: r, n: f == .systemLarge ? 6 : 2); Spacer(minLength: 0)
-                        if f == .systemLarge { HStack { Text(r.baja); Spacer(); Text(Txt.gb(r.libre_gb) + " libres") }.font(.footnote.weight(.semibold)).foregroundStyle(.secondary) }
-                    }
-                }
-            } else { SinDatos() }
-        }
-    }
-}
-
 // MARK: Pedir
 
 struct VistaPedir: View {
@@ -157,7 +125,6 @@ struct VistaPeticiones: View {
 }
 
 struct WServidor: Widget { var body: some WidgetConfiguration { StaticConfiguration(kind: "servidor", provider: Reparte()) { VistaServidor(e: $0) }.configurationDisplayName("Servidor").description("Cómo va todo: espacio, procesador y temperatura.").supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline]) } }
-struct WDescargas: Widget { var body: some WidgetConfiguration { StaticConfiguration(kind: "descargas", provider: Reparte()) { VistaDescargas(e: $0) }.configurationDisplayName("Descargas").description("Lo que se está bajando, por peli o serie.").supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular]) } }
 struct WPedir: Widget { var body: some WidgetConfiguration { StaticConfiguration(kind: "pedir", provider: Reparte()) { VistaPedir(e: $0) }.configurationDisplayName("Pedir").description("Abre directamente el buscador.").supportedFamilies([.systemSmall, .accessoryCircular]) } }
 struct WPeticiones: Widget { var body: some WidgetConfiguration { StaticConfiguration(kind: "peticiones", provider: Reparte()) { VistaPeticiones(e: $0) }.configurationDisplayName("Peticiones").description("Lo que está por aprobar, con botón.").supportedFamilies([.systemSmall, .systemMedium, .systemLarge]) } }
 
