@@ -10,6 +10,7 @@ struct MoreView: View {
     @State private var personalize = false
     @State private var widgets = false
     @State private var cola3d = false
+    @State private var autogastos = false
 
     var body: some View {
         @Bindable var store = store
@@ -19,7 +20,7 @@ struct MoreView: View {
                     HStack(spacing: 14) {
                         Text(String(store.state.settings.name.prefix(1)))
                             .font(.title.weight(.bold)).foregroundStyle(.black)
-                            .frame(width: 58, height: 58).background(Color.accentColor.gradient, in: Circle())
+                            .frame(width: 58, height: 58).background(Color.appAccent.gradient, in: Circle())
                         VStack(alignment: .leading) {
                             Text(store.state.settings.name).font(.title3.weight(.bold))
                             AmountText(value: store.netWorth, font: .subheadline)
@@ -28,6 +29,7 @@ struct MoreView: View {
                     .padding(.vertical, 6)
                 }
                 Section("Gestión") {
+                    NavigationLink { PlanView() } label: { row("Plan de ahorro", "leaf.fill", .mint, "") }
                     NavigationLink { StatsView(embedded: true) } label: { row("Análisis", "chart.pie.fill", .green, "") }
                     NavigationLink { WorkView() } label: { row("Horas trabajadas", "briefcase.fill", .teal, Hours.dec(store.summary(store.shifts(month: Day.monthKey(Day.today))).totalMin) + " h") }
                     NavigationLink { Cola3DView() } label: { row("Impresiones 3D", "printer.fill", .orange, C3.shared.configurado ? (C3.shared.pendientes > 0 ? "\(C3.shared.pendientes) en cola" : "") : "") }
@@ -64,7 +66,7 @@ struct MoreView: View {
                     Button(role: .destructive) { askErase = true } label: { Label("Borrar todo", systemImage: "trash") }
                 } header: { Text("Datos") }
                 Section {
-                    LabeledContent("Versión", value: "3.0 · nativa")
+                    LabeledContent("Versión", value: "3.1 · nativa")
                 }
                 Color.clear.frame(height: 40).listRowBackground(Color.clear)
             }
@@ -73,10 +75,12 @@ struct MoreView: View {
             .navigationDestination(isPresented: $personalize) { PersonalizeView() }
             .navigationDestination(isPresented: $widgets) { WidgetsGallery() }
             .navigationDestination(isPresented: $cola3d) { Cola3DView() }
+            .navigationDestination(isPresented: $autogastos) { AutoExpensesView() }
             .task {
                 if ProcessInfo.processInfo.arguments.contains("-personalize") { personalize = true }
                 if ProcessInfo.processInfo.arguments.contains("-widgets") { widgets = true }
                 if ProcessInfo.processInfo.arguments.contains("-cola3d") { cola3d = true }
+                if ProcessInfo.processInfo.arguments.contains("-autogastos") { autogastos = true }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in
                 guard case .success(let url) = result else { return }
@@ -654,7 +658,7 @@ struct EmojiGrid: View {
                     ForEach(Emojis.split(g.1).prefix(compact ? 8 : 200), id: \.self) { e in
                         Button { selected = e; Haptic.select() } label: {
                             Text(e).font(.system(size: 26)).frame(maxWidth: .infinity, minHeight: 38)
-                                .background(selected == e ? Color.accentColor.opacity(0.3) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .background(selected == e ? Color.appAccent.opacity(0.3) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }

@@ -93,7 +93,7 @@ struct WAllowanceSmall: View {
         let left = d.left ?? 0
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .top) {
-                Text(left < 0 ? "Este mes\nte pasas" : "Hoy puedes\ngastar")
+                Text(left < 0 ? (d.weekly == true ? "Esta semana\nte pasas" : "Este mes\nte pasas") : "Hoy puedes\ngastar")
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .foregroundStyle(Color(wHex: d.accent))
                     .lineSpacing(-2)

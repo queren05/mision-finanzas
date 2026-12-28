@@ -191,9 +191,11 @@ struct C3Fila: View {
                     C3Chip(estado: p.estado)
                     if p.estado != .cancelado {
                         Text(p.pagado ? "Pagado" : "Sin pagar").font(.caption2.weight(.bold)).foregroundStyle(p.pagado ? Color.income : Color.negative)
+                            .lineLimit(1).fixedSize()
                     }
                 }
             }
+            .layoutPriority(1)
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 4) {
                 Text(Money.eur(p.coste)).font(.subheadline.weight(.bold)).monospacedDigit()
@@ -238,7 +240,7 @@ struct C3PedidoView: View {
                     Link(destination: u) {
                         Label("Abrir en MakerWorld", systemImage: "arrow.up.right.square.fill")
                             .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                            .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .background(Color.appAccent.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .foregroundStyle(.black)
                     }
                     .buttonStyle(PressableStyle())

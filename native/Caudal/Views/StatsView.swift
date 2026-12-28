@@ -330,14 +330,28 @@ private struct StatsKPIs: View {
 
     var body: some View {
         let spent = store.spent(in: range), earned = store.earned(in: range)
-        let days = max(1, min(Day.cal.dateComponents([.day], from: Day.date(range.lowerBound), to: Date()).day.map { $0 + 1 } ?? 30, 31))
+        let today = Day.today, current = range.contains(today)
+        let days = gap(range.lowerBound, min(today, range.upperBound)) + 1
+        let last = store.spent(in: store.periodRange(Day.add(range.lowerBound, months: -1)))
         let saving = earned > 0 ? (earned - spent) / earned * 100 : 0
         return LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
             kpi("Gastado", Money.eur(spent), "arrow.down.circle.fill", .negative)
             kpi("Ingresado", Money.eur(earned), "arrow.up.circle.fill", .income)
             kpi("Ahorro", earned > 0 ? Money.pct(saving) : "—", "banknote.fill", saving >= 0 ? .income : .negative)
-            kpi("Media al día", Money.eur(spent / Double(days)), "calendar", .accentColor)
+            kpi("Media al día", Money.eur(spent / Double(days)), "calendar", .appAccent)
+            if current { kpi("A este ritmo", Money.eur(forecast(spent, days)), "gauge.with.needle.fill", .orange) }
+            if last > 0 { kpi("Mes anterior", Money.eur(last), "clock.arrow.circlepath", .secondary) }
         }
+    }
+
+    private func gap(_ a: String, _ b: String) -> Int { max(0, Day.cal.dateComponents([.day], from: Day.date(a), to: Day.date(b)).day ?? 0) }
+
+    /// con qué acabaría el mes: lo gastado, los recibos que faltan y lo del día a día al mismo ritmo
+    private func forecast(_ spent: Double, _ days: Int) -> Double {
+        let quedan = gap(Day.today, range.upperBound)
+        let fijo = store.txs(in: range).filter { $0.type == .expense && !$0.excluded && $0.recurringId != nil }.reduce(0) { $0 + $1.amount }
+        let faltan = quedan == 0 ? 0 : store.upcoming(days: quedan).filter { $0.r.type == "expense" && range.contains($0.date) }.reduce(0) { $0 + $1.r.amount }
+        return spent + faltan + (spent - fijo) / Double(max(1, days)) * Double(quedan)
     }
 
     private func kpi(_ label: String, _ v: String, _ icon: String, _ c: Color) -> some View {

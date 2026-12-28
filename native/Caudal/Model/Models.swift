@@ -313,11 +313,13 @@ struct AppState: Codable {
     var accountsStyle: String = "carrusel"
     /// nóminas guardadas (foto en el servidor y su desglose)
     var payslips: [Payslip] = []
+    /// plan de ahorro: tope a la semana y lo que se guarda de cada nómina
+    var plan: SavingPlan? = nil
 
     init() {}
 
     // lee también los datos guardados por versiones anteriores (a las que les faltan campos nuevos)
-    enum CodingKeys: String, CodingKey { case version, seed, accounts, categories, txs, recurring, assets, goals, settings, quotes, snapshots, people, debts, companies, shifts, job, home, accountsStyle, payslips }
+    enum CodingKeys: String, CodingKey { case version, seed, accounts, categories, txs, recurring, assets, goals, settings, quotes, snapshots, people, debts, companies, shifts, job, home, accountsStyle, payslips, plan }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 3
@@ -339,6 +341,7 @@ struct AppState: Codable {
         home = HomeItem.normalized((try? c.decodeIfPresent([HomeItem].self, forKey: .home)) ?? nil)
         accountsStyle = (try? c.decodeIfPresent(String.self, forKey: .accountsStyle)) ?? "carrusel"
         payslips = (try? c.decodeIfPresent([Payslip].self, forKey: .payslips)) ?? []
+        plan = (try? c.decodeIfPresent(SavingPlan.self, forKey: .plan)) ?? nil
     }
 }
 
@@ -350,6 +353,7 @@ struct HomeItem: Codable, Hashable, Identifiable {
     var on: Bool = true
 
     static let all: [(id: String, name: String, icon: String)] = [
+        ("semana", "Esta semana", "calendar.day.timeline.left"),
         ("patrimonio", "Patrimonio y gráfico", "chart.xyaxis.line"),
         ("cuentas", "Cuentas", "creditcard.fill"),
         ("horas", "Horas trabajadas", "clock.fill"),
@@ -361,7 +365,7 @@ struct HomeItem: Codable, Hashable, Identifiable {
         ("deudas", "Cuentas claras", "person.2.fill"),
         ("disponible", "Disponible hoy", "drop.fill"),
     ]
-    static let defaults: [HomeItem] = all.map { HomeItem(id: $0.id, on: !["inversiones", "deudas", "disponible"].contains($0.id)) }
+    static let defaults: [HomeItem] = all.map { HomeItem(id: $0.id, on: !["semana", "inversiones", "deudas", "disponible"].contains($0.id)) }
     static func info(_ id: String) -> (name: String, icon: String) {
         all.first { $0.id == id }.map { ($0.name, $0.icon) } ?? (id, "square")
     }

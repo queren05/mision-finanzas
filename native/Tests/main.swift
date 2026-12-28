@@ -1,0 +1,96 @@
+import Foundation
+// Pruebas de la lectura de avisos: sh native/Tests/probar.sh
+var fallos = 0
+func prueba(_ titulo: String?, _ mensaje: String, _ tipo: Aviso.Tipo, _ importe: Double = 0, _ quien: String = "") {
+    let a = Aviso.leer(titulo: titulo, mensaje: mensaje)
+    if a.tipo != tipo || abs(a.importe - importe) > 0.001 || a.quien != quien {
+        fallos += 1
+        print("FALLO: [\(titulo ?? "-")] \(mensaje)\n   sale \(a)\n   esperado \(tipo) \(importe) «\(quien)»")
+    }
+}
+prueba("Mercadona", "Has pagado 12,50 € en Mercadona", .gasto, 12.5, "Mercadona")
+prueba(nil, "Pagaste 3,90 € en Autoservicio Vergara 7. Tu saldo es de 38,12 €", .gasto, 3.9, "Autoservicio Vergara 7")
+prueba("🛒 Mini Super", "Pago de 9,20 €", .gasto, 9.2, "Mini Super")
+prueba("Uber Eats", "-26,88 €", .gasto, 26.88, "Uber Eats")
+prueba("Uber Eats", "Has gastado €26.88 en Uber Eats", .gasto, 26.88, "Uber Eats")
+prueba("Revolut", "Saldo: 45,00 €. Has pagado 5 € en Repsol", .gasto, 5, "Repsol")
+prueba(nil, "Has pagado 1.234,56 € en Amazon.es con tu tarjeta", .gasto, 1234.56, "Amazon.es")
+prueba("Bizum enviado", "Has enviado 5,59 € a Alvaro", .gasto, 5.59, "Alvaro")
+prueba("Bizum", "Has recibido 12,46 € de Izantxu 🥵", .ingreso, 12.46, "Izantxu")
+prueba("Miamor", "Miamor te ha enviado 6,50 €", .ingreso, 6.5, "Miamor")
+prueba(nil, "Has recibido 100 € de NOMBRE APELLIDO SEGUNDO", .ingreso, 100, "NOMBRE APELLIDO SEGUNDO")
+prueba("Aa Mama", "+50 €", .ingreso, 50, "Aa Mama")
+prueba("Reembolso", "Has recibido un reembolso de 4,99 € de Steam", .reembolso, 4.99, "Steam")
+prueba("Pago rechazado", "No tienes saldo suficiente para pagar 24,79 € en Amazon. Saldo insuficiente", .ignorar)
+prueba("Miamor", "Miamor te ha pedido 5,25 €", .ignorar)
+prueba("Revolut", "Descubre el nuevo plan Metal", .ignorar)
+prueba("Revolut", "Consigue 10 € si invitas a un amigo", .duda, 10, "Revolut")
+prueba("Estanco", "Has pagado 11,20\u{00A0}€ en Estanco\nSaldo disponible: 29,61\u{00A0}€", .gasto, 11.2, "Estanco")
+
+func igual<T: Equatable>(_ q: String, _ a: T, _ b: T) { if a != b { fallos += 1; print("FALLO: \(q): sale \(a), esperado \(b)") } }
+
+// plan semanal
+var st = AppState()
+st.settings.name = "David"
+st.accounts = [Account(id: "r", name: "Revolut", type: .corriente, order: 0), Account(id: "tr", name: "Trade", type: .ahorro, order: 1), Account(id: "etf", name: "ETF", type: .broker, order: 2)]
+st.categories = [Category(id: "c_super", name: "Súper", keywords: "mercadona, dia, alimentacion"), Category(id: "c_compras", name: "Compras", keywords: "mediamarkt, amazon"),
+                 Category(id: "c_rest", name: "Rest", keywords: "bar, uber eats"), Category(id: "c_transp", name: "Transporte", keywords: "uber, metro"),
+                 Category(id: "i_bizum", kind: .income, name: "Bizum", keywords: "bizum de"), Category(id: "i_nomina", kind: .income, name: "Nómina")]
+st.plan = SavingPlan(start: "2026-12-30", spendId: "r", saveId: "tr", steps: [.init(from: "2026-12-30", weekly: 150, monthly: 660), .init(from: "2027-02-01", weekly: 125, monthly: 770)])
+igual("lunes", AppState.monday("2027-01-10"), "2027-01-04")
+igual("lunes en lunes", AppState.monday("2027-01-04"), "2027-01-04")
+igual("sin semana antes de empezar", st.week(of: "2026-12-25") == nil, true)
+igual("sin nómina", st.saving(today: "2026-12-30") == nil, true)
+st.txs = [Tx(type: .income, amount: 1486.47, accountId: "tr", categoryId: "i_nomina", date: "2026-12-30"),
+          Tx(type: .expense, amount: 99, accountId: "r", date: "2026-12-29"),
+          Tx(type: .expense, amount: 30, accountId: "r", date: "2027-01-04"),
+          Tx(type: .income, amount: 10, accountId: "r", categoryId: "i_bizum", date: "2027-01-05"),
+          Tx(type: .expense, amount: 119.66, accountId: "r", date: "2027-01-05", recurringId: "x")]
+igual("recién cobrado", st.saving(today: "2026-12-30")!.toMove.rounded(), 826)
+st.txs.append(Tx(type: .transfer, amount: 826.47, accountId: "tr", toAccountId: "r", date: "2026-12-30"))
+igual("guardado", st.saving(today: "2027-01-06")!.kept.rounded(), 660)
+let w = st.week(of: "2027-01-05", today: "2027-01-05")!
+igual("gastado", w.spent, 20); igual("quedan", w.left, 130); igual("días", w.daysLeft, 6)
+igual("no cuenta lo de antes", st.week(of: "2026-12-30", today: "2026-12-30")!.spent, 0)
+igual("días primera semana", st.week(of: "2026-12-30", today: "2026-12-28")!.daysLeft, 5)
+igual("escalón de febrero", st.week(of: "2027-02-03", today: "2027-02-03")!.budget, 125)
+igual("semana pasada", st.week(of: "2027-01-05", today: "2027-02-05")!.daysLeft, 1)
+igual("avisa si sacas", st.breaksSaving(Tx(type: .transfer, amount: 100, accountId: "tr", toAccountId: "r", date: "2027-01-10"), today: "2027-01-10")!.kept.rounded(), 560)
+igual("al fondo no avisa", st.breaksSaving(Tx(type: .transfer, amount: 100, accountId: "tr", toAccountId: "etf", date: "2027-01-10"), today: "2027-01-10") == nil, true)
+st.txs.append(Tx(type: .income, amount: 1486.47, accountId: "tr", categoryId: "i_nomina", date: "2027-01-29"))
+igual("nómina de febrero", st.saving(today: "2027-01-30")!.target, 770)
+
+// categorías
+igual("mediamarkt no es dia", st.guess("Mediamarkt", kind: .expense)?.id, "c_compras")
+igual("dia", st.guess("DIA Coslada", kind: .expense)?.id, "c_super")
+igual("barbería no es bar", st.guess("Barbería Paco", kind: .expense)?.id, nil)
+igual("uber eats", st.guess("Uber Eats", kind: .expense)?.id, "c_rest")
+igual("uber", st.guess("Uber", kind: .expense)?.id, "c_transp")
+st.txs.append(Tx(type: .expense, amount: 5, accountId: "r", categoryId: "c_super", date: "2027-01-02", title: "Yu Chen"))
+igual("aprende", st.guess("YU CHEN", kind: .expense)?.id, "c_super")
+
+// avisos → movimientos
+func mov(_ t: String?, _ m: String, _ f: String = "2027-01-08", _ h: String = "13:00") -> AppState.AvisoResultado {
+    st.movimiento(Aviso.leer(titulo: t, mensaje: m), cuenta: nil, fecha: f, hora: h)
+}
+if case .apuntado(let t) = mov(nil, "Has recibido 100 € de DAVID UNO DOS") { igual("traspaso propio", [t.type.rawValue, t.accountId, t.toAccountId ?? ""], ["transfer", "tr", "r"]) } else { igual("traspaso propio", 0, 1) }
+if case .apuntado(let t) = mov(nil, "Has recibido 8 € de David") { igual("otro David", t.type, .income) } else { igual("otro David", 0, 1) }
+if case .apuntado(let t) = mov("Yu Chen", "Has pagado 2 € en Yu Chen") { igual("categoría", t.categoryId, "c_super"); st.txs.append(t) } else { igual("pago", 0, 1) }
+igual("repetido", mov("Yu Chen", "Has pagado 2 € en Yu Chen", "2027-01-08", "13:03"), .repetido)
+igual("otro igual más tarde", mov("Yu Chen", "Has pagado 2 € en Yu Chen", "2027-01-08", "14:03") == .repetido, false)
+igual("recibo fijo", mov("Bambu", "Has pagado 119,66 € en Bambu", "2027-01-07"), .repetido)
+igual("rechazado", mov("Amazon", "Pago rechazado de 24,79 €"), .nada)
+
+// el plan se guarda y se lee, y los datos antiguos sin plan también
+let copia = try! JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(st))
+igual("se guarda", copia.plan, st.plan)
+igual("sin plan", (try! JSONDecoder().decode(AppState.self, from: Data("{}".utf8))).plan, nil)
+if CommandLine.arguments.count > 1 {   // con una copia de verdad: que se lea y dé números con sentido
+    var r = try! JSONDecoder().decode(AppState.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
+    r.plan = SavingPlan(start: "2026-11-23", spendId: "a_revolut", saveId: "a_tr", steps: [.init(from: "2026-11-23", weekly: 150, monthly: 660)])
+    for d in ["2026-11-25", "2026-12-02", "2026-12-09", "2026-12-16"] { let w = r.week(of: d, today: d)!; print(w.start, w.spent, w.days.map(\.amount)) }
+    print(r.saving(today: "2026-12-28") as Any)
+    for t in Set(r.txs.filter { $0.type == .expense }.map(\.title)).sorted() { print(t, "→", r.guess(t, kind: .expense)?.name ?? "—", terminator: " | ") }
+}
+print(fallos == 0 ? "Pruebas: todo bien" : "Pruebas: \(fallos) fallos")
+exit(fallos == 0 ? 0 : 1)

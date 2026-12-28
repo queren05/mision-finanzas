@@ -27,6 +27,34 @@ struct AddExpenseIntent: AppIntent {
     }
 }
 
+/// «Apuntar aviso de Revolut»: para la automatización de Atajos con las notificaciones de otra app (iOS 27).
+/// Recibe el texto entero y se encarga de saber si es un gasto, un ingreso, un traspaso tuyo o nada.
+struct AddNoticeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Apuntar aviso de Revolut"
+    static var description = IntentDescription("Lee la notificación y apunta el gasto o el ingreso en Caudal.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "Mensaje") var mensaje: String
+    @Parameter(title: "Título") var titulo: String?
+    @Parameter(title: "Cuenta") var cuenta: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Apuntar el aviso \(\.$mensaje)") { \.$titulo; \.$cuenta }
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let store = Store.live ?? Store()
+        let frase = store.apuntarAviso(titulo: titulo, mensaje: mensaje, cuenta: cuenta)
+        // se manda ya al servidor, sin esperar más de unos segundos si no hay conexión
+        let envio = Task { @MainActor in await Sync.shared.flush() }
+        let tope = Task { try? await Task.sleep(nanoseconds: 6_000_000_000); envio.cancel() }
+        await envio.value
+        tope.cancel()
+        return withExtendedLifetime(store) { .result(dialog: "\(frase)") }
+    }
+}
+
 struct CaudalShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AddExpenseIntent(), phrases: ["Apunta un gasto en \(.applicationName)", "Nuevo gasto en \(.applicationName)"],

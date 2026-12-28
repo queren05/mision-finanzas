@@ -39,6 +39,8 @@ final class Look {
 }
 
 extension Color {
+    /// el color elegido en Ajustes (Color.accentColor salía azul en algunos sitios)
+    static var appAccent: Color { Look.shared.accent }
     /// fondo de las pantallas (negro puro con AMOLED en modo oscuro)
     static var appBG: Color {
         guard Look.shared.s.amoled else { return Color(.systemGroupedBackground) }

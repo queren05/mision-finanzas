@@ -6,19 +6,21 @@ struct TransactionsView: View {
     @State private var month: String = Day.monthKey(Day.today)
     @State private var typeFilter: TxType? = nil
     @State private var accountFilter: String? = nil
+    @State private var noCategory = false
     @State private var editing: Tx? = nil
     @State private var pendingDelete: Tx? = nil
     @State private var askDelete = false
 
     var body: some View {
-        NavigationStack {
+        let list = filtered, groups = groups(list)
+        return NavigationStack {
             List {
                 Section {
                     monthPicker
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                    summary
+                    summary(list)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -42,7 +44,7 @@ struct TransactionsView: View {
                                 }
                                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                     Button { editing = t } label: { Label("Editar", systemImage: "pencil") }
-                                        .tint(.accentColor)
+                                        .tint(.appAccent)
                                 }
                                 .contextMenu {
                                     Button { editing = t } label: { Label("Editar", systemImage: "pencil") }
@@ -76,6 +78,7 @@ struct TransactionsView: View {
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: month)
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: typeFilter)
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: accountFilter)
+            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: noCategory)
             .sheet(item: $editing) { TxEditor(original: $0) }
             .task {
                 if ProcessInfo.processInfo.arguments.contains("-askdelete"), let t = groups.first?.items.first {
@@ -115,6 +118,7 @@ struct TransactionsView: View {
             if q.isEmpty && Day.monthKey(t.date) != month { return false }
             if let typeFilter, t.type != typeFilter { return false }
             if let accountFilter, t.accountId != accountFilter && t.toAccountId != accountFilter { return false }
+            if noCategory && (t.categoryId != nil || (t.type != .expense && t.type != .income)) { return false }
             if !q.isEmpty {
                 let cat = store.category(t.categoryId)?.name.lowercased() ?? ""
                 let hay = (t.title + " " + t.note).lowercased()
@@ -126,7 +130,7 @@ struct TransactionsView: View {
         .sorted { $0.sortKey > $1.sortKey }
     }
 
-    private var groups: [DayGroup] {
+    private func groups(_ filtered: [Tx]) -> [DayGroup] {
         var out: [DayGroup] = []
         for t in filtered {
             let v: Double
@@ -135,7 +139,8 @@ struct TransactionsView: View {
             case .income, .adjust: v = t.amount
             case .transfer: v = accountFilter == nil ? 0 : (t.toAccountId == accountFilter ? t.amount : -t.amount)
             }
-            if let i = out.firstIndex(where: { $0.day == t.date }) { out[i].items.append(t); out[i].total += v }
+            // vienen ordenados: el día, si está, es el último
+            if let i = out.indices.last, out[i].day == t.date { out[i].items.append(t); out[i].total += v }
             else { out.append(DayGroup(day: t.date, items: [t], total: v)) }
         }
         return out
@@ -162,7 +167,7 @@ struct TransactionsView: View {
                                 .padding(.horizontal, 16).padding(.vertical, 9)
                                 .foregroundStyle(month == m ? Color.black : Color.primary)
                                 .background {
-                                    if month == m { Capsule().fill(Color.accentColor) }
+                                    if month == m { Capsule().fill(Color.appAccent) }
                                     else { Capsule().fill(Color.primary.opacity(0.07)) }
                                 }
                         }
@@ -177,8 +182,7 @@ struct TransactionsView: View {
         .opacity(search.isEmpty ? 1 : 0.35)
     }
 
-    private var summary: some View {
-        let list = filtered
+    private func summary(_ list: [Tx]) -> some View {
         let out = list.filter { $0.type == .expense && !$0.excluded }.reduce(0) { $0 + $1.amount }
         let inc = list.filter { $0.type == .income && !$0.excluded }.reduce(0) { $0 + $1.amount }
         return HStack(spacing: 10) {
@@ -210,8 +214,9 @@ struct TransactionsView: View {
                 Text("Todas las cuentas").tag(String?.none)
                 ForEach(store.accounts) { Text("\($0.icon) \($0.name)").tag(String?.some($0.id)) }
             }
+            Toggle("Sin categoría", isOn: $noCategory)
         } label: {
-            Image(systemName: typeFilter == nil && accountFilter == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            Image(systemName: typeFilter == nil && accountFilter == nil && !noCategory ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                 .contentTransition(.symbolEffect(.replace))
         }
     }

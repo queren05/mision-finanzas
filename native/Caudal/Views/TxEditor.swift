@@ -19,6 +19,7 @@ struct TxEditor: View {
     @State private var shake = 0
     @State private var saved = false
     @State private var askDelete = false
+    @State private var askSaving: String? = nil
     @FocusState private var titleFocused: Bool
     @FocusState private var amountFocused: Bool
     @Namespace private var ns
@@ -68,6 +69,10 @@ struct TxEditor: View {
                 }
                 Button("Cancelar", role: .cancel) {}
             } message: { Text("Podrás deshacerlo justo después.") }
+            .confirmationDialog("Esto sale de tu ahorro", isPresented: Binding(get: { askSaving != nil }, set: { if !$0 { askSaving = nil } }), titleVisibility: .visible) {
+                Button("Sacarlo igualmente", role: .destructive) { save(sure: true) }
+                Button("Dejarlo guardado", role: .cancel) {}
+            } message: { Text(askSaving ?? "") }
             .overlay { if saved { SavedBadge().transition(.scale(scale: 0.6).combined(with: .opacity)) } }
         }
         .presentationDragIndicator(.visible)
@@ -290,7 +295,7 @@ struct TxEditor: View {
     }
 
     private func load() {
-        accountId = store.state.accounts.first?.id ?? ""
+        accountId = store.accounts.first?.id ?? ""
         toAccountId = store.accounts.dropFirst().first?.id ?? accountId
         guard let o = original else {
             let args = ProcessInfo.processInfo.arguments   // (capturas automáticas: -amount 123,45)
@@ -308,7 +313,7 @@ struct TxEditor: View {
         date = Day.cal.date(from: comps) ?? Date()
     }
 
-    private func save() {
+    private func save(sure: Bool = false) {
         guard amount > 0 else { shakeIt(); return }
         if type == .transfer && accountId == toAccountId { shakeIt(); return }
         var t = original ?? Tx(amount: 0, accountId: accountId, date: Day.today)
@@ -322,6 +327,11 @@ struct TxEditor: View {
         t.date = Day.str(date)
         t.time = Day.time(date)
         t.excluded = excluded
+        if !sure, let b = store.state.breaksSaving(t) {
+            Haptic.warning()
+            askSaving = "Te quedarían \(Money.eur(b.kept)) guardados de los \(Money.eur(b.target)) de este mes."
+            return
+        }
         store.save(t)
         Sound.play("plop")
         Haptic.success()

@@ -3,7 +3,7 @@ import Foundation
 /// Datos de partida: categorías por defecto. Los datos personales (cuentas y movimientos reales) no están en el código:
 /// se leen de `seed-personal.json`, que no se sube a git (ver .gitignore) y GitHub Actions lo pone desde un secreto.
 enum Seed {
-    static let version = 14
+    static let version = 15
 
     static func categories() -> [Category] {
         let e: [(String, String, String, String)] = [
@@ -119,6 +119,13 @@ enum Seed {
             if let p = s.people.first(where: { $0.name.lowercased() == "izantxu" }), !s.debts.contains(where: { $0.id == "d_izantxu_uber" }) {
                 s.debts.append(DebtMove(id: "d_izantxu_uber", personId: p.id, amount: 5.25, kind: .owe, concept: "Uber", date: "2026-11-29"))
             }
+        }
+        if s.seed < 15, s.plan == nil, ["a_revolut", "a_tr"].allSatisfy({ id in s.accounts.contains { $0.id == id } }) {
+            // Dic 2026: plan de ahorro de 2027 (tope semanal en Revolut; el resto de la nómina se queda en Trade Republic)
+            s.plan = SavingPlan(start: "2026-12-30", spendId: "a_revolut", saveId: "a_tr",
+                                steps: [.init(from: "2026-12-30", weekly: 150, monthly: 660), .init(from: "2027-02-01", weekly: 125, monthly: 770)])
+            s.home.removeAll { $0.id == "semana" }
+            s.home.insert(HomeItem(id: "semana"), at: 0)
         }
         s.seed = version
     }

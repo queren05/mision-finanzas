@@ -30,6 +30,8 @@ struct WidgetData: Codable {
     var perDay: Double?
     var left: Double?
     var daysLeft: Int?
+    /// lo disponible es el tope de la semana (plan de ahorro), no el del mes
+    var weekly: Bool?
 
     /// el servidor de casa (solo se llega por Tailscale y solo responde a los aparatos de David)
     static let server = URL(string: "http://100.99.241.98:8790/caudal/widget")!

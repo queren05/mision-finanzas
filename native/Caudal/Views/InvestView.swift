@@ -210,7 +210,7 @@ struct AssetDetail: View {
                         } label: {
                             Text(r.label).font(.subheadline.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 8)
                                 .foregroundStyle(range == r.range ? Color.black : Color.primary)
-                                .background(range == r.range ? Color.accentColor : Color.cardBG, in: Capsule())
+                                .background(range == r.range ? Color.appAccent : Color.cardBG, in: Capsule())
                         }
                         .buttonStyle(PressableStyle())
                     }

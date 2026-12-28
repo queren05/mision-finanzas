@@ -135,7 +135,7 @@ struct DebtsView: View {
         HStack(spacing: 10) {
             action("Me debe", "arrow.down.left.circle.fill", .income, .owe)
             action("Le debo", "arrow.up.right.circle.fill", .negative, .debt)
-            action("A medias", "person.2.circle.fill", .accentColor, .split)
+            action("A medias", "person.2.circle.fill", .appAccent, .split)
             action("Pagó otro", "creditcard.circle.fill", .orange, .theypaid)
         }
     }
@@ -299,7 +299,7 @@ struct PersonDetail: View {
                     HStack(spacing: 10) {
                         small("Me debe", .owe, .income)
                         small("Le debo", .debt, .negative)
-                        small("A medias", .split, .accentColor)
+                        small("A medias", .split, .appAccent)
                     }
                     .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 }
@@ -459,7 +459,7 @@ struct DebtEditor: View {
         switch kind {
         case .owe: return .income
         case .debt: return .negative
-        case .split: return .accentColor
+        case .split: return .appAccent
         default: return .orange
         }
     }

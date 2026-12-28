@@ -1,0 +1,179 @@
+import Foundation
+
+/// Plan de ahorro: un tope a la semana en la cuenta de gastar y una parte de cada nómina que no se toca.
+struct SavingPlan: Codable, Hashable {
+    /// desde `from`, cuánto se puede gastar a la semana y cuánto se guarda al mes
+    struct Step: Codable, Hashable { var from: String; var weekly: Double; var monthly: Double }
+    var on: Bool = true
+    /// yyyy-MM-dd
+    var start: String
+    var spendId: String
+    var saveId: String
+    var steps: [Step]
+
+    func step(on d: String) -> Step {
+        let s = steps.sorted { $0.from < $1.from }
+        return s.last { $0.from <= d } ?? s.first ?? Step(from: start, weekly: 0, monthly: 0)
+    }
+    func next(after d: String) -> Step? { steps.filter { $0.from > d }.min { $0.from < $1.from } }
+}
+
+struct WeekStatus: Identifiable {
+    struct DaySpent: Identifiable { var date: String; var amount: Double; var id: String { date } }
+    var start: String
+    var end: String
+    var budget: Double
+    var spent: Double
+    /// contando hoy
+    var daysLeft: Int
+    var days: [DaySpent]
+    var id: String { start }
+    var left: Double { budget - spent }
+    var perDay: Double { left > 0 ? left / Double(max(1, daysLeft)) : 0 }
+}
+
+/// lo guardado de la última nómina
+struct SavingStatus {
+    /// día en que entró la nómina
+    var since: String
+    var target: Double
+    /// lo que queda en la cuenta de ahorro de esa nómina (y de lo que haya entrado después)
+    var kept: Double
+    /// lo que toca pasar a la cuenta de gastar
+    var toMove: Double { max(0, kept - target) }
+    /// lo que se ha sacado de más
+    var short: Double { max(0, target - kept) }
+}
+
+extension AppState {
+    private static let devuelto: Set<String> = ["i_bizum", "i_pareja", "i_reemb"]
+
+    /// lunes de la semana de ese día
+    static func monday(_ d: String) -> String {
+        Day.add(d, days: -((Day.cal.component(.weekday, from: Day.date(d)) + 5) % 7))
+    }
+
+    /// lo que cuenta para el tope: gastos de la cuenta de gastar (sin recibos fijos ni excluidos) menos lo que te devuelven
+    func weekly(_ t: Tx, _ p: SavingPlan) -> Double {
+        guard t.accountId == p.spendId, !t.excluded, t.recurringId == nil else { return 0 }
+        switch t.type {
+        case .expense: return t.amount
+        case .income: return AppState.devuelto.contains(t.categoryId ?? "") ? -t.amount : 0
+        default: return 0
+        }
+    }
+
+    /// la semana (de lunes a domingo) de ese día; nil si no hay plan o aún no había empezado
+    func week(of d: String, today: String = Day.today) -> WeekStatus? {
+        guard let p = plan, p.on else { return nil }
+        let start = AppState.monday(d), end = Day.add(start, days: 6)
+        guard end >= p.start else { return nil }
+        let from = max(start, p.start)
+        var m: [String: Double] = [:]
+        for t in txs where t.date >= from && t.date <= end { m[t.date, default: 0] += weekly(t, p) }
+        let days = (0..<7).map { k in let x = Day.add(start, days: k); return WeekStatus.DaySpent(date: x, amount: m[x] ?? 0) }
+        let ref = max(from, min(today, end))
+        let left = (Day.cal.dateComponents([.day], from: Day.date(ref), to: Day.date(end)).day ?? 0) + 1
+        return WeekStatus(start: start, end: end, budget: p.step(on: from).weekly, spent: m.values.reduce(0, +), daysLeft: left, days: days)
+    }
+
+    /// cómo va lo guardado desde la última nómina; nil si con el plan en marcha aún no ha entrado ninguna
+    func saving(today: String = Day.today) -> SavingStatus? {
+        guard let p = plan, p.on else { return nil }
+        let nominas = txs.filter { $0.type == .income && $0.accountId == p.saveId && $0.categoryId == "i_nomina" && $0.date <= today && $0.date >= Day.add(p.start, days: -3) }
+        guard let since = nominas.map(\.date).max() else { return nil }
+        var kept = 0.0
+        for t in txs where t.date >= since && t.date <= today {
+            switch t.type {
+            case .expense: if t.accountId == p.saveId { kept -= t.amount }
+            case .income, .adjust: if t.accountId == p.saveId { kept += t.amount }
+            case .transfer:
+                if t.accountId == p.saveId { kept -= t.amount }
+                if t.toAccountId == p.saveId { kept += t.amount }
+            }
+        }
+        // la nómina del 30 es la del mes siguiente: manda el escalón de unos días después
+        return SavingStatus(since: since, target: p.step(on: Day.add(since, days: 4)).monthly, kept: kept)
+    }
+
+    /// si esta transferencia saca dinero del ahorro: lo que quedaría guardado y lo que tocaba guardar
+    func breaksSaving(_ t: Tx, today: String = Day.today) -> (kept: Double, target: Double)? {
+        guard let p = plan, p.on, t.type == .transfer, t.accountId == p.saveId, let to = t.toAccountId,
+              accounts.first(where: { $0.id == to })?.type != .broker, let s = saving(today: today), t.date >= s.since else { return nil }
+        let old = txs.first { $0.id == t.id && $0.type == .transfer && $0.accountId == p.saveId }?.amount ?? 0
+        let kept = s.kept + old - t.amount
+        return kept < s.target - 0.5 ? (kept, s.target) : nil
+    }
+
+    // MARK: categoría automática
+
+    /// palabras sueltas, sin acentos: «E.S. Repsol» → « e s repsol »
+    static func words(_ s: String) -> String {
+        let f = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es_ES")).lowercased()
+        return " " + f.map { $0.isLetter || $0.isNumber ? String($0) : " " }.joined().split(separator: " ").joined(separator: " ") + " "
+    }
+
+    /// la categoría que encaja: la que pusiste la última vez a ese mismo concepto o, si es nuevo, por palabras clave
+    func guess(_ text: String, kind: CatKind) -> Category? {
+        let t = AppState.words(text)
+        guard t.count >= 5 else { return nil }
+        let visibles = categories.filter { $0.kind == kind && !$0.hidden }
+        // con las personas no: cada vez puede ser una cosa distinta
+        let persona = people.contains { AppState.words($0.name) == t || (!$0.nick.isEmpty && AppState.words($0.nick) == t) }
+        if !persona {
+            let type: TxType = kind == .income ? .income : .expense
+            let antes = txs.filter { $0.type == type && $0.categoryId != nil && AppState.words($0.title) == t }.max { $0.sortKey < $1.sortKey }
+            if let c = visibles.first(where: { $0.id == antes?.categoryId }) { return c }
+        }
+        // gana la palabra clave más larga; las cortas («dia», «bar») tienen que ser una palabra entera
+        var best: (c: Category, n: Int)? = nil
+        for c in visibles {
+            for k in c.keywords.split(separator: ",") {
+                let kw = AppState.words(String(k)), n = kw.count - 2
+                guard n >= 2, n > (best?.n ?? 0) else { continue }
+                if t.contains(kw) || (n >= 5 && t.contains(kw.dropLast())) { best = (c, n) }
+            }
+        }
+        return best?.c
+    }
+
+    // MARK: avisos del banco
+
+    enum AvisoResultado: Equatable { case apuntado(Tx), repetido, nada, duda }
+
+    /// convierte un aviso en un movimiento (sin guardarlo)
+    func movimiento(_ a: Aviso, cuenta: String?, fecha: String, hora: String) -> AvisoResultado {
+        guard a.tipo != .ignorar else { return .nada }
+        guard a.tipo != .duda, a.importe > 0 else { return .duda }
+        let activas = accounts.filter { !$0.archived }.sorted { $0.order < $1.order }
+        let c = AppState.words(cuenta ?? "")
+        guard let acc = activas.first(where: { c.count > 2 && AppState.words($0.name) == c }) ?? activas.first(where: { $0.type == .corriente }) ?? activas.first else { return .duda }
+        let importe = (a.importe * 100).rounded() / 100
+        let entra = a.tipo != .gasto
+        var t = Tx(type: entra ? .income : .expense, amount: importe, accountId: acc.id, date: fecha, time: hora,
+                   title: a.quien.isEmpty ? (entra ? "Ingreso" : "Pago") : a.quien, note: "Apuntado solo")
+
+        // de ti para ti (nombre y apellidos): es un traspaso con la cuenta de ahorro
+        let q = AppState.words(a.quien).split(separator: " ")
+        if a.tipo != .reembolso, let otra = plan?.saveId, otra != acc.id, q.count >= 3, let yo = AppState.words(settings.name).split(separator: " ").first, q.first == yo {
+            t.type = .transfer; t.title = ""
+            t.accountId = entra ? otra : acc.id
+            t.toAccountId = entra ? acc.id : otra
+        } else if a.tipo == .reembolso { t.categoryId = "i_reemb" }
+        else if entra { t.categoryId = guess(t.title, kind: .income)?.id ?? "i_bizum" }
+        else { t.categoryId = guess(t.title, kind: .expense)?.id }
+
+        // ya está: lo mismo hace nada (Apple Pay y el aviso llegan a la vez) o un recibo fijo que se apunta solo
+        let mins = AppState.minutes(hora)
+        for x in txs where x.type == t.type && x.accountId == t.accountId && abs(x.amount - importe) < 0.005 {
+            if x.date == fecha && abs(AppState.minutes(x.time) - mins) <= 5 { return .repetido }
+            if x.recurringId != nil && abs(Day.cal.dateComponents([.day], from: Day.date(x.date), to: Day.date(fecha)).day ?? 99) <= 4 { return .repetido }
+        }
+        return .apuntado(t)
+    }
+
+    static func minutes(_ h: String) -> Int {
+        let p = h.split(separator: ":").compactMap { Int($0) }
+        return p.count == 2 ? p[0] * 60 + p[1] : 0
+    }
+}

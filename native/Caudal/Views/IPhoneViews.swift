@@ -59,29 +59,58 @@ struct WidgetsGallery: View {
     }
 }
 
-/// gastos que se apuntan solos al pagar con Apple Pay (automatización de Atajos)
+/// gastos que se apuntan solos: con las notificaciones de Revolut o al pagar con Apple Pay (automatizaciones de Atajos)
 struct AutoExpensesView: View {
     @Environment(Store.self) private var store
+    @State private var vistos = AvisosVistos.lista
+    @State private var askClear = false
+    @State private var applePay = false
+
     var body: some View {
-        let auto = store.state.txs.filter { $0.note == "Apuntado solo (Apple Pay)" }.sorted { $0.sortKey > $1.sortKey }
+        let auto = store.state.txs.filter { $0.note.hasPrefix("Apuntado solo") }.sorted { $0.sortKey > $1.sortKey }
         List {
+            Section("Con los avisos de Revolut") {
+                step(1, "Atajos → «+» → añade la automatización «Notificación» y elige Revolut")
+                step(2, "Añade la acción «Apuntar aviso de Revolut»")
+                step(3, "En Mensaje pon la variable «Mensaje» de la notificación, y en Título, «Título»")
+                step(4, "Activa «Ejecutar inmediatamente» y guarda")
+            }
             Section {
-                step(1, "Abre la app Atajos → pestaña «Automatización» → «+»")
-                step(2, "Elige «Transacción» y marca tus tarjetas (Revolut…)")
-                step(3, "Marca «Ejecutar inmediatamente» y toca «Siguiente»")
-                step(4, "«Nuevo atajo en blanco» → «Añadir acción» → busca «Apuntar gasto en Caudal»")
-                step(5, "En Importe pon «Importe», en Comercio «Comercio» y en Tarjeta «Tarjeta» (toca cada campo y elige la variable de la transacción)")
-            } header: { Text("Cómo activarlo") }
+                DisclosureGroup("Solo con Apple Pay", isExpanded: $applePay) {
+                    step(1, "Atajos → «+» → automatización «Transacción» y marca tus tarjetas")
+                    step(2, "Añade la acción «Apuntar gasto en Caudal»")
+                    step(3, "Pon Importe, Comercio y Tarjeta en su campo")
+                }
+            }
+            if !vistos.isEmpty {
+                Section("Avisos recibidos") {
+                    ForEach(vistos.prefix(15)) { v in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(v.resultado).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(v.resultado == "Sin entender" ? Color.orange : Color.primary)
+                            Text(v.texto).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            Text(Day.header(Day.str(v.fecha)) + " · " + Day.time(v.fecha)).font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    Button("Vaciar avisos", role: .destructive) { Haptic.warning(); askClear = true }
+                }
+            }
             Section("Apuntados solos") {
                 if auto.isEmpty { Text("Ninguno todavía").foregroundStyle(.secondary) }
                 ForEach(auto.prefix(30)) { t in TxRow(tx: t, showDate: true) }
             }
         }
         .navigationTitle("Gastos automáticos")
+        .onAppear { vistos = AvisosVistos.lista }
+        .onChange(of: store.state.txs.count) { _, _ in vistos = AvisosVistos.lista }
+        .confirmationDialog("¿Seguro que quieres vaciar los avisos?", isPresented: $askClear, titleVisibility: .visible) {
+            Button("Vaciar", role: .destructive) { AvisosVistos.lista = []; withAnimation { vistos = [] } }
+        } message: { Text("Los movimientos apuntados se quedan.") }
     }
     private func step(_ n: Int, _ t: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text("\(n)").font(.headline).foregroundStyle(.black).frame(width: 28, height: 28).background(Color.accentColor, in: Circle())
+            Text("\(n)").font(.headline).foregroundStyle(.black).frame(width: 28, height: 28).background(Color.appAccent, in: Circle())
             Text(t).font(.subheadline)
         }
         .padding(.vertical, 2)

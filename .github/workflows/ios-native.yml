@@ -23,6 +23,9 @@ jobs:
           X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] || X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$X"; xcodebuild -version
 
+      - name: Pruebas de la lógica
+        run: sh native/Tests/probar.sh
+
       - name: Datos de partida personales (secreto, no están en git)
         env:
           SEED: ${{ secrets.CAUDAL_SEED_JSON }}
@@ -93,6 +96,9 @@ jobs:
           shot -tab more -cola3d; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/26-impresiones.png"
           shot -tab home -work; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/27-horas-nominas.png"
           shot -tab home -work -payslip; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/28-nomina.png"
+          shot -tab home -portfolio -plan; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/29-plan.png"
+          shot -tab stats -portfolio; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/30-analisis.png"
+          shot -tab more -autogastos; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/31-automaticos.png"
           ls -la "$GITHUB_WORKSPACE/out"
 
       - name: Guardar el .ipa y las capturas

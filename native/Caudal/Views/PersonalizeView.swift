@@ -71,7 +71,7 @@ struct PersonalizeView: View {
                         Label("Pestañas", systemImage: "dock.rectangle")
                         Spacer()
                         ForEach(s.tabs, id: \.self) { id in
-                            Image(systemName: MainTab.names[id]?.icon ?? "square").foregroundStyle(Color.accentColor)
+                            Image(systemName: MainTab.names[id]?.icon ?? "square").foregroundStyle(Color.appAccent)
                         }
                     }
                 }
@@ -163,7 +163,7 @@ struct PersonalizeView: View {
         let shape = RoundedRectangle(cornerRadius: 12 * Look.shared.cornerScale, style: .continuous)
         return VStack(alignment: .leading, spacing: 4) {
             Capsule().fill(Color.primary.opacity(0.5)).frame(width: 30, height: 5)
-            Capsule().fill(Color.accentColor).frame(width: 46, height: 7)
+            Capsule().fill(Color.appAccent).frame(width: 46, height: 7)
         }
         .padding(10)
         .frame(width: 78, height: 42, alignment: .leading)
@@ -184,7 +184,7 @@ struct PersonalizeView: View {
             HStack(spacing: 10) {
                 Button { Haptic.select(); withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { store.state.settings.mascotColor = "" } } label: {
                     Image(systemName: "paintpalette.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
-                        .frame(width: 32, height: 32).background(Color.accentColor, in: Circle())
+                        .frame(width: 32, height: 32).background(Color.appAccent, in: Circle())
                         .overlay(Circle().strokeBorder(Color.primary, lineWidth: cur.isEmpty ? 3 : 0))
                         .scaleEffect(cur.isEmpty ? 1.15 : 1)
                 }
@@ -220,9 +220,9 @@ struct PersonalizeView: View {
                             .resizable().scaledToFit()
                             .frame(width: 58, height: 58)
                             .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(on ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: on ? 3 : 1))
+                            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(on ? Color.appAccent : Color.primary.opacity(0.1), lineWidth: on ? 3 : 1))
                             .scaleEffect(on ? 1.06 : 1)
-                        Text(ic.name).font(.caption2.weight(on ? .bold : .medium)).foregroundStyle(on ? Color.accentColor : .secondary)
+                        Text(ic.name).font(.caption2.weight(on ? .bold : .medium)).foregroundStyle(on ? Color.appAccent : .secondary)
                     }
                 }
                 .buttonStyle(.plain)
@@ -269,9 +269,9 @@ struct PersonalizeView: View {
                             .frame(maxWidth: .infinity).frame(height: 62)
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(on ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: on ? 2.5 : 1))
+                                .strokeBorder(on ? Color.appAccent : Color.primary.opacity(0.1), lineWidth: on ? 2.5 : 1))
                         Text(o.name).font(.caption.weight(on ? .bold : .medium))
-                            .foregroundStyle(on ? Color.accentColor : .secondary)
+                            .foregroundStyle(on ? Color.appAccent : .secondary)
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .contentShape(Rectangle())
@@ -333,7 +333,7 @@ struct TabsCustomizer: View {
             }
             .buttonStyle(.plain)
             .frame(width: 28)
-            Image(systemName: info.icon).foregroundStyle(Color.accentColor).frame(width: 26)
+            Image(systemName: info.icon).foregroundStyle(Color.appAccent).frame(width: 26)
             Text(info.name)
         }
     }

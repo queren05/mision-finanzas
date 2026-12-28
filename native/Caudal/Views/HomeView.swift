@@ -8,6 +8,7 @@ struct HomeView: View {
     @State private var editing: Tx? = nil
     @State private var showStats = false
     @State private var showWork = false
+    @State private var showPlan = false
     @State private var customizing = false
     @State private var sheetTab: MainTab? = nil
     @State private var wink = false
@@ -58,6 +59,7 @@ struct HomeView: View {
             .navigationDestination(for: Account.self) { AccountDetail(accountId: $0.id) }
             .navigationDestination(isPresented: $showStats) { StatsView(embedded: true) }
             .navigationDestination(isPresented: $showWork) { WorkView() }
+            .navigationDestination(isPresented: $showPlan) { PlanView() }
             .task { if ProcessInfo.processInfo.arguments.contains("-work") { showWork = true } }
             .sheet(item: $editing) { TxEditor(original: $0) }
             .sheet(isPresented: $customizing) { HomeCustomizer() }
@@ -72,6 +74,7 @@ struct HomeView: View {
 
     @ViewBuilder private func card(_ id: String) -> some View {
         switch id {
+        case "semana": WeekCard { showPlan = true }
         case "patrimonio": hero
         case "cuentas": accountsStrip
         case "horas": if !store.state.companies.isEmpty || store.state.job != nil { WorkCard { showWork = true } }
@@ -112,7 +115,7 @@ struct HomeView: View {
             .background(Color.primary.opacity(0.04))
             .clipShape(RoundedRectangle(cornerRadius: 18 * L.cornerScale, style: .continuous))
             if a.base > 0 {
-                Text(store.hideAmounts ? "•••• €" : a.left >= 0 ? "\(Money.eur(a.left)) para \(a.daysLeft) días" : "Te has pasado \(Money.eur(-a.left))")
+                Text(store.hideAmounts ? "•••• €" : a.left >= 0 ? "\(Money.eur(a.left)) para \(a.daysLeft) \(a.daysLeft == 1 ? "día" : "días")" : "Te has pasado \(Money.eur(-a.left))")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(a.left >= 0 ? Color.secondary : Color.negative)
                     .padding(.horizontal, 4)
@@ -194,10 +197,10 @@ struct HomeView: View {
             .foregroundStyle(diff >= 0 ? Color.income : Color.negative)
             Chart(series) { p in
                 AreaMark(x: .value("Día", p.date), y: .value("€", p.value))
-                    .foregroundStyle(LinearGradient(colors: [Color.accentColor.opacity(0.45), Color.accentColor.opacity(0.0)], startPoint: .top, endPoint: .bottom))
+                    .foregroundStyle(LinearGradient(colors: [Color.appAccent.opacity(0.45), Color.appAccent.opacity(0.0)], startPoint: .top, endPoint: .bottom))
                     .interpolationMethod(.monotone)
                 LineMark(x: .value("Día", p.date), y: .value("€", p.value))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Color.appAccent)
                     .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
                     .interpolationMethod(.monotone)
                 if let point, point.date == p.date {
@@ -388,7 +391,7 @@ struct HomeView: View {
                         Spacer()
                         Text("\(Money.eur(spent)) de \(Money.eur(budget))").font(.caption).foregroundStyle(.secondary)
                     }
-                    ProgressBar(value: spent / budget, color: spent > budget ? .red : .accentColor)
+                    ProgressBar(value: spent / budget, color: spent > budget ? .red : .appAccent)
                 }
             }
         }
@@ -450,7 +453,7 @@ struct HomeView: View {
                 ForEach(up) { u in
                     HStack(spacing: 12) {
                         Image(systemName: u.r.type == "invest" ? "chart.line.uptrend.xyaxis.circle.fill" : "calendar.circle.fill")
-                            .font(.title).foregroundStyle(u.r.type == "invest" ? Color.income : Color.accentColor)
+                            .font(.title).foregroundStyle(u.r.type == "invest" ? Color.income : Color.appAccent)
                         VStack(alignment: .leading) {
                             Text(u.r.name).font(.body.weight(.semibold))
                             Text(Day.header(u.date)).font(.subheadline).foregroundStyle(.secondary)
@@ -536,7 +539,7 @@ struct HomeCustomizer: View {
                     .font(.title2).foregroundStyle(item.on ? Color.red : Color.green)
             }
             .buttonStyle(.plain)
-            Image(systemName: info.icon).foregroundStyle(Color.accentColor).frame(width: 26)
+            Image(systemName: info.icon).foregroundStyle(Color.appAccent).frame(width: 26)
             Text(info.name)
         }
     }

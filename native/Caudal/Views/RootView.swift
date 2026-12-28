@@ -46,10 +46,13 @@ struct TabScreen: View {
 }
 
 struct RootView: View {
-    @Environment(Store.self) private var store
-    @State private var tab: MainTab = .home
+    @Environment(Store.self) fileprivate var store
+    @State fileprivate var tab: MainTab = .home
     @State private var newTx = false
     @State private var fabSpin = false
+    /// pantallas que no están en la barra (desde un widget)
+    @State fileprivate var suelta: MainTab? = nil
+    @State private var plan = false
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -84,8 +87,8 @@ struct RootView: View {
                         .rotationEffect(.degrees(fabSpin ? 90 : 0))
                         .foregroundStyle(.black)
                         .frame(width: 62, height: 62)
-                        .background(Color.accentColor.gradient, in: Circle())
-                        .shadow(color: Color.accentColor.opacity(0.45), radius: 14, y: 6)
+                        .background(Color.appAccent.gradient, in: Circle())
+                        .shadow(color: Color.appAccent.opacity(0.45), radius: 14, y: 6)
                 }
                 .buttonStyle(PressableStyle(scale: 0.86))
                 .padding(.trailing, 20)
@@ -116,6 +119,8 @@ struct RootView: View {
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: store.lastDeleted)
         }
         .sheet(isPresented: $newTx) { TxEditor(original: nil) }
+        .sheet(item: $suelta) { TabScreen(tab: $0) }
+        .sheet(isPresented: $plan) { NavigationStack { PlanView() } }
         // al tocar un widget: caudal://nuevo · caudal://tab/txs|invest|debts|home|more
         .onOpenURL { url in
             switch url.host {
@@ -124,11 +129,11 @@ struct RootView: View {
             case "tab":
                 let t = url.pathComponents.filter { $0 != "/" }.first ?? "home"
                 switch t {
-                case "txs": tab = .txs
-                case "invest": tab = .invest
-                case "debts": tab = .debts
-                case "more": tab = .more
-                default: tab = .home
+                case "txs": go(.txs)
+                case "invest": go(.invest)
+                case "debts": go(.debts)
+                case "more": go(.more)
+                default: go(.home)
                 }
             default: break
             }
@@ -148,11 +153,12 @@ struct RootView: View {
             let args = ProcessInfo.processInfo.arguments
             if let i = args.firstIndex(of: "-tab"), i + 1 < args.count {
                 switch args[i + 1] {
-                case "txs": tab = .txs
-                case "invest": tab = .invest
-                case "debts": tab = .debts
-                case "more": tab = .more
-                case "3d": tab = .print3d
+                case "txs": go(.txs)
+                case "invest": go(.invest)
+                case "debts": go(.debts)
+                case "stats": go(.stats)
+                case "more": go(.more)
+                case "3d": go(.print3d)
                 default: break
                 }
             }
@@ -194,8 +200,12 @@ struct RootView: View {
                           ops: [AssetOp(qty: 6, price: 98, date: Day.add(Day.today, days: -90), cashAccountId: save.id)]),
                 ]
                 st.companies = []; st.shifts = []; st.people = []; st.debts = []; st.recurring = []
+                st.plan = SavingPlan(start: Day.add(Day.today, days: -40), spendId: main.id, saveId: save.id, steps: [.init(from: "2026-01-01", weekly: 150, monthly: 660)])
+                st.txs.append(Tx(type: .income, amount: 660, accountId: save.id, categoryId: "i_nomina", date: Day.add(Day.today, days: -22), time: "08:00", title: "Nómina"))
+                st.home = [HomeItem(id: "semana")] + HomeItem.defaults.filter { $0.id != "semana" }
                 store.state = st
             }
+            if args.contains("-plan") { plan = true }
             if args.contains("-demodebts"), store.state.people.isEmpty {   // (solo para las capturas del simulador)
                 let a = Person(name: "Jorlo", emoji: "🥸", color: "#5fe0a0", phone: "600000000")
                 let b = Person(name: "Álvaro", emoji: "🦊", color: "#ffa94d")
@@ -208,6 +218,13 @@ struct RootView: View {
             }
             await Prices.refresh(store)
         }
+    }
+}
+
+extension RootView {
+    /// a la pestaña si está en la barra; si no, en una hoja (antes no se abría nada)
+    fileprivate func go(_ t: MainTab) {
+        if t == .home || t == .more || store.state.settings.tabs.compactMap(MainTab.of).contains(t) { tab = t } else { suelta = t }
     }
 }
 

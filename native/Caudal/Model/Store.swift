@@ -62,8 +62,7 @@ final class Store {
         }
     }
     func saveNow() {
-        let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? enc.encode(state) { try? data.write(to: url, options: .atomic) }
+        if let data = try? JSONEncoder().encode(state) { try? data.write(to: url, options: .atomic) }
         updateWidgets(now: UIApplication.shared.applicationState != .active)
     }
     func exportData() -> Data {
@@ -131,16 +130,39 @@ final class Store {
     }
     var cashTotal: Double { accounts.filter { $0.includeInTotal }.reduce(0) { $0 + balance($1) } }
 
-    /// patrimonio de los últimos días (cuentas con su historia + inversiones al valor de hoy)
+    /// patrimonio de los últimos días (cuentas con su historia + inversiones al valor de hoy).
+    /// Se suma lo de cada día y se va arrastrando, en una sola pasada por los movimientos.
     func netWorthSeries(days: Int = 30) -> [NWPoint] {
-        let invest = state.assets.filter { !$0.archived }.reduce(0) { $0 + assetValue($1) }
-        var out: [NWPoint] = []
-        for k in stride(from: days, through: 0, by: -1) {
-            let d = Day.add(Day.today, days: -k)
-            let cash = accounts.filter { $0.includeInTotal }.reduce(0) { $0 + balance($1, upTo: d) }
-            out.append(NWPoint(date: Day.date(d), value: cash + invest))
+        let mias = accounts.filter(\.includeInTotal), ids = Set(mias.map(\.id))
+        let first = Day.add(Day.today, days: -days)
+        var total = state.assets.filter { !$0.archived }.reduce(0) { $0 + assetValue($1) } + mias.reduce(0) { $0 + $1.initial }
+        var delta: [String: Double] = [:]
+        func add(_ d: String, _ v: Double) { if d <= first { total += v } else { delta[d, default: 0] += v } }
+        for t in state.txs {
+            let from = ids.contains(t.accountId)
+            switch t.type {
+            case .expense: if from { add(t.date, -t.amount) }
+            case .income, .adjust: if from { add(t.date, t.amount) }
+            case .transfer:
+                if from { add(t.date, -t.amount) }
+                if let to = t.toAccountId, ids.contains(to) { add(t.date, t.amount) }
+            }
         }
-        return out
+        for asset in state.assets {
+            for op in asset.ops {
+                guard let c = op.cashAccountId, ids.contains(c) else { continue }
+                switch op.side {
+                case .buy: add(op.date, -(op.qty * op.price + op.fee))
+                case .sell: add(op.date, op.qty * op.price - op.fee)
+                case .reward: break
+                }
+            }
+        }
+        return (0...days).map { k in
+            let d = Day.add(first, days: k)
+            total += delta[d] ?? 0
+            return NWPoint(date: Day.date(d), value: total)
+        }
     }
 
     // MARK: inversiones
@@ -268,18 +290,8 @@ final class Store {
         if let i = state.assets.firstIndex(where: { $0.id == a.id }) { state.assets[i] = a } else { state.assets.append(a) }
     }
 
-    /// la categoría que encaja con el concepto (por sus palabras clave)
-    func guessCategory(_ text: String, kind: CatKind) -> Category? {
-        let t = text.lowercased().folding(options: .diacriticInsensitive, locale: nil)
-        guard t.count >= 3 else { return nil }
-        for c in categories(kind) {
-            for k in c.keywords.split(separator: ",") {
-                let kw = k.trimmingCharacters(in: .whitespaces).lowercased().folding(options: .diacriticInsensitive, locale: nil)
-                if kw.count >= 2 && t.contains(kw) { return c }
-            }
-        }
-        return nil
-    }
+    /// la categoría que encaja con el concepto (la última que le pusiste o por palabras clave)
+    func guessCategory(_ text: String, kind: CatKind) -> Category? { state.guess(text, kind: kind) }
     /// conceptos usados antes (para autocompletar), del más reciente al más antiguo
     var knownTitles: [String] {
         var seen = Set<String>(); var out: [String] = []
@@ -380,7 +392,7 @@ extension Store {
         w.accent = state.settings.accent
         w.name = state.settings.name
         let a = allowance()
-        w.perDay = a.perDay; w.left = a.left; w.daysLeft = a.daysLeft
+        w.weekly = a.weekly; w.perDay = a.perDay; w.left = a.left; w.daysLeft = a.daysLeft
         w.mood = mood.rawValue
         w.mascotColor = Look.shared.mascotColor.hexString
         w.mascotHat = state.settings.mascotHat
@@ -417,6 +429,61 @@ extension Store {
                     date: Day.str(p.date), time: Day.time(p.date), title: title.isEmpty ? "Pago con tarjeta" : title, note: "Apuntado solo (Apple Pay)"))
         }
         saveNow()
+    }
+}
+
+// MARK: - Avisos del banco (atajo con las notificaciones de Revolut)
+
+/// lo que ha ido llegando, para poder revisarlo
+struct AvisoVisto: Codable, Identifiable { var id = UUID().uuidString; var texto: String; var fecha: Date; var resultado: String }
+
+enum AvisosVistos {
+    private static let k = "avisos-vistos"
+    static var lista: [AvisoVisto] {
+        get { UserDefaults.standard.data(forKey: k).flatMap { try? JSONDecoder().decode([AvisoVisto].self, from: $0) } ?? [] }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(Array(newValue.prefix(40))), forKey: k) }
+    }
+}
+
+extension Store {
+    /// apunta lo que diga la notificación y devuelve una frase con lo que ha hecho
+    func apuntarAviso(titulo: String?, mensaje: String, cuenta: String?) -> String {
+        let ahora = Date()
+        let r = state.movimiento(Aviso.leer(titulo: titulo, mensaje: mensaje), cuenta: cuenta, fecha: Day.str(ahora), hora: Day.time(ahora))
+        let frase: String
+        switch r {
+        case .nada: frase = "Nada que apuntar"
+        case .repetido: frase = "Ya estaba apuntado"
+        case .duda: frase = "Sin entender"
+        case .apuntado(var t):
+            // un recibo fijo que iba a apuntarse estos días: cuenta como ese recibo y no se repite
+            if t.type == .expense, let i = state.recurring.firstIndex(where: {
+                $0.active && $0.type == "expense" && $0.accountId == t.accountId && abs($0.amount - t.amount) < 0.005
+                    && $0.next >= Day.add(t.date, days: -4) && $0.next <= Day.add(t.date, days: 4) }) {
+                t.recurringId = state.recurring[i].id
+                t.categoryId = state.recurring[i].categoryId ?? t.categoryId
+                state.recurring[i].next = nextDate(state.recurring[i], after: state.recurring[i].next)
+            }
+            save(t)
+            saveNow()
+            frase = resumen(t)
+        }
+        AvisosVistos.lista.insert(AvisoVisto(texto: [titulo ?? "", mensaje].filter { !$0.isEmpty }.joined(separator: "\n"), fecha: ahora, resultado: frase), at: 0)
+        return frase
+    }
+
+    private func resumen(_ t: Tx) -> String {
+        switch t.type {
+        case .transfer:
+            if let s = state.saving(), s.short > 0.5, t.accountId == state.plan?.saveId { return "Has sacado \(Money.eur(t.amount)) del ahorro. Quedan \(Money.eur(s.kept)) de \(Money.eur(s.target))" }
+            return "Traspaso de \(Money.eur(t.amount))"
+        default:
+            var f = "\(t.title): \(Money.eur(t.amount))"
+            if let w = state.week(of: t.date), let p = state.plan, state.weekly(t, p) != 0 {
+                f += w.left >= 0 ? ". Te quedan \(Money.eur(w.left)) esta semana" : ". Te has pasado \(Money.eur(-w.left)) esta semana"
+            }
+            return f
+        }
     }
 }
 

@@ -148,12 +148,17 @@ struct Allowance {
     var fromBudget: Bool
     /// presupuesto o ingresos del mes (0: aún no se puede calcular)
     var base: Double
+    /// sale del tope semanal del plan de ahorro
+    var weekly = false
 }
 
 extension Store {
     /// presupuesto del mes − lo gastado en las categorías con presupuesto − sus cargos pendientes, repartido entre los días que quedan.
     /// Sin presupuestos: lo ingresado − todo lo gastado − los cargos pendientes.
     func allowance(today: String = Day.today) -> Allowance {
+        if let p = state.plan, today >= p.start, let w = state.week(of: today, today: today) {
+            return Allowance(left: w.left, perDay: w.perDay, daysLeft: w.daysLeft, upcoming: 0, fromBudget: true, base: w.budget, weekly: true)
+        }
         let r = periodRange(periodStart(for: today))
         let budgeted = state.categories.filter { $0.kind == .expense && $0.budget > 0 }
         let budget = budgeted.reduce(0) { $0 + $1.budget }
