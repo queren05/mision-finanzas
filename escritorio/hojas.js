@@ -334,9 +334,9 @@ function categoryEditor(original = null, kind = "expense") {
 }
 
 // ---------- personalizar inicio ----------
-const HOME_INFO = { patrimonio: ["Patrimonio y gráfico", "chart-line"], cuentas: ["Cuentas", "credit-card"], horas: ["Horas trabajadas", "clock"], mes: ["Resumen del mes", "calendar"], categorias: ["En qué gastas", "chart-pie"], proximos: ["Próximos cargos", "calendar-clock"], recientes: ["Últimos movimientos", "list"], inversiones: ["Inversiones", "trending-up"], deudas: ["Cuentas claras", "users"], disponible: ["Disponible hoy", "droplet"] };
+const HOME_INFO = { semana: ["Esta semana", "calendar"], patrimonio: ["Patrimonio y gráfico", "chart-line"], cuentas: ["Cuentas", "credit-card"], horas: ["Horas trabajadas", "clock"], mes: ["Resumen del mes", "calendar"], categorias: ["En qué gastas", "chart-pie"], proximos: ["Próximos cargos", "calendar-clock"], recientes: ["Últimos movimientos", "list"], inversiones: ["Inversiones", "trending-up"], deudas: ["Cuentas claras", "users"], disponible: ["Disponible hoy", "droplet"] };
 function homeCustomizer() {
-  const row = (it, i, on) => `<div class="li set plain"><div class="frow"><button data-act="hcToggle" data-arg="${it.id}" style="font-size:24px;color:${on ? "#ff453a" : "#30d158"}">${on ? "⊖" : "⊕"}</button><span class="acc">${ic(HOME_INFO[it.id][1])}</span><span class="lab p">${HOME_INFO[it.id][0]}</span>
+  const row = (it, i, on) => !HOME_INFO[it.id] ? "" : `<div class="li set plain"><div class="frow"><button data-act="hcToggle" data-arg="${it.id}" style="font-size:24px;color:${on ? "#ff453a" : "#30d158"}">${on ? "⊖" : "⊕"}</button><span class="acc">${ic(HOME_INFO[it.id][1])}</span><span class="lab p">${HOME_INFO[it.id][0]}</span>
     ${on ? `<button class="circ" style="width:30px;height:30px;font-size:13px" data-act="hcMove" data-arg="${it.id}|-1">${ic("arrow-up")}</button><button class="circ" style="width:30px;height:30px;font-size:13px" data-act="hcMove" data-arg="${it.id}|1">${ic("arrow-down")}</button>` : ""}</div></div>`;
   return {
     title: "Personalizar inicio", save: false, cancel: "Listo",

@@ -343,3 +343,9 @@ h1.big { font-size: 34px; font-weight: 800; margin: 2px 4px 12px; letter-spacing
   #tabs button svg { font-size: 18px; }
   #toast { left: 50%; }
 }
+/* ventana estrecha: el logo en su sitio, sin tapar la primera pestaña */
+@media (min-width: 900px) and (max-width: 1420px) {
+  #tabs { justify-content: flex-start; padding: 0 24px; overflow-x: auto; scrollbar-width: none; }
+  #tabs .marca { position: static; transform: none; margin-right: 8px; }
+  #tabs button { padding: 9px 11px; font-size: 14px; white-space: nowrap; flex: none; }
+}

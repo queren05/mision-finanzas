@@ -138,7 +138,36 @@ const Calc = {
     }
     return out.sort((a, b) => (a.date < b.date ? -1 : 1));
   },
+  // ---------- plan de ahorro (lo mismo que Plan.swift) ----------
+  monday: (d) => Day.add(d, -((Day.date(d).getDay() + 6) % 7)),
+  planStep(d) { const s = [...S.plan.steps].sort((a, b) => (a.from < b.from ? -1 : 1)); return s.filter((x) => x.from <= d).pop() || s[0] || { weekly: 0, monthly: 0 }; },
+  week(d, today = Day.today) {
+    const p = S.plan;
+    if (!p || !p.on) return null;
+    const start = Calc.monday(d), end = Day.add(start, 6);
+    if (end < p.start) return null;
+    const from = start > p.start ? start : p.start, m = {};
+    for (const t of S.txs) {
+      if (t.date < from || t.date > end || t.accountId !== p.spendId || t.excluded || t.recurringId) continue;
+      if (t.type === "expense") m[t.date] = (m[t.date] || 0) + t.amount;
+      else if (t.type === "income" && ["i_bizum", "i_pareja", "i_reemb"].includes(t.categoryId)) m[t.date] = (m[t.date] || 0) - t.amount;
+    }
+    const days = [0, 1, 2, 3, 4, 5, 6].map((k) => ({ date: Day.add(start, k), amount: m[Day.add(start, k)] || 0 }));
+    const lim = today < end ? today : end, ref = from > lim ? from : lim;
+    const budget = Calc.planStep(from).weekly, spent = days.reduce((s, x) => s + x.amount, 0), left = budget - spent, daysLeft = Day.diff(ref, end) + 1;
+    return { start, end, budget, spent, left, days, daysLeft, perDay: left > 0 ? left / daysLeft : 0 };
+  },
+  saving(today = Day.today) {
+    const p = S.plan;
+    if (!p || !p.on) return null;
+    const since = S.txs.filter((t) => t.type === "income" && t.accountId === p.saveId && t.categoryId === "i_nomina" && t.date <= today && t.date >= Day.add(p.start, -3)).map((t) => t.date).sort().pop();
+    if (!since) return null;
+    const kept = S.txs.filter((t) => t.date >= since && t.date <= today).reduce((s, t) => s + Calc.effect(t, p.saveId), 0);
+    const target = Calc.planStep(Day.add(since, 4)).monthly;
+    return { since, target, kept, toMove: Math.max(0, kept - target), short: Math.max(0, target - kept) };
+  },
   allowance(today = Day.today) {
+    if (S.plan && today >= S.plan.start) { const w = Calc.week(today, today); if (w) return { left: w.left, perDay: w.perDay, daysLeft: w.daysLeft, base: w.budget }; }
     const r = Calc.periodRange(Calc.periodStart(today));
     const budgeted = S.categories.filter((c) => c.kind === "expense" && c.budget > 0);
     const budget = budgeted.reduce((s, c) => s + c.budget, 0), ids = new Set(budgeted.map((c) => c.id));

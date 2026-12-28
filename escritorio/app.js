@@ -183,7 +183,7 @@ const ACT = {
   hcToggle: (id) => commit((s) => { const i = s.home.findIndex((x) => x.id === id), it = s.home.splice(i, 1)[0]; it.on = !it.on; if (it.on) { let last = -1; s.home.forEach((x, k) => { if (x.on) last = k; }); s.home.splice(last + 1, 0, it); } else s.home.push(it); }) || Sheet.refresh(),
   hcMove: (arg) => { const [id, d] = arg.split("|"); commit((s) => { const on = s.home.filter((x) => x.on), i = on.findIndex((x) => x.id === id), j = i + Number(d); if (j < 0 || j >= on.length) return; [on[i], on[j]] = [on[j], on[i]]; s.home = [...on, ...s.home.filter((x) => !x.on)]; }); Sheet.refresh(); },
   hcAcc: (arg) => { const [id, d] = arg.split("|"); commit((s) => { const list = Calc.accounts(), i = list.findIndex((a) => a.id === id), j = i + Number(d); if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; list.forEach((a, k) => { s.accounts.find((x) => x.id === a.id).order = k; }); }); Sheet.refresh(); },
-  hcReset: () => { commit((s) => { s.home = Object.keys(HOME_INFO).map((id) => ({ id, on: !["inversiones", "deudas", "disponible"].includes(id) })); }); Sheet.refresh(); },
+  hcReset: () => { commit((s) => { s.home = Object.keys(HOME_INFO).map((id) => ({ id, on: !["semana", "inversiones", "deudas", "disponible"].includes(id) })); }); Sheet.refresh(); },
   // cuentas
   newAccount: () => Sheet.open(accountEditor()),
   editAccount: (id) => Sheet.open(accountEditor(Calc.account(id))),

@@ -100,7 +100,7 @@ const Home = {
     const greet = (h < 6 ? "Buenas noches" : h < 14 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches") + ", " + S.settings.name;
     const cards = S.home.filter((x) => x.on).map((x, i) => {
       const html = Home.card(x.id);
-      return html ? `<div class="appear ${x.id === "patrimonio" || x.id === "cuentas" ? "full" : ""}" style="animation-delay:${Math.min(i, 6) * 0.04}s">${html}</div>` : "";
+      return html ? `<div class="appear ${x.id === "semana" || x.id === "patrimonio" || x.id === "cuentas" ? "full" : ""}" style="animation-delay:${Math.min(i, 6) * 0.04}s">${html}</div>` : "";
     }).join("");
     return {
       title: greet,
@@ -112,6 +112,7 @@ const Home = {
   },
   card(id) {
     switch (id) {
+      case "semana": return Home.week();
       case "patrimonio": return Home.hero();
       case "cuentas": return Home.accounts();
       case "horas": return S.companies.length || S.job ? Home.work() : "";
@@ -124,6 +125,20 @@ const Home = {
       case "disponible": return Home.allowance();
     }
     return "";
+  },
+  week() {
+    const p = S.plan;
+    if (!p || !p.on) return "";
+    const today = Day.today, waiting = today < p.start, w = Calc.week(waiting ? p.start : today);
+    if (!w) return "";
+    if (waiting) return `<div class="card p20">${shead("Plan de ahorro")}<b>Empieza el ${esc(Day.header(p.start).toLowerCase())}</b><div class="sec">${amt(w.budget)} a la semana</div></div>`;
+    const top = Math.max(w.budget / 7, 0.01, ...w.days.map((d) => d.amount));
+    const bars = w.days.map((d, i) => { const v = Math.max(0, d.amount), now = d.date === today; return `<div style="flex:1;text-align:center;opacity:${d.date > today ? 0.5 : 1}"><div style="height:54px;border-radius:99px;background:rgba(127,127,127,.15);display:flex;align-items:flex-end;overflow:hidden"><div style="width:100%;border-radius:99px;height:${v > 0 ? Math.max(8, (54 * v) / top) : 0}px;background:${v > (w.budget / 7) * 1.5 ? "#ff9f0a" : "var(--accent)"}"></div></div><div class="${now ? "acc" : "sec"}" style="font-size:11px;font-weight:${now ? 800 : 500};margin-top:6px">${"LMXJVSD"[i]}</div></div>`; }).join("");
+    const s = Calc.saving(), money = (v) => amt(v);
+    const line = !s ? "Esperando la nómina" : s.short > 0.5 ? `<span class="neg">Has sacado ${money(s.short)} del ahorro</span>` : s.toMove > 0.5 && today <= Day.add(s.since, 5) ? `Pasa ${money(s.toMove)} a ${esc(Calc.account(p.spendId)?.name || "tu cuenta")}` : `<span class="inc">Guardados ${money(s.kept)}</span>`;
+    return `<div class="card p20 hero">${shead("Esta semana")}<div class="big ${w.left < 0 ? "neg" : ""}">${amt(Math.abs(w.left))}</div>
+      <div class="sec" style="font-size:15px;margin-bottom:14px">${w.left < 0 ? `te has pasado de ${amt(w.budget)}` : `te quedan de ${amt(w.budget)} · ${amt(w.perDay)} al día`}</div>
+      <div style="display:flex;gap:8px">${bars}</div><div class="hdiv" style="margin:14px 0"></div><div style="font-size:15px;font-weight:600">${line}</div></div>`;
   },
   hero() {
     const series = Calc.netWorthSeries(30), now = Calc.netWorth, diff = now - series[0].v;
