@@ -141,6 +141,7 @@ struct Pedir: View {
     var body: some View {
         Pantalla(titulo: "Pedir") {
             Buscador(pista: "Pelis y series", t: $q) { busca() }.onChange(of: q) { _, n in if n.isEmpty { res = nil; fallo = nil } }
+            if !va && res == nil && fallo == nil { Filas([0], id: \.self) { _ in atajo("doc.badge.arrow.up", "Subir un .torrent", "Para TorrentLand y similares") { archivo = true } } }
             if va { Hueso(n: 5) }
             else if let fallo { Text(fallo).foregroundStyle(Color.mal) }
             else if let res {
@@ -163,16 +164,15 @@ struct Pedir: View {
                     } else { HuesoCarteles() }
                 }.entra(0)
             }
-            Filas([0, 1], id: \.self) { i in
-                Button { if i == 0 { archivo = true } else { casa.web = Web(puerto: 5055) } } label: {
-                    HStack(spacing: 14) { Redondo(icono: i == 0 ? "doc.badge.arrow.up" : "square.grid.2x2")
-                        VStack(alignment: .leading, spacing: 2) { Text(i == 0 ? "Subir un .torrent" : "Ver más en Jellyseerr").font(.headline); Text(i == 0 ? "Para TorrentLand y similares" : "Estrenos, géneros y plataformas").font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
-                        Spacer(minLength: 0); Chevron() }.contentShape(Rectangle())
-                }.buttonStyle(Toca())
-            }
+            Filas([0], id: \.self) { _ in atajo("square.grid.2x2", "Ver más en Jellyseerr", "Estrenos, géneros y plataformas") { casa.web = Web(puerto: 5055) } }
         }
         .sheet(item: $ve) { HojaFicha(x: $0).crece($0.clave, ns) }
         .fileImporter(isPresented: $archivo, allowedContentTypes: [UTType(importedAs: "org.bittorrent.torrent"), .data]) { r in if case .success(let u) = r { Task { await casa.recibe(u) } } }
+    }
+    private func atajo(_ i: String, _ t: String, _ s: String, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            HStack(spacing: 14) { Redondo(icono: i); VStack(alignment: .leading, spacing: 2) { Text(t).font(.headline); Text(s).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }; Spacer(minLength: 0); Chevron() }.contentShape(Rectangle())
+        }.buttonStyle(Toca())
     }
     private func busca() {
         let t = q.trimmingCharacters(in: .whitespaces); guard !t.isEmpty else { return }; va = true; fallo = nil

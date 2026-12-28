@@ -6,7 +6,7 @@ import AppIntents
 
 // Traduccion de 3-descargas/widget.js. Medidas en puntos sobre 162x162, 342x162 y 342x358.
 
-private func doble(_ c: UInt32, _ o: UInt32, _ ac: Double = 1, _ ao: Double = 1) -> Color {
+func doble(_ c: UInt32, _ o: UInt32, _ ac: Double = 1, _ ao: Double = 1) -> Color {
     Color(UIColor { t in let d = t.userInterfaceStyle == .dark, x = d ? o : c
         return UIColor(red: CGFloat((x >> 16) & 255) / 255, green: CGFloat((x >> 8) & 255) / 255, blue: CGFloat(x & 255) / 255, alpha: d ? ao : ac) })
 }

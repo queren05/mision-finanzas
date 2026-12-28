@@ -55,14 +55,14 @@ struct AjusteAvisos: View {
     @State private var estado: UNAuthorizationStatus?
     var body: some View {
         let ntfy = casa.avisos?.activo == true
-        Bloque(cab: Cabecera("Avisos"), pie: "Los de la app llegan cuando el iPhone la deja mirar: suele ser cuestión de minutos y va mejor con un widget puesto. Con ntfy llegan al instante y al tocarlos se abre esta app.") {
+        Bloque(cab: Cabecera("Avisos"), pie: "Cada aviso llega una sola vez. Con ntfy, al instante. Sin ntfy, por esta app, cuando el iPhone la deja mirar: suelen ser minutos.") {
             Filas(ntfy ? [0, 1, 2, 3] : [0, 1], id: \.self) { i in
                 switch i {
-                case 0: fila("bell", "En esta app", estado == .authorized ? "Encendidos" : estado == .denied ? "Bloqueados en Ajustes" : "Sin activar") {
+                case 0: fila("bell", "En esta app", estado == .authorized ? (ntfy ? "Solo si falla ntfy" : "Encendidos") : estado == .denied ? "Bloqueados en Ajustes" : "Sin activar") {
                     if estado == .authorized { Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(Color.bien) }
                     else { Button(estado == .denied ? "Ajustes" : "Activar") { if estado == .denied { abre(URL(string: UIApplication.openNotificationSettingsURLString)!) } else { Task { _ = await Avisador.permiso(); await mira() } } }.buttonStyle(Pildora()) } }
                 case 1: fila("bolt", "Al instante, con ntfy", "Hace falta la app gratuita ntfy") { Toggle("ntfy", isOn: Binding(get: { ntfy }, set: { v in Task { await casa.orden(v ? "avisos_si" : "avisos_no") } })).labelsHidden().tint(.green) }
-                default: Button { if i == 2 { UIPasteboard.general.string = casa.avisos?.canal; casa.avisoMal = false; casa.aviso = "Copiado. Pégalo en ntfy, en «+»." } else { Task { await casa.orden("avisos_prueba") } } } label: { fila(i == 2 ? "doc.on.doc" : "paperplane", i == 2 ? "Copiar canal para ntfy" : "Enviar una prueba", i == 2 ? "Hace de contraseña" : "Llega a los dos sitios") { EmptyView() }.contentShape(Rectangle()) }.buttonStyle(Toca())
+                default: Button { if i == 2 { UIPasteboard.general.string = casa.avisos?.canal; casa.avisoMal = false; casa.aviso = "Copiado. Pégalo en ntfy, en «+»." } else { Task { await casa.orden("avisos_prueba") } } } label: { fila(i == 2 ? "doc.on.doc" : "paperplane", i == 2 ? "Copiar canal para ntfy" : "Enviar una prueba", i == 2 ? "Hace de contraseña" : "Llega en unos segundos") { EmptyView() }.contentShape(Rectangle()) }.buttonStyle(Toca())
                 }
             }
         }.task(id: fase) { await mira() }

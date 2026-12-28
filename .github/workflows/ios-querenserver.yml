@@ -46,9 +46,9 @@ jobs:
           xcrun simctl boot "$DEV"; sleep 15; xcrun simctl status_bar "$DEV" override --time "9:41" --batteryState charged --batteryLevel 100 || true
           xcrun simctl install "$DEV" "$(find "$RUNNER_TEMP/sim/Build/Products" -name 'Querenserver.app' -type d | head -1)"; mkdir -p cap
           for t in inicio servidor pedir descargas biblioteca; do xcrun simctl terminate "$DEV" es.david.querenserver 2>/dev/null || true; xcrun simctl launch "$DEV" es.david.querenserver -demo -tab $t; sleep 7; xcrun simctl io "$DEV" screenshot cap/$t.png; done
-          xcrun simctl terminate "$DEV" es.david.querenserver || true; xcrun simctl launch "$DEV" es.david.querenserver -demo -widgets; sleep 14
-          cp "$(xcrun simctl get_app_container "$DEV" es.david.querenserver data)"/Documents/w-*.png cap/ || true
-          for i in $(ls cap/*.png | grep -v /w-); do sips -Z 1200 "$i" >/dev/null; done
-          gh release upload querenserver-latest cap/*.png --clobber
+          xcrun simctl terminate "$DEV" es.david.querenserver || true; xcrun simctl launch "$DEV" es.david.querenserver -demo -widgets; sleep 25
+          (cd "$(xcrun simctl get_app_container "$DEV" es.david.querenserver data)"/Documents && zip -q "$GITHUB_WORKSPACE/cap/widgets.zip" w-*.png) || true
+          for i in cap/*.png; do sips -Z 1200 "$i" >/dev/null; done
+          gh release upload querenserver-latest cap/*.png cap/widgets.zip --clobber
         env:
           GH_TOKEN: ${{ github.token }}
