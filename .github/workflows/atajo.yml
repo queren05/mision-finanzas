@@ -1,0 +1,39 @@
+name: Atajo de Revolut (firma)
+on:
+  push:
+    branches: [atajo]
+permissions:
+  contents: write
+jobs:
+  firmar:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Firmar
+        run: |
+          mkdir -p out
+          python3 atajo/hacer.py sin.shortcut
+          sw_vers -productVersion
+          shortcuts sign --mode anyone --input sin.shortcut --output out/Caudal-Revolut.shortcut
+          ls -la out; head -c 4 out/Caudal-Revolut.shortcut
+      - name: Comprobar que el disparador sigue dentro
+        run: |
+          python3 - <<'P'
+          import plistlib,struct
+          d=open('out/Caudal-Revolut.shortcut','rb').read()
+          n=struct.unpack('<I',d[8:12])[0]; p=plistlib.loads(d[12:12+n])
+          print(list(p)); open('c.der','wb').write(p['SigningCertificateChain'][0])
+          P
+          openssl x509 -inform der -in c.der -pubkey -noout > pub.pem
+          aea decrypt -i out/Caudal-Revolut.shortcut -o dentro.aar -sign-pub pub.pem
+          mkdir -p d; aa extract -i dentro.aar -d d
+          plutil -convert xml1 -o - d/Shortcut.wflow | grep -E "WFNotificationTrigger|com.revolut|caudal/aviso|Body"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: atajo, path: out, if-no-files-found: ignore }
+      - name: Publicar
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete atajo-revolut --yes --cleanup-tag 2>/dev/null || true
+          gh release create atajo-revolut out/Caudal-Revolut.shortcut --prerelease --target "$GITHUB_SHA" --title "Atajo de Revolut" --notes ""
