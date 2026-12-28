@@ -224,6 +224,12 @@ private struct MenuWeek: View {
 
 private struct Shopping: View {
     @Environment(Store.self) private var store
+    private func amount(_ i: (name: String, qty: Double, unit: String)) -> String { qty(i.unit == "ud" ? i.qty.rounded(.up) : i.qty, i.unit) }
+    private func listText(_ l: [(name: String, qty: Double, unit: String)], _ bought: [String]) -> String {
+        var out: [String] = []
+        for i in l where !bought.contains(i.name) { out.append(i.name + ": " + amount(i)) }
+        return out.joined(separator: "\n")
+    }
     var body: some View {
         let now = YearState.monday(Day.today), f = store.s.year.food
         let monday = f.menu[now] == nil && f.menu[Day.add(now, days: 7)] != nil ? Day.add(now, days: 7) : now
@@ -242,12 +248,12 @@ private struct Shopping: View {
                             HStack {
                                 Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? Color.income : Color.secondary)
                                 Text(i.name).strikethrough(on).foregroundStyle(on ? Color.secondary : Color.primary)
-                                Spacer(); Text(qty(i.unit == "ud" ? i.qty.rounded(.up) : i.qty, i.unit)).foregroundStyle(.secondary).monospacedDigit()
+                                Spacer(); Text(amount(i)).foregroundStyle(.secondary).monospacedDigit()
                             }
                         }
                     }
                 }
-                Section { ShareLink(item: l.filter { !f.bought.contains($0.name) }.map { "\($0.name): \(qty($0.unit == "ud" ? $0.qty.rounded(.up) : $0.qty, $0.unit))" }.joined(separator: "\n")) { Label("Compartir la lista", systemImage: "square.and.arrow.up") } }
+                Section { ShareLink(item: listText(l, f.bought)) { Label("Compartir la lista", systemImage: "square.and.arrow.up") } }
             }
         }
     }

@@ -65,14 +65,20 @@ struct GymView: View {
     }
 
     private func summary(_ l: [Workout]) -> some View {
-        let mon = YearState.monday(Day.today), wk = l.filter { $0.date >= mon }, prev = l.filter { $0.date >= Day.add(mon, days: -7) && $0.date < mon }
-        let v = wk.reduce(0) { $0 + $1.volume }, pv = prev.reduce(0) { $0 + $1.volume }
+        let mon = YearState.monday(Day.today), before = Day.add(mon, days: -7)
+        let wk = l.filter { $0.date >= mon }
+        let prev = l.filter { $0.date >= before && $0.date < mon }
+        let v: Double = wk.map(\.volume).reduce(0, +), pv: Double = prev.map(\.volume).reduce(0, +)
+        let kcal: Double = wk.map(\.kcal).reduce(0, +)
         return HStack(spacing: 12) {
             stat("\(Set(wk.map(\.date)).count)", "días", nil)
-            stat("\(Int(wk.reduce(0) { $0 + $1.kcal }))", "kcal ≈", nil)
-            stat(v >= 1000 ? String(format: "%.1f t", v / 1000).replacingOccurrences(of: ".", with: ",") : "\(Int(v)) kg", "levantados", pv > 0 && v > 0 ? (v / pv - 1) * 100 : nil)
+            stat("\(Int(kcal))", "kcal ≈", nil)
+            stat(weight(v), "levantados", pv > 0 && v > 0 ? (v / pv - 1) * 100 : nil)
         }
         .card(14)
+    }
+    private func weight(_ v: Double) -> String {
+        v >= 1000 ? String(format: "%.1f t", v / 1000).replacingOccurrences(of: ".", with: ",") : "\(Int(v)) kg"
     }
     private func stat(_ v: String, _ t: String, _ ch: Double?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -83,29 +89,21 @@ struct GymView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// los que más repites y ya se pueden comparar
+    private func names(_ l: [Workout]) -> [String] {
+        var n: [String: Int] = [:]
+        for w in l { for e in w.items where e.best > 0 { n[e.name, default: 0] += 1 } }
+        let many = n.filter { $0.value >= 2 }.sorted { a, b in a.value != b.value ? a.value > b.value : a.key < b.key }
+        return many.prefix(6).map { $0.key }
+    }
+
     @ViewBuilder private func progress(_ l: [Workout]) -> some View {
-        let names = Dictionary(grouping: l.flatMap(\.items).filter { $0.best > 0 }, by: \.name).filter { $0.value.count >= 2 }.sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }.prefix(6).map(\.key)
-        if !names.isEmpty {
+        let list = names(l)
+        if !list.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Progreso").font(.headline)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(names, id: \.self) { n in
-                            let h = l.history(n), first = h.first?.value ?? 0, last = h.last?.value ?? 0
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(n).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text("\(Int(last.rounded())) kg").font(.system(.title3, design: .rounded, weight: .bold))
-                                Text(first > 0 ? "\(last >= first ? "+" : "")\(Int(((last / first - 1) * 100).rounded())) %" : "").font(.caption.weight(.bold)).foregroundStyle(last >= first ? Color.income : Color.secondary)
-                                Chart(Array(h.enumerated()), id: \.offset) { i, p in
-                                    LineMark(x: .value("n", i), y: .value("kg", p.value)).interpolationMethod(.monotone).foregroundStyle(Color(hex: "#8cc2ff")).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
-                                    if i == h.count - 1 { PointMark(x: .value("n", i), y: .value("kg", p.value)).foregroundStyle(Color.primary) }
-                                }
-                                .chartXAxis(.hidden).chartYAxis(.hidden).chartYScale(domain: .automatic(includesZero: false)).frame(height: 50)
-                            }
-                            .padding(14).frame(width: 160, alignment: .leading)
-                            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        }
-                    }
+                    HStack(spacing: 12) { ForEach(list, id: \.self) { n in LiftCard(name: n, values: l.history(n).map { $0.value }) } }
                 }
             }
             .card()
@@ -152,5 +150,33 @@ struct ExerciseRow: View {
         if e.km > 0 { p.append("\(n(e.km)) km") }
         if e.minutes > 0 { p.append("\(n(e.minutes)) min") }
         return p.joined(separator: " · ")
+    }
+}
+
+/// cómo sube un ejercicio (kilos estimados a una repetición)
+private struct LiftCard: View {
+    var name: String
+    var values: [Double]
+    var body: some View {
+        let first = values.first ?? 0, last = values.last ?? 0
+        let pct = first > 0 ? Int(((last / first - 1) * 100).rounded()) : 0
+        VStack(alignment: .leading, spacing: 6) {
+            Text(name).font(.subheadline.weight(.semibold)).lineLimit(1)
+            Text("\(Int(last.rounded())) kg").font(.system(.title3, design: .rounded, weight: .bold))
+            Text("\(pct >= 0 ? "+" : "")\(pct) %").font(.caption.weight(.bold)).foregroundStyle(pct >= 0 ? Color.income : Color.secondary)
+            chart
+        }
+        .padding(14).frame(width: 160, alignment: .leading)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+    private var chart: some View {
+        Chart {
+            ForEach(values.indices, id: \.self) { i in
+                LineMark(x: .value("n", i), y: .value("kg", values[i]))
+                    .interpolationMethod(.monotone).foregroundStyle(Color(hex: "#8cc2ff")).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
+            }
+            if let last = values.last { PointMark(x: .value("n", values.count - 1), y: .value("kg", last)).foregroundStyle(Color.primary) }
+        }
+        .chartXAxis(.hidden).chartYAxis(.hidden).chartYScale(domain: .automatic(includesZero: false)).frame(height: 50)
     }
 }
