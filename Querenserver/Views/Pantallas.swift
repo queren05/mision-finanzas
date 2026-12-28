@@ -136,13 +136,13 @@ struct Bajando: View {
 
 struct Pedir: View {
     @Environment(Casa.self) private var casa
-    @State private var q = ""; @State private var res: [Titulo]?; @State private var va = false; @State private var fallo: String?
+    @State private var q = ""; @State private var res: [Titulo]?; @State private var va = false; @State private var fallo: String?; @State private var tarea: Task<Void, Never>?
     @State private var que = "moda"; @State private var ve: Titulo?; @State private var archivo = false; @Namespace private var ns
     var body: some View {
         Pantalla(titulo: "Pedir") {
-            Buscador(pista: "Pelis y series", t: $q) { busca() }.onChange(of: q) { _, n in if n.isEmpty { res = nil; fallo = nil } }
+            Buscador(pista: "Pelis y series", t: $q) { busca(ya: true) }.onChange(of: q) { _, _ in busca() }
             if !va && res == nil && fallo == nil { Filas([0], id: \.self) { _ in atajo("doc.badge.arrow.up", "Subir un .torrent", "Para TorrentLand y similares") { archivo = true } } }
-            if va { Hueso(n: 5) }
+            if va && res == nil { Hueso(n: 5) }
             else if let fallo { Text(fallo).foregroundStyle(Color.mal) }
             else if let res {
                 if res.isEmpty { Vacio("No sale nada con ese nombre.") }
@@ -174,10 +174,20 @@ struct Pedir: View {
             HStack(spacing: 14) { Redondo(icono: i); VStack(alignment: .leading, spacing: 2) { Text(t).font(.headline); Text(s).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }; Spacer(minLength: 0); Chevron() }.contentShape(Rectangle())
         }.buttonStyle(Toca())
     }
-    private func busca() {
-        let t = q.trimmingCharacters(in: .whitespaces); guard !t.isEmpty else { return }; va = true; fallo = nil
-        Task {
-            do { res = Casa.demo ? casa.ideas?.moda : try await casa.pide("/api/buscar?q=" + (t.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")) } catch is CancellationError {} catch { fallo = error.localizedDescription }
+    /// busca sola al parar de escribir un instante; lo que hubiera a medias se descarta y lo encontrado sigue a la vista hasta que llega lo nuevo
+    private func busca(ya: Bool = false) {
+        tarea?.cancel()
+        let t = q.trimmingCharacters(in: .whitespaces)
+        guard t.count > (ya ? 0 : 1) else { va = false; fallo = nil; if t.isEmpty { res = nil }; return }
+        va = true
+        tarea = Task {
+            if !ya { try? await Task.sleep(for: .milliseconds(300)) }
+            guard !Task.isCancelled else { return }
+            do {
+                let l: [Titulo] = Casa.demo ? casa.ideas?.moda ?? [] : try await casa.pide("/api/buscar?q=" + (t.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
+                guard !Task.isCancelled else { return }
+                withAnimation(.smooth(duration: 0.2)) { res = l; fallo = nil }
+            } catch { guard !Task.isCancelled else { return }; res = nil; fallo = error.localizedDescription }
             va = false
         }
     }

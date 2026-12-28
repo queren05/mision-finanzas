@@ -140,11 +140,11 @@ struct EligeTitulo: View {
                 } else { ProgressView().frame(maxWidth: .infinity) }
             } else { Text("No cabe: ocupa \(Txt.gb(t.gb)) y quedan \(Txt.gb(t.libre)).").foregroundStyle(Color.mal) }
         }
-        .onAppear { q = t.buscar; tipo = t.tipo }.task(id: tipo) { if !q.isEmpty || !t.buscar.isEmpty { await busca() } }
+        .onAppear { q = t.buscar; tipo = t.tipo }.task(id: tipo + q) { if res != nil { try? await Task.sleep(for: .milliseconds(300)) }; if !Task.isCancelled, !q.isEmpty || !t.buscar.isEmpty { await busca() } }
     }
     private func busca() async {
-        let s = (q.isEmpty ? t.buscar : q).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""; res = nil
-        do { let l: [Titulo] = try await casa.pide("/api/buscar?q=" + s); let m = l.filter { $0.tipo == tipo }; res = m.filter { $0.ano == t.ano } + m.filter { $0.ano != t.ano } } catch is CancellationError {} catch { res = []; casa.aviso = error.localizedDescription }
+        let s = (q.isEmpty ? t.buscar : q).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        do { let l: [Titulo] = try await casa.pide("/api/buscar?q=" + s); guard !Task.isCancelled else { return }; let m = l.filter { $0.tipo == tipo }; res = m.filter { $0.ano == t.ano } + m.filter { $0.ano != t.ano } } catch { guard !Task.isCancelled else { return }; res = []; casa.aviso = error.localizedDescription }
     }
 }
 
