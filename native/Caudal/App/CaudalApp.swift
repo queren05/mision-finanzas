@@ -7,9 +7,8 @@ struct CaudalApp: App {
     @State private var store = Store()
     @State private var locked = false
     @Environment(\.scenePhase) private var phase
-    @State private var c3 = C3.shared
 
-    init() { UNUserNotificationCenter.current().delegate = C3Avisos.shared }
+    init() { UNUserNotificationCenter.current().delegate = AvisosDelegado.shared }
 
     var body: some Scene {
         WindowGroup {
@@ -34,7 +33,6 @@ struct CaudalApp: App {
             } message: {
                 Text("En tu servidor hay \(store.pendingRestore?.backupSummary ?? ""). Si la recuperas, sustituye lo que hay ahora en Caudal.")
             }
-            .sheet(isPresented: $c3.abrir) { NavigationStack { Cola3DView() }.environment(store) }
             .onChange(of: phase) { _, p in
                 switch p {
                 case .background:
@@ -43,9 +41,7 @@ struct CaudalApp: App {
                     let id = UIApplication.shared.beginBackgroundTask()
                     Task { _ = await store.backup(); UIApplication.shared.endBackgroundTask(id) }
                     if store.state.settings.faceID { locked = true }
-                    if c3.avisos && c3.configurado { C3.programar() }
                 case .active:
-                    Task { await c3.comprobarNuevos() }
                     store.runRecurring()
                     store.updateWidgets()
                     Task { await store.checkBackup() }
@@ -54,10 +50,6 @@ struct CaudalApp: App {
                 default: break
                 }
             }
-        }
-        .backgroundTask(.appRefresh(C3.tarea)) {
-            await C3.shared.comprobarNuevos()
-            C3.programar()
         }
     }
 
@@ -70,6 +62,16 @@ struct CaudalApp: App {
                 if ok { withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { locked = false }; Haptic.success() }
             }
         }
+    }
+}
+
+/// enseña los avisos aunque la app esté abierta; al tocarlos lleva al plan
+final class AvisosDelegado: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = AvisosDelegado()
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound, .list] }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let u = URL(string: "caudal://tab/plan") else { return }
+        _ = await MainActor.run { UIApplication.shared.open(u) }
     }
 }
 

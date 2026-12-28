@@ -33,7 +33,7 @@ final class Look {
         s.cardStyle = d.cardStyle; s.corners = d.corners; s.density = d.density; s.background = d.background
         s.hideCents = d.hideCents; s.haptics = d.haptics; s.sounds = d.sounds; s.ripple = d.ripple
         s.reducedMotion = d.reducedMotion; s.tabs = d.tabs; s.mascot = d.mascot; s.mascotHat = d.mascotHat
-        s.mascotColor = d.mascotColor; s.appIcon = d.appIcon
+        s.mascotColor = d.mascotColor; s.appIcon = d.appIcon; s.glass = d.glass; s.accountIcons = d.accountIcons; s.accountFill = d.accountFill
     }
 }
 
@@ -62,25 +62,43 @@ extension Color {
 
 // MARK: - Tarjetas
 
+private struct CardTintKey: EnvironmentKey { static let defaultValue = "" }
+extension EnvironmentValues {
+    /// color con el que se tiñen las tarjetas de dentro ("" = ninguno)
+    var cardTint: String { get { self[CardTintKey.self] } set { self[CardTintKey.self] = newValue } }
+}
+
+extension View {
+    /// Liquid Glass de verdad en iOS 26; antes, material translúcido
+    @ViewBuilder func glassy<S: Shape>(_ shape: S, tint: Color? = nil, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) { glassEffect(.regular.tint(tint).interactive(interactive), in: shape) }
+        else { background { shape.fill(.ultraThinMaterial); if let tint { shape.fill(tint.opacity(0.6)) } } }
+    }
+}
+
 struct CardBackground: ViewModifier {
+    @Environment(\.cardTint) private var tint
     var padding: CGFloat
     var style: String? = nil
     func body(content: Content) -> some View {
         let L = Look.shared
         let shape = RoundedRectangle(cornerRadius: 22 * L.cornerScale, style: .continuous)
-        content
-            .padding(padding * L.space)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
+        let inner = content.padding(padding * L.space).frame(maxWidth: .infinity, alignment: .leading)
+        if L.s.glass && style == nil {
+            inner.glassy(shape, tint: tint.isEmpty ? nil : Color(hex: tint).opacity(0.3))
+        } else {
+            inner.background {
                 switch style ?? L.s.cardStyle {
                 case "cristal":
                     shape.fill(.ultraThinMaterial).overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
                 case "contorno":
-                    shape.strokeBorder(Color.primary.opacity(0.16), lineWidth: 1.2)
+                    shape.strokeBorder(tint.isEmpty ? Color.primary.opacity(0.16) : Color(hex: tint), lineWidth: 1.2)
                 default:
                     shape.fill(Color.cardBG)
                 }
+                if !tint.isEmpty { shape.fill(Color(hex: tint).opacity(0.16)) }
             }
+        }
     }
 }
 

@@ -9,7 +9,6 @@ struct MoreView: View {
     @State private var askErase = false
     @State private var personalize = false
     @State private var widgets = false
-    @State private var cola3d = false
     @State private var autogastos = false
 
     var body: some View {
@@ -31,7 +30,6 @@ struct MoreView: View {
                     NavigationLink { PlanView() } label: { row("Plan de ahorro", "leaf.fill", .mint, "") }
                     NavigationLink { StatsView(embedded: true) } label: { row("Análisis", "chart.pie.fill", .green, "") }
                     NavigationLink { WorkView() } label: { row("Horas trabajadas", "briefcase.fill", .teal, Hours.dec(store.summary(store.shifts(month: Day.monthKey(Day.today))).totalMin) + " h") }
-                    NavigationLink { Cola3DView() } label: { row("Impresiones 3D", "printer.fill", .orange, C3.shared.configurado ? (C3.shared.pendientes > 0 ? "\(C3.shared.pendientes) en cola" : "") : "") }
                     NavigationLink { AccountsList() } label: { row("Cuentas", "building.columns.fill", .blue, "\(store.accounts.count)") }
                     NavigationLink { CategoriesList() } label: { row("Categorías y presupuestos", "square.grid.2x2.fill", .orange, "\(store.state.categories.count)") }
                     NavigationLink { RecurringList() } label: { row("Recurrentes", "repeat.circle.fill", .purple, "\(store.state.recurring.filter(\.active).count)") }
@@ -73,12 +71,10 @@ struct MoreView: View {
             .navigationTitle("Más")
             .navigationDestination(isPresented: $personalize) { PersonalizeView() }
             .navigationDestination(isPresented: $widgets) { WidgetsGallery() }
-            .navigationDestination(isPresented: $cola3d) { Cola3DView() }
             .navigationDestination(isPresented: $autogastos) { AutoExpensesView() }
             .task {
                 if ProcessInfo.processInfo.arguments.contains("-personalize") { personalize = true }
                 if ProcessInfo.processInfo.arguments.contains("-widgets") { widgets = true }
-                if ProcessInfo.processInfo.arguments.contains("-cola3d") { cola3d = true }
                 if ProcessInfo.processInfo.arguments.contains("-autogastos") { autogastos = true }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in

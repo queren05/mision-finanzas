@@ -50,16 +50,29 @@ struct PersonalizeView: View {
                 segmented(Self.sizes, bind(\.textSize))
             }
 
+            Section {
+                Toggle(isOn: Binding(get: { s.glass }, set: { v in
+                    Haptic.select()
+                    withAnimation(Motion.layout) {
+                        store.state.settings.glass = v
+                        // sobre negro liso el cristal no se ve
+                        if v && s.background == "liso" { store.state.settings.background = "brillo" }
+                    }
+                })) { Label("Todo Liquid Glass", systemImage: "square.on.square.intersection.dashed") }
+            }
+
             Section("Tarjetas") {
-                tiles(Self.cards, bind(\.cardStyle), columns: 3) { id in
+                if !s.glass { tiles(Self.cards, bind(\.cardStyle), columns: 3) { id in
                     ZStack {
                         AppBackground(style: "brillo")
                         cardSample(id)
                     }
-                }
+                } }
                 LabeledContent("Esquinas") { menu(Self.corners, bind(\.corners)) }
                 LabeledContent("Espacio") { menu(Self.densities, bind(\.density)) }
             }
+
+            AccountLookSections()
 
             Section("Fondo") {
                 tiles(Self.backgrounds, bind(\.background)) { id in AppBackground(style: id) }

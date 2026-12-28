@@ -9,32 +9,48 @@ struct HomeView: View {
     @State private var showStats = false
     @State private var showWork = false
     @State private var showPlan = false
+    @State private var showBills = false
+    @State private var showAccounts = false
     @State private var customizing = false
+    /// editando las tarjetas (se entra dejando pulsada una)
+    @State private var edit = false
+    @State private var options: HomeItem? = nil
+    @State private var width: CGFloat = 360
     @State private var sheetTab: MainTab? = nil
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 22 * Look.shared.space) {
-                    ForEach(Array(store.state.home.filter(\.on).enumerated()), id: \.element.id) { i, item in
-                        card(item.id).appear(Double(min(i, 6)) * 0.04)
+                VStack(spacing: 18 * Look.shared.space) {
+                    HomeGrid(gap: (edit ? 22 : 16) * Look.shared.space) {
+                        ForEach(Array(store.state.home.filter(\.on).enumerated()), id: \.element.id) { i, item in
+                            cell(item).appear(Double(min(i, 6)) * 0.04).span(item.size == .s ? 1 : 2)
+                        }
                     }
-                    Button { Haptic.tap(); customizing = true } label: {
-                        Label("Personalizar inicio", systemImage: "square.grid.2x2")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity).padding(.vertical, 14)
-                            .background(Color.cardBG, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    if edit {
+                        Button { Haptic.tap(); customizing = true } label: {
+                            Label("Añadir tarjetas", systemImage: "plus").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).card(14)
+                        }
+                        .buttonStyle(PressableStyle())
+                    } else {
+                        Button { startEdit() } label: {
+                            Label("Editar inicio", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).card(14)
+                        }
+                        .buttonStyle(PressableStyle())
                     }
-                    .buttonStyle(PressableStyle())
                     Color.clear.frame(height: 80)
                 }
-                .animation(.spring(response: 0.45, dampingFraction: 0.85), value: store.state.home)
+                .animation(Motion.layout, value: store.state.home)
+                .frame(maxWidth: 1100).frame(maxWidth: .infinity)
                 .padding(.horizontal, 16)
+                .padding(.top, edit ? 10 : 0)
+                .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width - 32 }.onChange(of: g.size.width) { _, v in width = v - 32 } })
             }
             .appBackground()
             .refreshable { await Prices.refresh(store) }
             .navigationTitle(greeting)
             .toolbar {
+                if edit { ToolbarItem(placement: .confirmationAction) { Button("Listo") { Haptic.success(); endEdit() }.bold() } }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         Haptic.tap()
@@ -52,12 +68,64 @@ struct HomeView: View {
             .task { if ProcessInfo.processInfo.arguments.contains("-work") { showWork = true } }
             .sheet(item: $editing) { TxEditor(original: $0) }
             .sheet(isPresented: $customizing) { HomeCustomizer() }
+            .sheet(item: $options) { HomeCardOptions(id: $0.id) }
+            .onDisappear { if edit && options == nil && !customizing { endEdit() } }
+            .navigationDestination(isPresented: $showBills) { RecurringList() }
+            .navigationDestination(isPresented: $showAccounts) { AccountsList() }
             .sheet(item: $sheetTab) { TabScreen(tab: $0) }
             .task {
                 let args = ProcessInfo.processInfo.arguments
                 if args.contains("-customize") { customizing = true }
+                if args.contains("-editar") { try? await Task.sleep(nanoseconds: 1_500_000_000); startEdit() }
                 if let i = args.firstIndex(of: "-accstyle"), i + 1 < args.count { store.state.accountsStyle = args[i + 1] }
             }
+        }
+    }
+
+    private func startEdit() { Haptic.heavy(); withAnimation(Motion.layout) { edit = true }; store.hideFAB = true }
+    private func endEdit() { withAnimation(Motion.layout) { edit = false }; store.hideFAB = false }
+
+    @ViewBuilder private func cell(_ item: HomeItem) -> some View {
+        if edit { HomeEditFrame(item: item, width: width, options: { options = item }) { inside(item) } }
+        // en el gráfico grande, dejar pulsado es para mirar un día
+        else if item.id == "patrimonio" && item.size == .l { inside(item) }
+        else { inside(item).simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in startEdit() }) }
+    }
+
+    @ViewBuilder private func inside(_ item: HomeItem) -> some View {
+        if !item.with.isEmpty {
+            // combinadas: se pasa de una a otra deslizando, todas al mismo tamaño
+            let it = item.size == .l ? HomeItem(id: item.id, size: .m, color: item.color, icon: item.icon, fill: item.fill, with: item.with) : item
+            VStack(spacing: 6) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach([item.id] + item.with, id: \.self) { id in
+                            Button { Haptic.tap(); open(id) } label: { MiniCard(item: it, id: id) }.buttonStyle(PressableStyle(scale: 0.97))
+                                .containerRelativeFrame(.horizontal)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.paging)
+                HStack(spacing: 5) { ForEach(0...item.with.count, id: \.self) { _ in Circle().fill(Color.primary.opacity(0.3)).frame(width: 5, height: 5) } }
+            }
+        } else if item.size == .l {
+            card(item.id).environment(\.cardTint, item.color)
+        } else {
+            Button { Haptic.tap(); open(item.id) } label: { MiniCard(item: item, id: item.id) }.buttonStyle(PressableStyle(scale: 0.97))
+        }
+    }
+
+    private func open(_ id: String) {
+        switch id {
+        case "semana", "disponible": showPlan = true
+        case "horas": showWork = true
+        case "recientes": go(.txs)
+        case "inversiones": go(.invest)
+        case "deudas": go(.debts)
+        case "proximos": showBills = true
+        case "cuentas": showAccounts = true
+        default: showStats = true
         }
     }
 
@@ -248,7 +316,8 @@ struct HomeView: View {
                     ForEach(store.accounts) { a in
                         accountLink(a) {
                             HStack(spacing: 12) {
-                                IconBubble(icon: a.icon, color: a.color, size: 38)
+                                if store.state.settings.accountIcons { IconBubble(icon: a.icon, color: a.color, size: 38) }
+                                else { Circle().fill(Color(hex: a.color)).frame(width: 10, height: 10) }
                                 Text(a.name).font(.body.weight(.semibold)).lineLimit(1)
                                 Spacer()
                                 AmountText(value: store.value(a), font: .body.weight(.semibold))
@@ -264,14 +333,14 @@ struct HomeView: View {
                     ForEach(store.accounts) { a in
                         accountLink(a) {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(a.icon).font(.title3)
+                                if store.state.settings.accountIcons { Text(a.icon).font(.title3) }
                                 Spacer(minLength: 0)
                                 Text(a.name).font(.caption.weight(.semibold)).foregroundStyle(ink(a).opacity(0.75)).lineLimit(1)
                                 AmountText(value: store.value(a), font: .subheadline.weight(.bold), color: ink(a))
                                     .lineLimit(1).minimumScaleFactor(0.6)
                             }
                             .padding(11).frame(maxWidth: .infinity, alignment: .leading).frame(height: 92)
-                            .background(gradient(a), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .modifier(AccountBackground(color: gradient(a), radius: 18))
                         }
                     }
                 }
@@ -281,7 +350,7 @@ struct HomeView: View {
                         accountLink(a) {
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack {
-                                    Text(a.icon).font(.largeTitle)
+                                    if store.state.settings.accountIcons { Text(a.icon).font(.largeTitle) }
                                     Spacer()
                                     Text(a.type.label).font(.caption.weight(.bold)).padding(.horizontal, 10).padding(.vertical, 5)
                                         .background(ink(a).opacity(0.12), in: Capsule()).foregroundStyle(ink(a))
@@ -291,7 +360,7 @@ struct HomeView: View {
                                 AmountText(value: store.value(a), font: .system(size: 34, weight: .bold, design: .rounded), color: ink(a))
                             }
                             .padding(20).frame(maxWidth: .infinity, alignment: .leading).frame(height: 170)
-                            .background(gradient(a), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                            .modifier(AccountBackground(color: gradient(a), radius: 26))
                         }
                     }
                 }
@@ -312,16 +381,22 @@ struct HomeView: View {
         }
     }
 
-    private func gradient(_ a: Account) -> Color { Color(hex: a.color) }
+    private func gradient(_ a: Account) -> Color {
+        switch store.state.settings.accountFill {
+        case "suave": Color(hex: a.color).opacity(0.22)
+        case "oscuro": Color.cardBG
+        default: Color(hex: a.color)
+        }
+    }
     /// tinta oscura del mismo tono, como en el icono
-    private func ink(_ a: Account) -> Color { Color(hex: a.color).mix(.black, 0.8) }
+    private func ink(_ a: Account) -> Color { store.state.settings.accountFill == "color" ? Color(hex: a.color).mix(.black, 0.8) : .primary }
     private func accountLink<C: View>(_ a: Account, @ViewBuilder _ c: () -> C) -> some View {
         NavigationLink(value: a) { c() }.buttonStyle(PressableStyle())
     }
     private func accountCard(_ a: Account, height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(a.icon).font(.title2)
+                if store.state.settings.accountIcons { Text(a.icon).font(.title2) }
                 Spacer()
                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(ink(a).opacity(0.5))
             }
@@ -331,7 +406,7 @@ struct HomeView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading).frame(height: height)
-        .background(gradient(a), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .modifier(AccountBackground(color: gradient(a), radius: 24))
     }
 
     // MARK: el mes
@@ -528,5 +603,15 @@ struct HomeCustomizer: View {
         visible.move(fromOffsets: from, toOffset: to)
         store.state.home = visible + store.state.home.filter { !$0.on }
         Haptic.select()
+    }
+}
+
+private struct AccountBackground: ViewModifier {
+    var color: Color
+    var radius: CGFloat
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius * Look.shared.cornerScale, style: .continuous)
+        if Look.shared.s.glass { content.glassy(shape, tint: Look.shared.s.accountFill == "oscuro" ? nil : color) }
+        else { content.background(color, in: shape) }
     }
 }

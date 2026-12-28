@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum MainTab: String, Hashable, Identifiable {
-    case home, txs, debts, invest, stats, work, goals, print3d, more
+    case home, txs, debts, invest, stats, work, goals, more
     var id: String { rawValue }
 
     /// la pestaña de un id de Ajustes (settings.tabs)
@@ -13,7 +13,6 @@ enum MainTab: String, Hashable, Identifiable {
         case "analisis": .stats
         case "horas": .work
         case "objetivos": .goals
-        case "impresiones": .print3d
         default: nil
         }
     }
@@ -24,7 +23,6 @@ enum MainTab: String, Hashable, Identifiable {
         "analisis": ("Análisis", "chart.pie.fill"),
         "horas": ("Horas", "briefcase.fill"),
         "objetivos": ("Objetivos", "target"),
-        "impresiones": ("3D", "printer.fill"),
     ]
 }
 
@@ -39,7 +37,6 @@ struct TabScreen: View {
         case .stats: StatsView()
         case .work: NavigationStack { WorkView() }
         case .goals: NavigationStack { GoalsList() }
-        case .print3d: NavigationStack { Cola3DView() }
         default: EmptyView()
         }
     }
@@ -63,7 +60,6 @@ struct RootView: View {
                     if let t = MainTab.of(id), let info = MainTab.names[id] {
                         TabScreen(tab: t).tag(t)
                             .tabItem { Label(info.name, systemImage: info.icon) }
-                            .badge(t == .print3d ? C3.shared.pendientes : 0)
                     }
                 }
                 MoreView().tag(MainTab.more)
@@ -87,8 +83,7 @@ struct RootView: View {
                         .rotationEffect(.degrees(fabSpin ? 90 : 0))
                         .foregroundStyle(Color.appAccent.mix(.black, 0.85))
                         .frame(width: 62, height: 62)
-                        .background(Color.appAccent, in: Circle())
-                        .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
+                        .modifier(FabBackground())
                 }
                 .buttonStyle(PressableStyle(scale: 0.86))
                 .padding(.trailing, 20)
@@ -140,16 +135,6 @@ struct RootView: View {
             }
         }
         .task {
-            // Impresiones 3D entra en la barra de abajo una vez (luego se puede quitar en Personalizar)
-            if !UserDefaults.standard.bool(forKey: "c3.enBarra") {
-                UserDefaults.standard.set(true, forKey: "c3.enBarra")
-                var t = store.state.settings.tabs
-                if !t.contains("impresiones") {
-                    if t.count >= TabsCustomizer.limit { t.removeLast() }
-                    t.append("impresiones")
-                    store.state.settings.tabs = t
-                }
-            }
             // (capturas automáticas: -tab txs|invest|stats|more, -new abre el teclado de apuntar)
             let args = ProcessInfo.processInfo.arguments
             if let i = args.firstIndex(of: "-tab"), i + 1 < args.count {
@@ -159,7 +144,6 @@ struct RootView: View {
                 case "debts": go(.debts)
                 case "stats": go(.stats)
                 case "more": go(.more)
-                case "3d": go(.print3d)
                 default: break
                 }
             }
@@ -206,6 +190,12 @@ struct RootView: View {
                 store.state = st
             }
             if args.contains("-plan") { plan = true }
+            if args.contains("-glass") { store.state.settings.glass = true; store.state.settings.background = "brillo" }
+            if args.contains("-mezcla") {
+                store.state.home = [HomeItem(id: "semana"), HomeItem(id: "patrimonio", size: .s), HomeItem(id: "mes", size: .s, color: "#86ddb4", fill: true),
+                                    HomeItem(id: "cuentas", size: .m, with: ["deudas"]), HomeItem(id: "categorias", size: .s, color: "#f6c850"),
+                                    HomeItem(id: "proximos", size: .s, color: "#8cc2ff", icon: false, fill: true), HomeItem(id: "recientes")]
+            }
             if args.contains("-demodebts"), store.state.people.isEmpty {   // (solo para las capturas del simulador)
                 let a = Person(name: "Jorlo", emoji: "🥸", color: "#5fe0a0", phone: "600000000")
                 let b = Person(name: "Álvaro", emoji: "🦊", color: "#ffa94d")
@@ -247,5 +237,12 @@ struct UndoToast: View {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             dismiss()
         }
+    }
+}
+
+private struct FabBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if Look.shared.s.glass { content.glassy(Circle(), tint: Look.shared.accent, interactive: true) }
+        else { content.background(Color.appAccent, in: Circle()).shadow(color: .black.opacity(0.3), radius: 10, y: 5) }
     }
 }

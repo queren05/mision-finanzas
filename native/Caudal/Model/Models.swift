@@ -216,9 +216,14 @@ struct Settings: Codable, Hashable {
     var mascotColor: String = ""
     /// "" = el icono de siempre
     var appIcon: String = ""
+    /// todo con Liquid Glass (iOS 26 o más)
+    var glass: Bool = false
+    /// las cuentas de Inicio: con su emoji y con qué fondo (color, suave, oscuro)
+    var accountIcons: Bool = true
+    var accountFill: String = "color"
 
     static let defaultTabs = ["movimientos", "cuentas", "inversiones"]
-    static let allTabs = ["movimientos", "cuentas", "inversiones", "analisis", "horas", "objetivos", "impresiones"]
+    static let allTabs = ["movimientos", "cuentas", "inversiones", "analisis", "horas", "objetivos"]
 }
 
 extension Settings {
@@ -235,7 +240,7 @@ extension Settings {
         sounds = v(.sounds, sounds); ripple = v(.ripple, ripple); reducedMotion = v(.reducedMotion, reducedMotion)
         tabs = v(.tabs, tabs).filter { Settings.allTabs.contains($0) }
         mascot = v(.mascot, mascot); mascotHat = v(.mascotHat, mascotHat); mascotColor = v(.mascotColor, mascotColor)
-        appIcon = v(.appIcon, appIcon)
+        appIcon = v(.appIcon, appIcon); glass = v(.glass, glass); accountIcons = v(.accountIcons, accountIcons); accountFill = v(.accountFill, accountFill)
     }
 }
 
@@ -351,8 +356,35 @@ struct AppState: Codable {
 // MARK: - Pantalla de inicio personalizable
 
 struct HomeItem: Codable, Hashable, Identifiable {
+    enum Size: String, Codable, CaseIterable, Identifiable {
+        case s, m, l
+        var id: String { rawValue }
+        var name: String { switch self { case .s: "Pequeña"; case .m: "Mediana"; case .l: "Grande" } }
+    }
     var id: String
     var on: Bool = true
+    var size: Size = .l
+    /// "" = el de la app
+    var color: String = ""
+    var icon: Bool = true
+    /// fondo entero de su color (en pequeña y mediana)
+    var fill: Bool = false
+    /// otras tarjetas en el mismo sitio: se pasa de una a otra deslizando
+    var with: [String] = []
+
+    init(id: String, on: Bool = true, size: Size = .l, color: String = "", icon: Bool = true, fill: Bool = false, with: [String] = []) {
+        self.id = id; self.on = on; self.size = size; self.color = color; self.icon = icon; self.fill = fill; self.with = with
+    }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        on = try c.decodeIfPresent(Bool.self, forKey: .on) ?? true
+        size = (try? c.decodeIfPresent(Size.self, forKey: .size)) ?? .l
+        color = (try? c.decodeIfPresent(String.self, forKey: .color)) ?? ""
+        icon = (try? c.decodeIfPresent(Bool.self, forKey: .icon)) ?? true
+        fill = (try? c.decodeIfPresent(Bool.self, forKey: .fill)) ?? false
+        with = (try? c.decodeIfPresent([String].self, forKey: .with)) ?? []
+    }
 
     static let all: [(id: String, name: String, icon: String)] = [
         ("semana", "Esta semana", "calendar.day.timeline.left"),

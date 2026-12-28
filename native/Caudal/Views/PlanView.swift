@@ -3,6 +3,7 @@ import SwiftUI
 /// «Esta semana» en Inicio: lo que queda del tope, los siete días y lo guardado de la nómina
 struct WeekCard: View {
     @Environment(Store.self) private var store
+    @Environment(\.dynamicTypeSize) private var type
     var onTap: (() -> Void)? = nil
 
     var body: some View {
@@ -34,7 +35,9 @@ struct WeekCard: View {
                     Text("Empieza el \(Day.header(p.start).lowercased())").font(.headline)
                     Text("\(eur(w.budget)) a la semana").font(.subheadline).foregroundStyle(.secondary)
                 } else {
-                    HStack(spacing: 20) {
+                    // si no cabe al lado (letra muy grande, pantalla estrecha), los datos van debajo
+                    let fit = type >= .accessibility1 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 20))
+                    fit {
                         CoinRing(value: w.left / max(w.budget, 0.01), size: 148, color: w.left < w.budget * 0.2 ? .orange : .appAccent,
                                  track: .primary.opacity(0.08), coin: w.left < 0 ? .negative : .primary) {
                             VStack(spacing: 0) {
