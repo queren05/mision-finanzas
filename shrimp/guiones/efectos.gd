@@ -9,6 +9,7 @@ var _iz := 0
 var _cas: Array = []
 var _ic := 0
 var nivel := 1.0
+var _cm: StandardMaterial3D; var _cr: StandardMaterial3D
 
 func _ready() -> void:
 	_d.sangre = _deposito(12, 26, 0.55, _mat(Color(0.20, 0.012, 0.010), true, "nube"), Vector2(0.10, 0.10), 2.2, 9.0, 24.0, Vector2(0.4, 1.7), 0.30)
@@ -22,7 +23,7 @@ func _ready() -> void:
 	for i in 40: var a = MeshInstance3D.new(); a.mesh = q; a.material_override = m; a.visible = false; a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(a); _ag.append(a)
 	var tm = _mat(Color(3.2, 2.0, 0.9), false, "punto"); tm.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED; tm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; tm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for i in 8: var a = MeshInstance3D.new(); var b = BoxMesh.new(); b.size = Vector3(0.012, 0.012, 1); a.mesh = b; a.material_override = tm; a.visible = false; a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(a); _tz.append([a, Vector3.ZERO, Vector3.ZERO, -1.0, 1.0])
-	var cm = StandardMaterial3D.new(); cm.albedo_color = Color(0.72, 0.50, 0.20); cm.metallic = 0.9; cm.roughness = 0.32; var cy = CylinderMesh.new(); cy.top_radius = 0.0042; cy.bottom_radius = 0.0048; cy.height = 0.036; cy.radial_segments = 8; cy.rings = 1
+	var cm = StandardMaterial3D.new(); _cm = cm; _cr = StandardMaterial3D.new(); _cr.albedo_color = Color(0.45, 0.04, 0.03); _cr.roughness = 0.45; cm.albedo_color = Color(0.72, 0.50, 0.20); cm.metallic = 0.9; cm.roughness = 0.32; var cy = CylinderMesh.new(); cy.top_radius = 0.0042; cy.bottom_radius = 0.0048; cy.height = 0.036; cy.radial_segments = 8; cy.rings = 1
 	for i in 16: var a = MeshInstance3D.new(); a.mesh = cy; a.material_override = cm; a.visible = false; a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(a); _cas.append([a, Vector3.ZERO, Vector3.ZERO, 0.0, 0])
 
 static var _tx := {}
@@ -60,8 +61,8 @@ func impacto(p: Vector3, n: Vector3, metal: bool) -> void:
 func traza(a: Vector3, b: Vector3) -> void:
 	var l = a.distance_to(b); if l < 4: return
 	var q = _tz[_iz]; _iz = (_iz + 1) % _tz.size(); q[1] = a; q[2] = (b - a) / l; q[3] = 0.5; q[4] = l
-func casquillo(t: Transform3D, v: Vector3) -> void:
-	var c = _cas[_ic]; _ic = (_ic + 1) % _cas.size(); c[0].global_transform = t; c[0].visible = true; c[1] = v + t.basis.x.normalized() * randf_range(1.5, 2.3) + Vector3(0, randf_range(1.2, 1.9), 0) + t.basis.z.normalized() * randf_range(0.1, 0.6); c[2] = Vector3(randf_range(-22, 22), randf_range(-14, 14), randf_range(-22, 22)); c[3] = 0.0; c[4] = 0
+func casquillo(t: Transform3D, v: Vector3, rojo := false) -> void:
+	var c = _cas[_ic]; c[0].material_override = _cr if rojo else _cm; if rojo: t.basis = t.basis.scaled(Vector3(2.0, 1.7, 2.0)); _ic = (_ic + 1) % _cas.size(); c[0].global_transform = t; c[0].visible = true; c[1] = v + t.basis.x.normalized() * randf_range(1.5, 2.3) + Vector3(0, randf_range(1.2, 1.9), 0) + t.basis.z.normalized() * randf_range(0.1, 0.6); c[2] = Vector3(randf_range(-22, 22), randf_range(-14, 14), randf_range(-22, 22)); c[3] = 0.0; c[4] = 0
 func _process(dt: float) -> void:
 	for q in _tz:
 		if q[3] < 0: continue

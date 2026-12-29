@@ -3,7 +3,7 @@
 import bpy, sys, os, json, math; from mathutils import Vector as V
 A = os.path.expanduser('~/shrimp-arte/'); T = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/mapa/tex/')
 ar = sys.argv[sys.argv.index('--') + 1:]; sc = bpy.context.scene; B = lambda p: V((p[0], -p[2], p[1]))
-EMI = {'luz_calida': ((1, .72, .42), 14), 'luz_fria': ((.72, .9, 1), 12), 'neon_rojo': ((1, .07, .05), 9), 'neon_rosa': ((1, .1, .35), 9), 'neon_azul': ((.1, .55, 1), 9), 'led': ((1, .55, .12), 6), 'led_rojo': ((1, .1, .05), 7), 'ventana': ((1, .62, .28), 1.6)}
+EMI = {'luz_calida': ((1, .72, .42), 14), 'luz_fria': ((.72, .9, 1), 12), 'neon_rojo': ((1, .07, .05), 9), 'neon_rosa': ((1, .1, .35), 9), 'neon_azul': ((.1, .55, 1), 9), 'led': ((1, .55, .12), 6), 'led_rojo': ((1, .1, .05), 7), 'ventana': ((1, .62, .28), 1.6), 'fuego': ((1, .32, .05), 14)}
 LISO = {'cristal': ((.02, .03, .035), .08, 0), 'laton': ((.75, .55, .25), .3, 1), 'raya': ((.7, .5, .12), .7, 0)}
 def materiales():
     for m in bpy.data.materials:
@@ -17,7 +17,7 @@ def materiales():
         r = im('_orm.jpg', True); s = t.nodes.new('ShaderNodeSeparateColor'); L(r.outputs[0], s.inputs[0]); L(s.outputs[1], b.inputs['Roughness'])
         if ar[0] == 'vista': k = im('_n.png', True); q = t.nodes.new('ShaderNodeNormalMap'); L(k.outputs[0], q.inputs[1]); L(q.outputs[0], b.inputs['Normal']); L(s.outputs[2], b.inputs['Metallic'])
 def luces():
-    for i, l in enumerate(json.load(open(A + 'muelle_luces.json'))['luces']):
+    for i, l in enumerate(json.load(open(A + os.environ.get('MAPA', 'muelle') + '_luces.json'))['luces']):
         d = bpy.data.lights.new(f'l{i}', l['tipo']); d.color = l['color']; d.energy = l['w']; o = bpy.data.objects.new(d.name, d); o.location = B(l['p']); sc.collection.objects.link(o)
         if l['tipo'] == 'AREA': d.shape = 'RECTANGLE'; d.size, d.size_y = l['area']
         else: d.shadow_soft_size = l['r']

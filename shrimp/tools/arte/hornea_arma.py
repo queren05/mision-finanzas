@@ -1,5 +1,6 @@
-"""blender -b arma.blend --python hornea_arma.py -> assets/armas/sg4.glb"""
-import bpy, math, os, numpy as np
+"""blender -b arma_<nombre>.blend --python hornea_arma.py -- <nombre> -> assets/armas/<nombre>.glb"""
+import bpy, math, os, sys, numpy as np
+NOM = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "sg4"
 A = os.path.expanduser('~/shrimp-arte/'); T = 2048; S = bpy.context.scene; S.render.engine = 'CYCLES'; O = [o for o in S.objects if o.type == 'MESH' and o.name != 'lente']; OT = list(O)
 bpy.ops.object.select_all(action='DESELECT')
 for o in O: o.select_set(True)
@@ -26,10 +27,10 @@ for n, ent in (('c', 'Base Color'), ('m', 'Metallic')):
     hornea(n, 'EMIT', 12)
 def px(i): x = np.empty(T * T * 4, np.float32); i.pixels.foreach_get(x); return x.reshape(T, T, 4)
 r, me = px(im['r']), px(im['m']); orm = np.ones_like(r); orm[..., 1] = r[..., 0]; orm[..., 2] = me[..., 0]; io = bpy.data.images.new('orm', T, T); io.colorspace_settings.name = 'Non-Color'; io.pixels.foreach_set(orm.ravel())
-for n, i in (('c', im['c']), ('n', im['n']), ('orm', io)): i.filepath_raw = A + 'sg4_%s.png' % n; i.file_format = 'PNG'; i.save()
-f = bpy.data.materials.new('sg4'); f.use_nodes = True; t = f.node_tree; b = t.nodes['Principled BSDF']; tx = lambda i: (lambda q: (setattr(q, 'image', i), q)[1])(t.nodes.new('ShaderNodeTexImage'))
+for n, i in (('c', im['c']), ('n', im['n']), ('orm', io)): i.filepath_raw = A + NOM + '_%s.png' % n; i.file_format = 'PNG'; i.save()
+f = bpy.data.materials.new(NOM); f.use_nodes = True; t = f.node_tree; b = t.nodes['Principled BSDF']; tx = lambda i: (lambda q: (setattr(q, 'image', i), q)[1])(t.nodes.new('ShaderNodeTexImage'))
 t.links.new(tx(im['c']).outputs[0], b.inputs['Base Color']); q = tx(io); s = t.nodes.new('ShaderNodeSeparateColor'); t.links.new(q.outputs[0], s.inputs[0]); t.links.new(s.outputs[1], b.inputs['Roughness']); t.links.new(s.outputs[2], b.inputs['Metallic']); nm = t.nodes.new('ShaderNodeNormalMap'); t.links.new(tx(im['n']).outputs[0], nm.inputs[1]); t.links.new(nm.outputs[0], b.inputs['Normal'])
 for o in O: o.data.materials.clear(); o.data.materials.append(f)
 bpy.ops.object.select_all(action='DESELECT')
-for o in O + [S.objects['lente']]: o.select_set(True)
-d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/armas/sg4.glb'); bpy.ops.export_scene.gltf(filepath=d, export_format='GLB', use_selection=True, export_image_format='JPEG', export_jpeg_quality=94, export_tangents=True, export_animations=False); print('EXPORTADO', os.path.getsize(d) // 1024)
+for o in O + [o for o in S.objects if o.name == 'lente']: o.select_set(True)
+d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/armas/' + NOM + '.glb'); bpy.ops.export_scene.gltf(filepath=d, export_format='GLB', use_selection=True, export_image_format='JPEG', export_jpeg_quality=94, export_tangents=True, export_animations=False); print('EXPORTADO', os.path.getsize(d) // 1024)

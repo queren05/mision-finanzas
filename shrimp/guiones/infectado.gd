@@ -32,7 +32,8 @@ var atasco := 0.0
 var sin_cabeza := false
 var muerto_t := 0.0
 var _acum := 0.0
-var alfa := 1.0
+var _hondo := 0.0
+var de_pie := false        # entra andando desde lo oscuro, sin salir del suelo
 
 class Reaccion extends SkeletonModifier3D:
 	var g := {}          # hueso -> [ángulo, velocidad] en ejes del esqueleto
@@ -62,7 +63,9 @@ func _ready() -> void:
 		for i in n.mesh.get_surface_count(): n.set_surface_override_material(i, _material(n.mesh.surface_get_material(i)))
 	var e = randf_range(0.96, 1.05); scale = Vector3.ONE * e
 	sombra = MeshInstance3D.new(); var q = PlaneMesh.new(); q.size = Vector2(1.7, 1.7); sombra.mesh = q; sombra.material_override = _sombra(); sombra.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; sombra.position.y = 0.022; add_child(sombra); sombra.top_level = true
-	rotation.y = rumbo; ci = 0; var s = ["sale_1", "sale_2"].pick_random(); _toca(s, 0.0, 1.45 if tipo != "corredor" else 1.9); est = SALE; _t = 0; ap.advance(0.0); _mudo = randf_range(2, 6)
+	rotation.y = rumbo; ci = 0; _mudo = randf_range(2, 6); _t = 0
+	if de_pie: est = VA; _elige(); ap.advance(0.0)
+	else: var s = ["sale_1", "sale_2"].pick_random(); _toca(s, 0.0, 1.45 if tipo != "corredor" else 1.9); est = SALE; ap.advance(0.0)
 static var _mats := {}
 static var _somb: StandardMaterial3D
 static func _material(m: StandardMaterial3D) -> StandardMaterial3D:
@@ -94,15 +97,15 @@ func actualiza(dt: float) -> void:
 			if _t > _an_len() - 0.2: est = VA; _elige()
 		TROPIEZA: vel = vel.lerp(Vector3.ZERO, 1 - exp(-dt * 5)); _mueve(dt, lej); if _t > 0.6: est = VA; _elige()
 		MUERE:
-			muerto_t += dt; vel = vel.lerp(Vector3.ZERO, 1 - exp(-dt * 6)); global_position += vel * dt; if muerto_t > 7.0: position.y -= dt * 0.14
+			muerto_t += dt; vel = vel.lerp(Vector3.ZERO, 1 - exp(-dt * 6)); global_position += vel * dt; if muerto_t > 7.0: position.y -= dt * 0.14; _hondo += dt * 0.14
 			if muerto_t > 10.5: juego.quita(self); return
 	if est in [VA, ATACA]:
 		var l = to_local(J.cam.global_position); re.mira = re.mira.lerp(Vector2(clampf(atan2(l.x, l.z), -0.9, 0.9), clampf(-atan2(l.y - 1.55, Vector2(l.x, l.z).length()), -0.5, 0.5)), 1 - exp(-dt * 4)); _mudo -= dt
-		if _mudo < 0: _mudo = randf_range(5, 12); Sonido.en(["z_roar1", "z_roar2", "z_roar3"].pick_random(), global_position + Vector3(0, 1.5, 0), -7, 0.82 if tipo != "corredor" else 1.15, 0.12)
+		if _mudo < 0: _mudo = randf_range(5, 12); Sonido.en("gru_" + str(randi() % 8), global_position + Vector3(0, 1.5, 0), -5, 1.0 if tipo != "corredor" else 1.2, 0.12)
 	else: re.mira = re.mira.lerp(Vector2.ZERO, 1 - exp(-dt * 8))
 	# de lejos se anima la mitad de veces
 	_acum += dt; if lej < 16 or Engine.get_process_frames() % 2 == get_instance_id() % 2: ap.advance(_acum); _acum = 0
-	var h = pos_hueso("Hips"); sombra.global_transform = Transform3D(Basis(Vector3.UP, rotation.y).scaled(Vector3.ONE * clampf(0.75 + (1.1 - h.y) * 0.5, 0.5, 1.2)), Vector3(h.x, 0.024, h.z)); sombra.visible = h.y > 0.12 and position.y > -0.1
+	var h = pos_hueso("Hips"); sombra.global_transform = Transform3D(Basis(Vector3.UP, rotation.y).scaled(Vector3.ONE * clampf(0.75 + (1.1 - h.y + global_position.y) * 0.5, 0.5, 1.2)), Vector3(h.x, maxf(global_position.y, 0.0) + 0.024, h.z)); sombra.visible = h.y - global_position.y > 0.12 and _hondo < 0.1
 
 func _elige() -> void:
 	_t = 0; var r: float = juego.ritmo
@@ -126,7 +129,7 @@ func _anda(dt: float, d: Vector3, lej: float) -> void:
 	else: atasco = maxf(0, atasco - dt)
 	ap.speed_scale = clampf(re_ / maxf(v0, 0.1), 0.55, 1.15)
 	if lej < 1.32 and juego.jugador.vivo and absf(wrapf(atan2(d.x, d.z) - rotation.y, -PI, PI)) < 0.7 and not juego.tapado(global_position + Vector3(0, 1.2, 0), juego.jugador.cam.global_position):
-		est = ATACA; _t = 0; _pego = false; ap.speed_scale = 1.0; _toca("ataca_" + str(randi_range(1, 4)), 0.16, 1.12 if tipo != "corredor" else 1.35); Sonido.en(["z_roar2", "z_roar3"].pick_random(), global_position + Vector3(0, 1.5, 0), -5, 1.0, 0.12)
+		est = ATACA; _t = 0; _pego = false; ap.speed_scale = 1.0; _toca("ataca_" + str(randi_range(1, 4)), 0.16, 1.12 if tipo != "corredor" else 1.35); Sonido.en("gru_" + str(randi() % 6), global_position + Vector3(0, 1.5, 0), -5, 1.0, 0.12)
 	elif not juego.jugador.vivo and lej < 1.8 and _an != "quieto_1": vel = Vector3.ZERO; paso_an = "anda_borracho"
 
 func _gira(a: float, dt: float, r: float) -> void: rotation.y += clampf(wrapf(a - rotation.y, -PI, PI), -r * dt, r * dt)

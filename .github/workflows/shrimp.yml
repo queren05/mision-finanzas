@@ -45,6 +45,10 @@ jobs:
           # la versión exportada tiene que arrancar y jugar un rato sin errores antes de publicarse
           timeout 300 build/linux/ShrimpZombies.x86_64 --headless --fixed-fps 60 -- bot 1 3 2>&1 | tee prueba.log | tail -5
           grep -q "RESULTADO" prueba.log && ! grep -q "SCRIPT ERROR" prueba.log
+          timeout 300 build/linux/ShrimpZombies.x86_64 --headless --fixed-fps 60 -- bot 2 3 prision 2>&1 | tee prueba2.log | tail -5
+          grep -q "RESULTADO" prueba2.log && ! grep -q "SCRIPT ERROR" prueba2.log
+          timeout 600 build/linux/ShrimpZombies.x86_64 --headless --fixed-fps 60 -- mision 1 2>&1 | tee prueba3.log | grep -E "PASO|RESULTADO"
+          grep -q "salido true" prueba3.log && ! grep -q "SCRIPT ERROR" prueba3.log
           (cd build/windows && zip -q -9 "$GITHUB_WORKSPACE/out/shrimp-windows.zip" ShrimpZombies.exe)
           (cd build/linux && zip -q -9 "$GITHUB_WORKSPACE/out/shrimp-linux.zip" ShrimpZombies.x86_64)
           ls -la "$GITHUB_WORKSPACE/out"

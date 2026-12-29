@@ -84,7 +84,8 @@ def torre_luz(x, z, g, h=12.5, color=(1, .70, .38), w=5200, mat='luz_calida', vi
     for q in (h - .05, h + .45): O.tubo([tuple(V((x, q, z)) + la * 1.3 - d * .45), tuple(V((x, q, z)) + la * 1.3 + d * .45), tuple(V((x, q, z)) - la * 1.3 + d * .45), tuple(V((x, q, z)) - la * 1.3 - d * .45)], .018, 'oxido', GRIS, 5)
     for f in range(2):
         for i in (-1, 0, 1):
-            c = V((x, h - .3 + f * .55, z)) + la * i * .8 + d * .55; O.caja(tuple(c), (.52, .40, .20), 'pintura', NEGRO, (24, g, 0), .03, col=False); O.caja(tuple(c + d * .10 + V((0, .0, 0))), (.44, .32, .03), mat, (1, 1, 1), (24, g, 0), col=False)
+            c = V((x, h - .3 + f * .55, z)) + la * i * .8 + d * .55; O.caja(tuple(c), (.52, .40, .20), 'pintura', NEGRO, (24, g, 0), .03, col=False); O.caja(tuple(c + d * .10 + V((0, .0, 0))), (.44, .32, .03), mat, (1, 1, 1), (24, g, 0), col=False); O.tubo([tuple(c + V((0, .2, 0)) - d * .55), tuple(c + V((0, .2, 0)))], .03, 'oxido', GRIS, 6)
+    for i in (-1, 0, 1): b = V((x, h - .52, z)) + la * i * .8; O.tubo([tuple(b), tuple(b + V((0, 1.0, 0)))], .03, 'oxido', GRIS, 6)
     q = V((x, h + .1, z)) + d * .8; O.luz(tuple(q), color, w, 'SPOT', .5, (24, 2.4) if viva else None, tuple(d * .62 + V((0, -1, 0))), 138)
     O.halo = getattr(O, 'halo', []); O.halo.append((tuple(q), color, 1.0))
 def aplique(x, y, z, g, color=(1, .74, .45), w=130, mat='luz_calida'):
@@ -106,16 +107,14 @@ def bobina(x, z, g=0, r=.75, w=.8):
     for s in (-1, 1): O.torno((0, 0, 0), [(0, s * w / 2 - .035), (r, s * w / 2 - .035), (r, s * w / 2 + .035), (0, s * w / 2 + .035)], 'madera', MAD, 24, M)
     for i in range(int((w - .1) / .075)): h = -w / 2 + .085 + i * .075; O.torno((0, 0, 0), [(r * .66, h - .037), (r * .7, h - .02), (r * .71, h), (r * .7, h + .02), (r * .66, h + .037)], 'goma', (1.6, 1.6, 1.7), 20, M)
     O.choca((x, 0, z), (w, r * 1.85, r * 1.75), (0, g, 0))
-def boquete(x, z, r=.95):
-    """agujero reventado en el suelo: tierra negra, losas levantadas y cascotes. Por aquí salen"""
-    n = 26; pr = []
-    for k, (f, h) in enumerate(((1.0, .035), (.82, .02), (.55, -.10), (0.02, -.16))):
-        pr += [((x + math.cos(2 * math.pi * i / n) * r * f * (1 + (.16 * noise.noise(V((math.cos(2 * math.pi * i / n) * 1.7 + x, math.sin(2 * math.pi * i / n) * 1.7 + z, 0))) if k < 2 else 0)), max(h, .012 + .006 * (3 - k)) , z + math.sin(2 * math.pi * i / n) * r * f)) for i in range(n)]
-    O.caras(pr, [((k + 1) * n + i, k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n)[::-1] for k in range(3) for i in range(n)], 'tierra', (.42, .36, .30), None, True, mundo=True)
-    for i in range(15):   # losas levantadas
-        a = 2 * math.pi * i / 15 + R.uniform(-.12, .12); q = r * R.uniform(.98, 1.16); s = R.uniform(.26, .5); O.caja((x + math.cos(a) * q, R.uniform(-.07, -.02), z + math.sin(a) * q), (s, .11, s * R.uniform(.6, .9)), 'asfalto', (1.0, 1.0, 1.0), (R.uniform(14, 40), 90 - math.degrees(a) + R.uniform(-15, 15), R.uniform(-9, 9)), .012, col=False)
-    for i in range(26): a = R.uniform(0, 6.28); q = r * R.uniform(.2, 1.75); s = R.uniform(.04, .13); O.caja((x + math.cos(a) * q, .0, z + math.sin(a) * q), (s, s * .7, s * R.uniform(.6, 1)), 'asfalto' if i % 3 else 'tierra', (.9, .88, .85) if i % 3 else (.5, .42, .36), (R.uniform(-30, 30), R.uniform(0, 360), R.uniform(-30, 30)), .01, col=False)
-    O.bocas = getattr(O, 'bocas', []); O.bocas.append((x, 0, z))
+def boquete(x, z, r=.50, y=0, mat='asfalto', zona=None):
+    """hueco discreto: tierra removida que asoma, cuatro losas partidas y cascotes. Por aquí salen"""
+    n = 22; an = [2 * math.pi * i / n for i in range(n)]; irr = [1 + .30 * noise.noise(V((math.cos(a) * 1.9 + x, math.sin(a) * 1.9 + z, 3))) for a in an]
+    pr = [(x + math.cos(a) * r * f * q, y + h, z + math.sin(a) * r * f * q) for f, h in ((1.35, .003), (1.0, .040), (.62, .034), (.02, .012)) for a, q in zip(an, irr)]
+    O.caras(pr, [((k + 1) * n + i, k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n)[::-1] for k in range(3) for i in range(n)], 'tierra', (.40, .35, .30), None, True, mundo=True)
+    for i in range(7): a = 2 * math.pi * i / 7 + R.uniform(-.3, .3); q = r * R.uniform(1.0, 1.25); s = R.uniform(.18, .34); O.caja((x + math.cos(a) * q, y - .035, z + math.sin(a) * q), (s, .07, s * R.uniform(.6, .9)), mat, (.95, .95, .95), (R.uniform(5, 16), 90 - math.degrees(a) + R.uniform(-25, 25), R.uniform(-6, 6)), .01, col=False)
+    for i in range(14): a = R.uniform(0, 6.28); q = r * R.uniform(.3, 2.0); s = R.uniform(.03, .08); O.caja((x + math.cos(a) * q, y - .004, z + math.sin(a) * q), (s, s * .7, s * R.uniform(.6, 1)), mat if i % 3 else 'tierra', (.9, .88, .85) if i % 3 else (.5, .42, .36), (R.uniform(-20, 20), R.uniform(0, 360), R.uniform(-20, 20)), .006, col=False)
+    O.bocas = getattr(O, 'bocas', []); O.bocas.append((x, y, z, zona) if zona else (x, y, z))
 def cable(a, b, cae, r=.02, n=12, mat='goma', t=(1, 1, 1)): a, b = V(a), V(b); O.tubo([a.lerp(b, i / n) - V((0, cae * math.sin(math.pi * i / n), 0)) for i in range(n + 1)], r, mat, t, 5)
 def valla(x0, z0, x1, z1, h=2.6, puerta=None):
     """malla metálica con postes y alambre de espino"""
@@ -129,11 +128,11 @@ def carretilla(x, z, g, t=AMAR):
     """carretilla elevadora"""
     M = Matrix.Translation(V((x, 0, z))) @ Matrix.Rotation(math.radians(g), 4, 'Y'); P = lambda a, b, c: tuple(M @ V((a, b, c)))
     def cj(c, s, mat='pintura', ti=t, gi=(0, 0), bis=.03): O.caja(P(*c), s, mat, ti, (gi[0], g, gi[1]), bis, col=False)
-    cj((0, .22, -.25), (1.05, .42, 1.75), bis=.05); cj((0, .28, -1.12), (1.08, .82, .42), 'pintura', NEGRO, bis=.09); cj((0, .64, -.72), (.92, .42, .72), bis=.07); cj((0, 1.06, -.66), (.52, .10, .48), 'goma', (1.5, 1.5, 1.5), bis=.04); cj((0, 1.10, -.93), (.50, .50, .10), 'goma', (1.5, 1.5, 1.5), (-10, 0), .04); cj((0, .64, .50), (.95, .40, .26), bis=.05)
+    cj((0, .22, -.25), (1.05, .42, 1.75), bis=.05); cj((0, .28, -1.12), (1.08, .82, .42), 'pintura', NEGRO, bis=.09); cj((0, .64, -.72), (.92, .42, .72), bis=.07); cj((0, 1.06, -.66), (.52, .10, .48), 'goma', (1.5, 1.5, 1.5), bis=.04); cj((0, 1.10, -.93), (.50, .50, .10), 'goma', (1.5, 1.5, 1.5), (-10, 0), .04); cj((0, .64, .50), (.95, .40, .26), bis=.05); cj((0, .22, .68), (.72, .34, .24), 'pintura', NEGRO, bis=.02); [O.tubo([P(s * .30, .80, .60), P(s * .30, 1.0, .80)], .03, 'oxido', GRIS, 7) for s in (-1, 1)]
     for s in (-1, 1):
         O.tubo([P(s * .46, .95, .56), P(s * .46, 2.08, .12), P(s * .46, 2.12, -.85), P(s * .46, 1.0, -1.12)], .034, 'pintura', NEGRO, 7); cj((s * .30, .06, .84), (.09, 2.15, .13), 'oxido', H('#6b6c6e'), bis=.008); cj((s * .22, .05, 1.45), (.12, .045, 1.15), 'oxido', H('#9a9c9e'), bis=.01); cj((s * .22, .05, .94), (.12, .52, .05), 'oxido', H('#9a9c9e'), bis=.01)
         for zz, r in ((.45, .33), (-.95, .26)): O.torno(P(s * .50, r, zz), [(0, -.12), (r * .5, -.12), (r * .55, -.09), (r * .92, -.11), (r, -.07), (r, .07), (r * .92, .11), (r * .55, .09), (r * .5, .06), (0, .06)], 'goma', (1.3, 1.3, 1.3), 18, Matrix.Rotation(math.radians(g), 4, 'Y') @ Matrix.Rotation(-s * math.pi / 2, 4, 'Z')); O.torno(P(s * .50, r, zz), [(0, .10), (r * .45, .10), (r * .5, .05)], 'pintura', BLANCO, 12, Matrix.Rotation(math.radians(g), 4, 'Y') @ Matrix.Rotation(-s * math.pi / 2, 4, 'Z'))
     for i in range(5): O.tubo([P(-.46, 2.12, -.8 + i * .22), P(.46, 2.12, -.8 + i * .22)], .015, 'pintura', NEGRO, 5)
     for h in (.35, 1.2, 2.12): cj((0, h, .86), (.66, .08, .07), 'oxido', H('#6b6c6e'), bis=.005)
-    O.tubo([P(0, .98, .42), P(0, 1.28, .18)], .025, 'pintura', NEGRO, 6); pts = [P(math.cos(a) * .17, 1.30 + math.sin(a) * .07, .16 + math.sin(a) * .15) for a in [2 * math.pi * i / 14 for i in range(14)]]; O.tubo(pts, .015, 'goma', (1, 1, 1), 5, cerrado=True)
-    O.torno(P(0, 2.14, -.7), [(.06, 0), (.06, .10), (0, .13)], 'led', (1, 1, 1), 10); O.choca(P(0, 0, -.25), (1.1, 2.1, 2.1), (0, g, 0)); O.choca(P(0, 0, 1.4), (.6, .15, 1.1), (0, g, 0))
+    O.tubo([P(0, .98, .42), P(0, 1.28, .18)], .025, 'pintura', NEGRO, 6); pts = [P(math.cos(a) * .17, 1.30 + math.sin(a) * .07, .16 + math.sin(a) * .15) for a in [2 * math.pi * i / 14 for i in range(14)]]; O.tubo(pts, .015, 'goma', (1, 1, 1), 5, cerrado=True); [O.tubo([pts[k], P(0, 1.285, .165)], .010, 'pintura', NEGRO, 5) for k in (0, 5, 9)]
+    O.tubo([P(0, 2.12, -.8), P(0, 2.12, -.58)], .035, 'pintura', NEGRO, 6); O.torno(P(0, 2.12, -.7), [(.06, 0), (.06, .10), (0, .13)], 'led', (1, 1, 1), 10); O.choca(P(0, 0, -.25), (1.1, 2.1, 2.1), (0, g, 0)); O.choca(P(0, 0, 1.4), (.6, .15, 1.1), (0, g, 0))

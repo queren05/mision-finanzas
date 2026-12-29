@@ -3,12 +3,12 @@ extends Node
 signal cambia
 signal dispositivo(mando: bool)
 const RUTA := "user://ajustes.cfg"
-var v := { "sens": 1.0, "sens_mando": 1.0, "fov": 78.0, "volumen": 0.8, "musica": 0.6, "calidad": 1, "completa": true, "fps": 0, "vsync": true, "invertir": false, "ayuda_mando": true, "record": 0 }
+var v := { "sens": 1.0, "sens_mando": 1.0, "fov": 78.0, "volumen": 0.8, "musica": 0.6, "calidad": 1, "completa": true, "fps": 0, "vsync": true, "invertir": false, "ayuda_mando": true, "record": 0, "balanceo": 1.0 }
 var mando := false
 var pruebas := false
 
-const TECLAS := { "adelante": [KEY_W, KEY_UP], "atras": [KEY_S, KEY_DOWN], "izquierda": [KEY_A, KEY_LEFT], "derecha": [KEY_D, KEY_RIGHT], "saltar": [KEY_SPACE], "correr": [KEY_SHIFT], "agachar": [KEY_CTRL, KEY_C], "recargar": [KEY_R], "usar": [KEY_E, KEY_F], "golpe": [KEY_V], "linterna": [KEY_L], "pausa": [KEY_ESCAPE, KEY_P] }
-const BOTONES := { "saltar": JOY_BUTTON_A, "agachar": JOY_BUTTON_B, "recargar": JOY_BUTTON_X, "usar": JOY_BUTTON_X, "correr": JOY_BUTTON_LEFT_STICK, "golpe": JOY_BUTTON_RIGHT_STICK, "linterna": JOY_BUTTON_DPAD_UP, "pausa": JOY_BUTTON_START }
+const TECLAS := { "adelante": [KEY_W, KEY_UP], "atras": [KEY_S, KEY_DOWN], "izquierda": [KEY_A, KEY_LEFT], "derecha": [KEY_D, KEY_RIGHT], "saltar": [KEY_SPACE], "correr": [KEY_SHIFT], "agachar": [KEY_CTRL, KEY_C], "recargar": [KEY_R], "usar": [KEY_E, KEY_F], "golpe": [KEY_V], "linterna": [KEY_L], "cambiar": [KEY_Q], "cambiar_a": [], "arma_1": [KEY_1], "arma_2": [KEY_2], "arma_3": [KEY_3], "arma_4": [KEY_4], "arma_5": [KEY_5], "arma_6": [KEY_6], "pausa": [KEY_ESCAPE, KEY_P] }
+const BOTONES := { "saltar": JOY_BUTTON_A, "agachar": JOY_BUTTON_B, "recargar": JOY_BUTTON_X, "usar": JOY_BUTTON_X, "correr": JOY_BUTTON_LEFT_STICK, "golpe": JOY_BUTTON_RIGHT_STICK, "linterna": JOY_BUTTON_DPAD_UP, "pausa": JOY_BUTTON_START, "cambiar": JOY_BUTTON_Y }
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS; pruebas = OS.get_cmdline_user_args().size() > 0
@@ -20,6 +20,7 @@ func _ready() -> void:
 		if BOTONES.has(a): var b = InputEventJoypadButton.new(); b.button_index = BOTONES[a]; b.device = -1; InputMap.action_add_event(a, b)
 	for q in [["disparar", MOUSE_BUTTON_LEFT, JOY_AXIS_TRIGGER_RIGHT], ["apuntar", MOUSE_BUTTON_RIGHT, JOY_AXIS_TRIGGER_LEFT]]:
 		InputMap.add_action(q[0], 0.35); var r = InputEventMouseButton.new(); r.button_index = q[1]; r.device = -1; InputMap.action_add_event(q[0], r); var j = InputEventJoypadMotion.new(); j.axis = q[2]; j.axis_value = 1.0; j.device = -1; InputMap.action_add_event(q[0], j)
+	for q in [["cambiar", MOUSE_BUTTON_WHEEL_DOWN], ["cambiar_a", MOUSE_BUTTON_WHEEL_UP]]: var r = InputEventMouseButton.new(); r.button_index = q[1]; r.device = -1; InputMap.action_add_event(q[0], r)
 	aplica()
 
 func _input(e: InputEvent) -> void:

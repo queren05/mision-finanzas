@@ -7,6 +7,7 @@ var _j := 0
 var _c := {}
 var amb: AudioStreamPlayer
 var dentro := 0.0
+var mapa = null
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	for n in ["mundo", "lluvia"]: AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, n); AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
@@ -24,5 +25,5 @@ func en(n: String, p: Vector3, db := 0.0, tono := 1.0, azar := 0.06) -> void:
 	var a = _e[_j]; _j = (_j + 1) % _e.size(); a.stream = _s(n); a.volume_db = db; a.pitch_scale = tono * randf_range(1 - azar, 1 + azar); a.global_position = p; a.play()
 func _process(dt: float) -> void:
 	var c = get_viewport().get_camera_3d(); if c == null: return
-	var p = c.global_position; var d = 1.0 if p.z < -20.2 and absf(p.x) < 14.2 else 0.0; dentro = move_toward(dentro, d, dt * 1.6)
+	var p = c.global_position; var d = 1.0 if mapa and is_instance_valid(mapa) and mapa.dentro(p) else 0.0; dentro = move_toward(dentro, d, dt * 1.6)
 	AudioServer.get_bus_effect(AudioServer.get_bus_index("lluvia"), 0).cutoff_hz = lerpf(16000, 900, dentro); AudioServer.get_bus_effect(AudioServer.get_bus_index("mundo"), 0).wet = lerpf(0.10, 0.26, dentro); amb.volume_db = lerpf(-13, -10, dentro)

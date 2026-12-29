@@ -3,27 +3,29 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ctn0setbtvoay"
-path="res://.godot/imported/papel_n.png-f7cf539640d88e029201a142d10ce479.ctex"
+path.bptc="res://.godot/imported/papel_n.png-f7cf539640d88e029201a142d10ce479.bptc.ctex"
+path.astc="res://.godot/imported/papel_n.png-f7cf539640d88e029201a142d10ce479.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/mapa/tex/papel_n.png"
-dest_files=["res://.godot/imported/papel_n.png-f7cf539640d88e029201a142d10ce479.ctex"]
+dest_files=["res://.godot/imported/papel_n.png-f7cf539640d88e029201a142d10ce479.bptc.ctex", "res://.godot/imported/papel_n.png-f7cf539640d88e029201a142d10ce479.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

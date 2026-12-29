@@ -1,15 +1,15 @@
 """blender -b --python exporta.py : junta las zonas horneadas, las parte en trozos y saca assets/mapa/muelle.glb, las luces y los mapas de luz"""
 import bpy, os, json, sys, numpy as np
 from collections import defaultdict
-A = os.path.expanduser('~/shrimp-arte/'); M = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/mapa/'); LADO = 14.0
+A = os.path.expanduser('~/shrimp-arte/'); M = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/mapa/'); LADO = 14.0; N = os.environ.get('MAPA', 'muelle'); D = json.load(open(A + N + '_luces.json')); ZS = D['zonas']
 bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; os.makedirs(M + 'luz', exist_ok=True)
 def carga(f, filtro):
     with bpy.data.libraries.load(f) as (a, b): b.objects = [n for n in a.objects if filtro(n)]
     for o in b.objects: sc.collection.objects.link(o)
     return list(b.objects)
 ob = []
-for z in 'PAGBNI': ob += carga(A + f'luz/{z}.blend', lambda n: '__' in n)
-carga(A + 'muelle.blend', lambda n: n.startswith('col_')); ntri = 0; npz = 0
+for z in ZS: ob += carga(A + f'luz/{z}.blend', lambda n: '__' in n)
+carga(A + N + '.blend', lambda n: n.startswith('col_')); ntri = 0; npz = 0
 for o in ob:
     me = o.data; g = defaultdict(list); me.calc_loop_triangles(); z, m = o.name.split('__')[:2]; m = m.split('.')[0]
     if z.startswith('puerta') or z in 'G': g[0, 0] = list(range(len(me.polygons)))
@@ -24,10 +24,10 @@ for o in ob:
         e.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER'); e.color_attributes['Col'].data.foreach_set('color_srgb', C[li].ravel()); e.color_attributes.active_color = e.color_attributes['Col']
         e.polygons.foreach_set('use_smooth', [me.polygons[p].use_smooth for p in ps]); r = bpy.data.objects.new(e.name, e); sc.collection.objects.link(r); mt = bpy.data.materials.get('M_' + m) or bpy.data.materials.new('M_' + m); e.materials.append(mt); ntri += sum(len(f) - 2 for f in fs); npz += 1
 for o in ob: bpy.data.objects.remove(o)
-bpy.ops.export_scene.gltf(filepath=M + 'muelle.glb', export_format='GLB', export_materials='EXPORT', export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True, export_animations=False, export_yup=True, export_normals=True, export_tangents=False)
+bpy.ops.export_scene.gltf(filepath=M + N + '.glb', export_format='GLB', export_materials='EXPORT', export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True, export_animations=False, export_yup=True, export_normals=True, export_tangents=False)
 print('piezas', npz, 'triángulos', ntri)
-D = json.load(open(A + 'muelle_luces.json')); L = [dict(p=[round(q, 2) for q in l['p']], c=l['color'], r=l['godot'][0], e=l['godot'][1], cono=l['tipo'] == 'SPOT', ang=l['ang']) for l in D['luces'] if l['godot']]; json.dump(dict(luces=L, halos=D['halos'], bocas=D['bocas'], col=[[[round(k, 3) for k in q] for q in c] for c in D['col']], todas=[dict(p=l['p'], c=l['color'], w=l['w'], area=l['area']) for l in D['luces']]), open(M + 'luces.json', 'w'))
-for z in 'PAGBNI':
+L = [dict(p=[round(q, 2) for q in l['p']], c=l['color'], r=l['godot'][0], e=l['godot'][1], cono=l['tipo'] == 'SPOT', ang=l['ang']) for l in D['luces'] if l['godot']]; EX = {k: v for k, v in D.items() if k not in ('luces', 'halos', 'bocas', 'col')}; json.dump(dict(EX, luces=L, halos=D['halos'], bocas=D['bocas'], col=[[[round(k, 3) for k in q] for q in c] for c in D['col']], todas=[dict(p=l['p'], c=l['color'], w=l['w'], area=l['area']) for l in D['luces']]), open(M + N + '.json', 'w'))
+for z in ZS:
     a = np.load(A + f'luz/{z}.npy')[::-1, :, :3]; b = np.load(A + f'luz/{z}_bruto.npy')[::-1, :, 3] > 0; a = np.where(b[..., None], a, 0); w = b.astype('f')
     for _ in range(4):   # estirar los bordes
         s = sum(np.roll(a * w[..., None], d, x) for d in (1, -1) for x in (0, 1)); n = sum(np.roll(w, d, x) for d in (1, -1) for x in (0, 1)); h = (w == 0) & (n > 0); a[h] = s[h] / n[h][:, None]; w[h] = 1
