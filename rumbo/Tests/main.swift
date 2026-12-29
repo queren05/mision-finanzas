@@ -136,6 +136,14 @@ do {   // al votar, las dos cartas de detrás siguen siendo las mismas y en el m
 }
 f.never = ["huevo"]; f.makeMenu(from: "2027-01-04")
 igual("menú", f.menu.count, 7); igual("sin huevo", f.menu.values.flatMap { $0 }.contains { Recipes.by($0)!.tags.contains("huevo") }, false)
+do {
+    var x = f; let d = "2027-01-06", antes = x.menu[d]!
+    x.swapIdea(d, 0, seed: 3)
+    igual("otra idea", x.menu[d]![0] != antes[0] && x.menu[d]![1] == antes[1] && !Recipes.by(x.menu[d]![0])!.tags.contains("huevo"), true)
+    x.dropIdea(d, 0); igual("quitar una idea", x.menu[d]!, [antes[1]])
+    for k in 0..<7 { let e = Day.add("2027-01-04", days: k); while !(x.menu[e] ?? []).isEmpty { x.dropIdea(e, 0) } }
+    igual("sin ideas", x.menu.isEmpty && !x.hasMenu(from: "2027-01-04"), true)
+}
 igual("variado", Set(f.menu.values.flatMap { $0 }).count >= 7, true)
 igual("sin repetir el mismo día", f.menu.values.allSatisfy { Set($0).count == $0.count }, true)
 igual("compra", f.shopping(from: "2027-01-04").isEmpty, false)

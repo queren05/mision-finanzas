@@ -123,32 +123,23 @@ struct RatoCard: View {
     @Environment(Store.self) private var store
     var rato: Rato
     var day: String
-    var plan: Recipe? = nil
     var add: () -> Void
     var edit: (Comida) -> Void
-    var open: (Recipe) -> Void
     var body: some View {
         let l = store.meals(day).filter { $0.slot == rato.rawValue }, k = l.reduce(0) { $0 + $1.total.kcal }
         VStack(spacing: 14) {
-            HStack(spacing: 12) {
-                Image(systemName: rato.icon).font(.headline).foregroundStyle(foodColor).frame(width: 40, height: 40).background(foodColor.opacity(0.18), in: Circle())
-                VStack(alignment: .leading, spacing: 1) { Text(rato.rawValue).font(.headline); if k > 0 { Text("\(Int(k.rounded())) kcal").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText()) } }
-                Spacer()
-                Button { Haptic.tap(); add() } label: { Image(systemName: "plus").font(.headline.weight(.bold)).foregroundStyle(foodColor).frame(width: 44, height: 44).background(foodColor.opacity(0.18), in: Circle()) }.buttonStyle(PressableStyle()).accessibilityLabel("Añadir a \(rato.rawValue.lowercased())")
+            Button { Haptic.tap(); add() } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: rato.icon).font(.headline).foregroundStyle(foodColor).frame(width: 40, height: 40).background(foodColor.opacity(0.18), in: Circle())
+                    VStack(alignment: .leading, spacing: 1) { Text(rato.rawValue).font(.headline); if k > 0 { Text("\(Int(k.rounded())) kcal").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText()) } }
+                    Spacer()
+                    Image(systemName: "plus").font(.headline.weight(.bold)).foregroundStyle(foodColor).frame(width: 32, height: 40)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain).accessibilityLabel("Añadir a \(rato.rawValue.lowercased())")
             ForEach(l) { m in
                 Button { Haptic.tap(); edit(m) } label: { VStack(spacing: 10) { ForEach(m.items) { BiteRow(b: $0) } }.contentShape(Rectangle()) }.buttonStyle(.plain)
-            }
-            if l.isEmpty, let r = plan {
-                Button { Haptic.tap(); open(r) } label: {
-                    HStack(spacing: 12) {
-                        RecipePhoto(r: r, emoji: 24).frame(width: 54, height: 54).clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                        VStack(alignment: .leading, spacing: 1) { Text("En el menú").font(.caption).foregroundStyle(.secondary); Text(r.name).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).lineLimit(2) }
-                        Spacer(minLength: 0); Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
             }
         }
         .card()

@@ -81,7 +81,7 @@ function vGym() {
 }
 
 // ---------- Comer ----------
-const COMER = [["diario", "Diario"], ["descubrir", "Descubrir"], ["menu", "Menú"], ["compra", "Compra"], ["platos", "Mis platos"]];
+const COMER = [["diario", "Diario"], ["descubrir", "Descubrir"], ["menu", "Ideas"], ["compra", "Compra"], ["platos", "Mis platos"]];
 function vComer() {
   const t = UI.comer, v = { diario: vDiario, descubrir: vDescubrir, menu: vMenu, compra: vCompra, platos: vPlatos }[t]();
   return cab("Comer", "", `<button class="circ" data-a="gustos" aria-label="Preferencias">${ic("utensils")}</button>${ajustes()}`) + `<div class="col"><div class="chips">${COMER.map(([k, n]) => `<button class="chip ${k === t ? "on" : ""}" style="--c:${FOOD}" data-a="comer" data-id="${k}">${n}</button>`).join("")}</div>${v}</div>`;
@@ -115,7 +115,7 @@ function vDescubrir() {
 const filaRec = (r, x = "") => `<button class="li" data-a="receta" data-id="${r.id}"><span class="em" style="--c:${pcol(r)}">${r.emoji}</span><span class="g"><b class="s">${esc(r.name)}</b><br><span class="sec xs">${x || `${r.minutes} min · ${r.kcal} kcal`}</span></span></button>`;
 function vMenu() {
   const lun = Day.add(Day.monday(Day.today), UI.semana * 7), hay = S.year.food.menu[lun];
-  return seg("semana", [["0", "Esta semana"], ["1", "La que viene"]], String(UI.semana), FOOD) + (hay ? `<p class="sec s b">≈ ${eur(C.compra[lun]?.cost || 0)} en total</p><div class="dos">${[...Array(7)].map((_, k) => { const d = Day.add(lun, k); return `<div class="card" style="gap:4px"><h3 class="${d === Day.today ? "acc" : ""}">${["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"][k]}</h3><div>${(S.year.food.menu[d] || []).map((id, i) => (receta(id) ? filaRec(receta(id), i ? "Cena" : "Comida") : "")).join("")}</div></div>`; }).join("")}</div>` : "") + `<button class="big on" style="--c:${FOOD}" data-a="hazmenu" data-id="${lun}">${ic("wand-sparkles")}${hay ? "Hacer otro menú" : "Hacer el menú"}</button>`;
+  return seg("semana", [["0", "Esta semana"], ["1", "La que viene"]], String(UI.semana), FOOD) + (hay ? `<p class="sec s b">≈ ${eur(C.compra[lun]?.cost || 0)} en total</p><div class="dos">${[...Array(7)].map((_, k) => { const d = Day.add(lun, k); return `<div class="card" style="gap:4px"><h3 class="${d === Day.today ? "acc" : ""}">${["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"][k]}</h3><div>${(S.year.food.menu[d] || []).map((id, i) => (receta(id) ? filaRec(receta(id)) : "")).join("")}</div></div>`; }).join("")}</div>` : "") + `<button class="big on" style="--c:${FOOD}" data-a="hazmenu" data-id="${lun}">${ic("wand-sparkles")}${hay ? "Dame otras" : "Dame ideas"}</button>`;
 }
 const cant = (v, u) => { if (u === "ud") { const w = Math.floor(v), f = v - w, s = Math.abs(f - 0.5) < 0.01 ? "½" : Math.abs(f - 0.25) < 0.01 ? "¼" : Math.abs(f - 0.75) < 0.01 ? "¾" : ""; return s ? (w ? `${w} ${s}` : s) : String(Math.round(v)); } return v >= 1000 ? `${num(v / 1000, 1)} ${u === "g" ? "kg" : "l"}` : `${num(v)} ${u}`; };
 const lunCompra = () => { const n = Day.monday(Day.today), o = Day.add(n, 7); return !S.year.food.menu[n] && S.year.food.menu[o] ? o : n; };

@@ -18,9 +18,8 @@ struct FoodView: View {
                 VStack(spacing: 14) {
                     TiraDias(day: $day).padding(.horizontal, -16)
                     ResumenDia(day: day)
-                    let menu = (store.s.year.food.menu[day] ?? []).compactMap(Recipes.by)
                     ForEach(Rato.allCases) { r in
-                        RatoCard(rato: r, day: day, plan: r == .comida ? menu.first : r == .cena && menu.count > 1 ? menu[1] : nil, add: { apunte = Apunte(day: day, time: r.hour(day)) }, edit: { editing = $0 }, open: { open = $0 })
+                        RatoCard(rato: r, day: day, add: { apunte = Apunte(day: day, time: r.hour(day)) }, edit: { editing = $0 })
                     }
                     let tips = Consejos.day(store.meals(day), target: store.goal(day), closed: day < Day.today || Calendar.current.component(.hour, from: Date()) >= 21, body: store.s.year.body, diet: store.s.year.food.diet, never: store.s.year.food.never)
                     if !tips.isEmpty { ConsejosDia(l: tips) }
@@ -30,10 +29,10 @@ struct FoodView: View {
                     if store.s.year.meals.count >= 3 { WeekFood(goal: store.goal(day).kcal) }
                 }
                 .frame(maxWidth: 700).frame(maxWidth: .infinity)
-                .padding(.horizontal, 16).padding(.bottom, 16)
+                .padding(.horizontal, 16).padding(.bottom, 84)
             }
             .appBackground()
-            .safeAreaInset(edge: .bottom) { barra }
+            .overlay(alignment: .bottomTrailing) { mas }
             .navigationTitle(day == Day.today ? "Comer" : Day.header(day))
             .toolbar { ToolbarItem(placement: .topBarTrailing) { SettingsButton() } }
             .navigationDestination(for: Cocina.self) { pagina($0) }
@@ -54,27 +53,29 @@ struct FoodView: View {
 
     private func apuntar(camara: Bool = false) { apunte = Apunte(day: day, time: Rato.now.hour(day), camara: camara && UIImagePickerController.isSourceTypeAvailable(.camera)) }
 
-    /// siempre a mano: contarlo, foto o código
-    private var barra: some View {
-        HStack(spacing: 4) {
-            Button { Haptic.tap(); apuntar() } label: { HStack(spacing: 10) { Image(systemName: "sparkles").foregroundStyle(foodColor); Text("¿Qué has comido?").foregroundStyle(.secondary); Spacer(minLength: 0) }.font(.body.weight(.medium)).frame(height: 50).contentShape(Rectangle()) }
-            Button { Haptic.tap(); apuntar(camara: true) } label: { Image(systemName: "camera.fill").frame(width: 48, height: 50).contentShape(Rectangle()) }.accessibilityLabel("Hacer foto")
-            Button { Haptic.tap(); scan = true } label: { Image(systemName: "barcode.viewfinder").frame(width: 48, height: 50).contentShape(Rectangle()) }.accessibilityLabel("Leer código de barras")
+    /// siempre a mano, sin tapar: escribirlo, foto o código
+    private var mas: some View {
+        Menu {
+            Button { Haptic.tap(); apuntar() } label: { Label("Escribir", systemImage: "text.bubble") }
+            Button { Haptic.tap(); apuntar(camara: true) } label: { Label("Hacer foto", systemImage: "camera") }
+            Button { Haptic.tap(); scan = true } label: { Label("Código de barras", systemImage: "barcode.viewfinder") }
+        } label: {
+            Image(systemName: "plus").font(.title2.weight(.bold)).foregroundStyle(.black).frame(width: 58, height: 58).background(foodColor, in: Circle()).contentShape(Circle())
         }
-        .font(.title3).foregroundStyle(Color.primary).buttonStyle(.plain)
-        .padding(.leading, 18).padding(.trailing, 8).glassy(Capsule()).frame(maxWidth: 700).padding(.horizontal, 16).padding(.bottom, 8)
+        .menuOrder(.fixed).buttonStyle(.plain).shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+        .padding(.trailing, 16).padding(.bottom, 12).accessibilityLabel("Apuntar comida")
     }
 
     private var cocina: some View {
         let f = store.s.year.food, mon = YearState.monday(Day.today)
-        let deck = f.deck().first ?? Recipes.all[0], week = f.menu[mon] ?? f.menu[Day.add(mon, days: 7)] ?? []
-        let left = f.shopping(from: f.menu[mon] == nil && f.menu[Day.add(mon, days: 7)] != nil ? Day.add(mon, days: 7) : mon).filter { !f.bought.contains($0.name) }.count
+        let deck = f.deck().first ?? Recipes.all[0], sig = Day.add(mon, days: 7), week = (0..<14).lazy.compactMap { f.menu[Day.add(mon, days: $0)]?.first }.first
+        let left = f.shopping(from: !f.hasMenu(from: mon) && f.hasMenu(from: sig) ? sig : mon).filter { !f.bought.contains($0.name) }.count
         return VStack(alignment: .leading, spacing: 12) {
             Text("Cocina").font(.title2.weight(.bold)).padding(.top, 10)
             Button { Haptic.tap(); path = [.descubrir] } label: { foto(deck, "Descubrir", "Platos nuevos para ti", 190) }
             HStack(spacing: 12) {
                 Button { Haptic.tap(); path = [.recetas] } label: { foto(Recipes.by("carbonara") ?? deck, "Recetas", "\(Recipes.all.count) platos", 150) }
-                Button { Haptic.tap(); path = [.menu] } label: { foto(week.first.flatMap(Recipes.by) ?? Recipes.by("pollo-arroz") ?? deck, "Menú", week.isEmpty ? "Hacer la semana" : "Esta semana", 150) }
+                Button { Haptic.tap(); path = [.menu] } label: { foto(week.flatMap(Recipes.by) ?? Recipes.by("pollo-arroz") ?? deck, "Ideas", "Para la semana", 150) }
             }
             HStack(spacing: 12) {
                 Button { Haptic.tap(); path = [.compra] } label: { liso("Compra", left > 0 ? "\(left) cosas" : "Nada pendiente", "cart.fill", Color(hex: "#86ddb4")) }
@@ -100,7 +101,7 @@ struct FoodView: View {
             switch p {
             case .descubrir: Deck(open: $open).navigationTitle("Descubrir").toolbar { ToolbarItem(placement: .topBarTrailing) { Button { path.append(.gustos) } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Preferencias") } }
             case .recetas: AllRecipes(open: $open).navigationTitle("Recetas").toolbar { ToolbarItem(placement: .topBarTrailing) { Button { path.append(.guardados) } label: { Image(systemName: "heart.fill") }.accessibilityLabel("Mis platos") } }
-            case .menu: MenuWeek(open: $open).navigationTitle("Menú").toolbar { ToolbarItem(placement: .topBarTrailing) { Button { path.append(.compra) } label: { Image(systemName: "cart.fill") }.accessibilityLabel("Compra") } }
+            case .menu: MenuWeek(open: $open).navigationTitle("Ideas para la semana").toolbar { ToolbarItem(placement: .topBarTrailing) { Button { path.append(.compra) } label: { Image(systemName: "cart.fill") }.accessibilityLabel("Compra") } }
             case .compra: Shopping().navigationTitle("Compra")
             case .guardados: Liked(open: $open).navigationTitle("Mis platos")
             case .gustos: FoodPrefs()
@@ -342,47 +343,69 @@ struct RecipeSheet: View {
     private func bite(_ p: Double) -> Bocado { var b = r.bite; b.macros = b.macros * p; b.grams *= p; return b }
 }
 
+/// ideas para la semana: no se apuntan solas, y cada una se cambia o se quita
 private struct MenuWeek: View {
     @Environment(Store.self) private var store
     @Binding var open: Recipe?
     @State private var next = false
     @State private var ask = false
+    @State private var clear = false
+    @State private var quitar: Idea? = nil
+    private struct Idea: Equatable { var day: String; var i: Int; var name: String }
     private var monday: String { Day.add(YearState.monday(Day.today), days: next ? 7 : 0) }
 
     var body: some View {
-        let f = store.s.year.food, has = f.menu[monday] != nil
+        let f = store.s.year.food, has = f.hasMenu(from: monday)
         ScrollView {
             VStack(spacing: 14) {
                 Picker("", selection: $next) { Text("Esta semana").tag(false); Text("La que viene").tag(true) }.pickerStyle(.menu)
                 if has {
                     Text("≈ \(Money.eur(f.cost(from: monday))) en total").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                    ForEach(0..<7, id: \.self) { k in day(Day.add(monday, days: k), f) }
-                } else { EmptyCard(icon: "calendar", title: "Sin menú todavía", text: "") }
+                    ForEach(0..<7, id: \.self) { k in
+                        let d = Day.add(monday, days: k)
+                        if !(f.menu[d] ?? []).isEmpty { day(d, f) }
+                    }
+                } else { EmptyCard(icon: "lightbulb.fill", title: "Sin ideas todavía", text: "") }
                 Button { if has { ask = true } else { make() } } label: {
-                    Label(has ? "Hacer otro menú" : "Hacer el menú", systemImage: "wand.and.stars").font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity).padding(.vertical, 15).background(Color(hex: "#ffa983"), in: Capsule())
+                    Label(has ? "Dame otras" : "Dame ideas", systemImage: "wand.and.stars").font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity).padding(.vertical, 15).background(foodColor, in: Capsule())
                 }
                 .buttonStyle(PressableStyle())
+                .confirmationDialog("¿Cambiar todas las ideas de esta semana?", isPresented: $ask, titleVisibility: .visible) { Button("Cambiarlas", role: .destructive) { make() } }
+                if has {
+                    Button("Quitar todas", role: .destructive) { clear = true }.font(.headline).padding(.vertical, 8)
+                        .confirmationDialog("¿Quitar todas las ideas de esta semana?", isPresented: $clear, titleVisibility: .visible) { Button("Quitar todas", role: .destructive) { Haptic.tap(); withAnimation { store.s.year.food.clearMenu(from: monday) } } }
+                }
                 Color.clear.frame(height: 20)
             }
             .padding(.horizontal, 16)
         }
-        .confirmationDialog("¿Cambiar el menú de esta semana?", isPresented: $ask, titleVisibility: .visible) { Button("Hacer otro", role: .destructive) { make() } }
+        .alert("¿Quitar \(quitar?.name ?? "")?", isPresented: Binding(get: { quitar != nil }, set: { if !$0 { quitar = nil } }), presenting: quitar) { q in
+            Button("Quitar", role: .destructive) { Haptic.tap(); withAnimation { store.s.year.food.dropIdea(q.day, q.i) } }
+            Button("Cancelar", role: .cancel) {}
+        }
     }
     private func make() { Haptic.success(); withAnimation(.spring) { store.s.year.food.makeMenu(from: monday, seed: Int.random(in: 0...99999)) } }
     private func day(_ d: String, _ f: FoodState) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(Day.weekdayName(d).capitalized).font(.subheadline.weight(.bold)).foregroundStyle(d == Day.today ? Color(hex: "#ffa983") : Color.secondary)
+            Text(Day.weekdayName(d).capitalized).font(.subheadline.weight(.bold)).foregroundStyle(d == Day.today ? foodColor : Color.secondary)
             ForEach(Array((f.menu[d] ?? []).enumerated()), id: \.offset) { i, id in
                 if let r = Recipes.by(id) {
-                    Button { Haptic.tap(); open = r } label: {
-                        HStack(spacing: 12) {
-                            RecipePhoto(r: r, emoji: 24).frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            VStack(alignment: .leading, spacing: 1) { Text(r.name).font(.body.weight(.semibold)).lineLimit(1); Text("\(i == 0 ? "Comida" : "Cena") · \(r.minutes) min").font(.caption).foregroundStyle(.secondary) }
-                            Spacer(minLength: 0)
+                    HStack(spacing: 4) {
+                        Button { Haptic.tap(); open = r } label: {
+                            HStack(spacing: 12) {
+                                RecipePhoto(r: r, emoji: 24).frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                VStack(alignment: .leading, spacing: 1) { Text(r.name).font(.body.weight(.semibold)).lineLimit(1); Text("\(r.minutes) min · \(r.kcal) kcal").font(.caption).foregroundStyle(.secondary) }
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        Menu {
+                            Button { Haptic.select(); withAnimation { store.s.year.food.swapIdea(d, i, seed: Int.random(in: 0...99999)) } } label: { Label("Otra idea", systemImage: "arrow.triangle.2.circlepath") }
+                            Button(role: .destructive) { quitar = Idea(day: d, i: i, name: r.name) } label: { Label("Quitar", systemImage: "trash") }
+                        } label: { Image(systemName: "ellipsis").font(.headline).foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel("Opciones de \(r.name)")
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
@@ -400,10 +423,10 @@ private struct Shopping: View {
     }
     var body: some View {
         let now = YearState.monday(Day.today), f = store.s.year.food
-        let monday = f.menu[now] == nil && f.menu[Day.add(now, days: 7)] != nil ? Day.add(now, days: 7) : now
+        let monday = !f.hasMenu(from: now) && f.hasMenu(from: Day.add(now, days: 7)) ? Day.add(now, days: 7) : now
         let l = f.shopping(from: monday)
         List {
-            if l.isEmpty { ContentUnavailableView("Haz antes el menú", systemImage: "cart") }
+            if l.isEmpty { ContentUnavailableView("Elige antes ideas para la semana", systemImage: "cart") }
             else {
                 Section { Stepper("Para \(f.people) \(f.people == 1 ? "persona" : "personas")", value: Binding(get: { store.s.year.food.people }, set: { store.s.year.food.people = $0 }), in: 1...6) }
                 Section("≈ \(Money.eur(f.cost(from: monday)))") {

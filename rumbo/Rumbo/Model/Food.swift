@@ -171,6 +171,24 @@ struct FoodState: Codable, Hashable {
         bought = []
     }
 
+    func hasMenu(from monday: String) -> Bool { (0..<7).contains { !(menu[Day.add(monday, days: $0)] ?? []).isEmpty } }
+    mutating func clearMenu(from monday: String) { for k in 0..<7 { menu[Day.add(monday, days: k)] = nil }; bought = [] }
+    mutating func dropIdea(_ d: String, _ i: Int) {
+        guard var l = menu[d], l.indices.contains(i) else { return }
+        l.remove(at: i); menu[d] = l
+        let m = YearState.monday(d)
+        if !hasMenu(from: m) { clearMenu(from: m) }
+    }
+    /// otro plato que no esté ya esa semana, entre los que más le van
+    mutating func swapIdea(_ d: String, _ i: Int, seed: Int) {
+        guard var l = menu[d], l.indices.contains(i) else { return }
+        let m = YearState.monday(d), used = Set((0..<7).flatMap { menu[Day.add(m, days: $0)] ?? [] }), sc = scores()
+        let pool = Recipes.shown(self).filter { !$0.breakfast && !used.contains($0.id) && !disliked.contains($0.id) }
+            .sorted { let x = sc[$0.id] ?? 0, y = sc[$1.id] ?? 0; return x != y ? x > y : $0.id < $1.id }.prefix(15)
+        guard !pool.isEmpty else { return }
+        l[i] = pool[seed % pool.count].id; menu[d] = l
+    }
+
     /// lo que hay que comprar para esa semana
     func shopping(from monday: String) -> [(name: String, qty: Double, unit: String)] {
         var m: [String: Double] = [:]
