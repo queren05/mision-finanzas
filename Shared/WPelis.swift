@@ -59,7 +59,7 @@ struct WPedirVista: View, Pintado {
 
 struct WPeticionesVista: View, Pintado {
     var c: Mesa; var tam: TamW
-    let p = Paleta.cine, w = "peticiones"
+    let p = Paleta.cine, w = "aprobar"
     private var todas: [Estado.Pedida] { c.d?.pet ?? [] }
     private var n: Int { max(c.d?.petn ?? 0, todas.count) }
     /// la que ya tiene una orden en marcha deja paso a la siguiente

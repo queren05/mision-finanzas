@@ -290,7 +290,7 @@ private struct Juicio {
 
 struct WEstadoVista: View, Pintado {
     var c: Mesa; var tam: TamW
-    let p = Paleta.estado, w = "servidor"
+    let p = Paleta.estado, w = "estado"
     private var f: Juicio { Juicio(c) }
     var body: some View {
         Escala(tam: tam, p: p) { W, H in

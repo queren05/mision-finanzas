@@ -96,7 +96,7 @@ struct VistaEstado: View {
         Group { if let b = f.bloqueo { WEstadoBloqueo(c: c, tam: b) } else { WEstadoVista(c: c, tam: f.tam) } }.containerBackground(Paleta.estado.fondo, for: .widget).widgetURL(URL(string: "querenserver://servidor"))
     }
 }
-struct VistaPeticiones: View {
+struct VistaPeticionesB: View {
     @Environment(\.widgetFamily) private var f
     var e: EntradaM
     var body: some View {
@@ -110,16 +110,16 @@ struct Fija: TimelineProvider {
     func getSnapshot(in c: Context, completion: @escaping (E) -> Void) { completion(E(date: Date())) }
     func getTimeline(in c: Context, completion: @escaping (Timeline<E>) -> Void) { completion(Timeline(entries: [E(date: Date())], policy: .never)) }
 }
-struct VistaPedir: View {
+struct VistaPedirB: View {
     @Environment(\.widgetFamily) private var f
     var body: some View { WPedirVista(tam: f.tam).containerBackground(Paleta.cine.fondo, for: .widget).widgetURL(URL(string: "querenserver://jellyseerr")) }
 }
 
 private let conBloqueo: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline]
 struct WPanel: Widget { var body: some WidgetConfiguration { AppIntentConfiguration(kind: "panel", intent: AjustePanel.self, provider: LineaPanel()) { VistaPanel(e: $0) }.configurationDisplayName("Panel del servidor").description("Los contenedores, con botones para reiniciar, iniciar y parar.").supportedFamilies(conBloqueo).contentMarginsDisabled() } }
-// «servidor», «pedir» y «peticiones» son los nombres de los de antes: los que ya estan puestos se convierten en los nuevos
-struct WEstado: Widget { var body: some WidgetConfiguration { StaticConfiguration(kind: "servidor", provider: LineaM(w: "servidor")) { VistaEstado(e: $0) }.configurationDisplayName("Estado del servidor").description("Si todo va bien, espacio libre, CPU y temperatura.").supportedFamilies(conBloqueo).contentMarginsDisabled() } }
-struct WPedir: Widget { var body: some WidgetConfiguration { StaticConfiguration(kind: "pedir", provider: Fija()) { _ in VistaPedir() }.configurationDisplayName("Pedir peli").description("Abre Jellyseerr para pedir una peli o una serie.").supportedFamilies([.systemSmall, .systemMedium, .systemLarge]).contentMarginsDisabled() } }
-struct WPeticiones: Widget { var body: some WidgetConfiguration { StaticConfiguration(kind: "peticiones", provider: LineaM(w: "peticiones")) { VistaPeticiones(e: $0) }.configurationDisplayName("Peticiones").description("Lo que está por aprobar, con botones.").supportedFamilies(conBloqueo).contentMarginsDisabled() } }
+// los de siempre («servidor», «pedir», «peticiones») estan en Clasicos.swift; estos llevan nombre propio
+struct WEstado: Widget { var body: some WidgetConfiguration { StaticConfiguration(kind: "estado", provider: LineaM(w: "estado")) { VistaEstado(e: $0) }.configurationDisplayName("Estado del servidor").description("Si todo va bien, espacio libre, CPU y temperatura.").supportedFamilies(conBloqueo).contentMarginsDisabled() } }
+struct WPedirB: Widget { var body: some WidgetConfiguration { StaticConfiguration(kind: "jellyseerr", provider: Fija()) { _ in VistaPedirB() }.configurationDisplayName("Pedir peli").description("Abre Jellyseerr para pedir una peli o una serie.").supportedFamilies([.systemSmall, .systemMedium, .systemLarge]).contentMarginsDisabled() } }
+struct WPeticionesB: Widget { var body: some WidgetConfiguration { StaticConfiguration(kind: "aprobar", provider: LineaM(w: "aprobar")) { VistaPeticionesB(e: $0) }.configurationDisplayName("Aprobar peticiones").description("Lo que está por aprobar, con botones.").supportedFamilies(conBloqueo).contentMarginsDisabled() } }
 
-@main struct Todos: WidgetBundle { var body: some Widget { WPanel(); WEstado(); WDescargas(); WPedir(); WPeticiones() } }
+@main struct Todos: WidgetBundle { var body: some Widget { WServidor(); WDescargas(); WPedir(); WPeticiones(); WPanel(); WEstado(); WPedirB(); WPeticionesB() } }
