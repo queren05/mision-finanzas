@@ -4,8 +4,8 @@ extends SceneTree
 ## Se copia el giro de cada hueso EN EL MUNDO respecto a su pose de reposo, y la cadera se mueve en proporción a la pierna.
 ## xvfb-run -a godot --path zombiesgd -s tools/retarget_zombie.gd     -> assets/models/zombies/zr_A_anims.res
 const SRC := "res://assets/models/zombies/zr_C.glb"
-const DST := "res://assets/models/zombies/zr_A.glb"
-const OUT := "res://assets/models/zombies/zr_A_anims.res"
+var DST := "res://assets/models/zombies/zr_A.glb"      # (o: -- dst=<glb> out=<res>)
+var OUT := "res://assets/models/zombies/zr_A_anims.res"
 const FPS := 30.0
 var done = false
 
@@ -16,6 +16,9 @@ func _key(n: String) -> String:
 func _process(_d) -> bool:
 	if done: return true
 	done = true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("dst="): DST = a.substr(4)
+		if a.begins_with("out="): OUT = a.substr(4)
 	var s: Node3D = load(SRC).instantiate(); root.add_child(s)
 	var d: Node3D = load(DST).instantiate(); root.add_child(d)
 	var sap: AnimationPlayer = s.find_child("AnimationPlayer", true, false)
@@ -47,8 +50,12 @@ func _process(_d) -> bool:
 	var tkey = {}
 	for i in n: tkey[_key(ds.get_bone_name(i))] = i
 	var sp_of = func(sk: Skeleton3D, W: Transform3D, b: int) -> Vector3: return W * sk.get_bone_global_rest(b).origin
+	var orden = []   # los padres siempre antes que los hijos
+	var cola = Array(ds.get_parentless_bones())
+	while cola.size():
+		var b: int = cola.pop_front(); orden.append(b); cola.append_array(Array(ds.get_bone_children(b)))
 	var corr = []; corr.resize(n)
-	for i in n:
+	for i in orden:
 		var si: int = src_of[i]
 		var par = ds.get_bone_parent(i)
 		var c: Basis = corr[par] if par >= 0 else Basis()
@@ -107,14 +114,14 @@ func _process(_d) -> bool:
 			var tm = min(src.length, f / FPS)
 			sap.seek(min(tm, src.length - 0.0001), true); sap.advance(0.0)
 			var world = []; world.resize(n)
-			for i in n:
+			for i in orden:
 				var si: int = src_of[i]
 				var par = ds.get_bone_parent(i)
 				var pw: Basis = world[par] if par >= 0 else Wtb
 				var w: Basis
 				if si >= 0:
 					var cur: Basis = (Ws.basis * ss.get_bone_global_pose(si).basis).orthonormalized()
-					w = (cur * s_rest[si].inverse()) * t_rest[i]
+					w = (cur * s_rest[i].inverse()) * t_rest[i]
 				else:
 					w = pw * ds.get_bone_rest(i).basis.orthonormalized()
 				world[i] = w

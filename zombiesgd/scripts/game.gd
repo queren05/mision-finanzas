@@ -620,7 +620,7 @@ func _spawn_zombie() -> bool:
 	if type == "dog": speed = 6.5 if round_n > 8 else 5.0
 	elif type == "brute": speed = 0.9
 	elif type == "bloat": speed = min(speed, 0.85)
-	make_zombie("a" if randf() < 0.5 else "c", type, pos, hp, speed)
+	make_zombie(("r" if randf() < (0.65 if speed >= 1.6 else 0.12) else ("a" if randf() < 0.55 else "c")), type, pos, hp, speed)
 	return true
 
 ## crea un enemigo en el servidor y avisa a los demás

@@ -2,13 +2,15 @@ extends Node
 ## Modelos de enemigos (Sketchfab + animaciones de Mixamo): se escalan a la altura real y se varía el tono.
 ## Tipos: zombi normal, perro infernal, Bruto (jefe enorme) e Hinchado (revienta al morir).
 
-const KINDS := { "a": "res://assets/models/zombies/zr_A.glb", "c": "res://assets/models/zombies/zr_C.glb", "dog": "res://assets/models/zombies/hound/scene.gltf" }
+## Los infectados son propios (tools/arte): comparten esqueleto y animaciones (bichos_anims.res).
+const B := "res://assets/models/bichos/"
+const KINDS := { "a": B + "pescador.glb", "c": B + "marinero.glb", "r": B + "corredor.glb", "brute": B + "bruto.glb", "bloat": B + "hinchado.glb", "dog": "res://assets/models/zombies/hound/scene.gltf" }
 # altura de cada tipo (m) y tinte
 const TYPES := {
 	"normal": { "height": 1.82 },
 	"dog": { "height": 1.05 },
-	"brute": { "height": 2.55, "tint": Color(0.85, 0.45, 0.4) },
-	"bloat": { "height": 1.95, "tint": Color(0.6, 0.85, 0.35), "fat": 1.35 },
+	"brute": { "height": 2.55, "kind": "brute" },
+	"bloat": { "height": 1.95, "kind": "bloat" },
 }
 var scenes = {}
 var zlod = 1.0   # <1: los zombis pasan antes a su malla simplificada
@@ -22,7 +24,7 @@ func _ready() -> void:
 		var n: Node = scenes[k].instantiate()
 		var ap: AnimationPlayer = n.find_child("AnimationPlayer", true, false)
 		# animaciones readaptadas a este esqueleto (tools/retarget_zombie.gd): las que traía dejaban las piernas abiertas y patinando
-		var fixed = KINDS[k].get_basename() + "_anims.res"
+		var fixed = B + "bichos_anims.res" if k != "dog" else ""
 		if ap and ResourceLoader.exists(fixed) and not OS.get_cmdline_user_args().has("oldanims"):
 			var src: AnimationLibrary = load(fixed)
 			var lib: AnimationLibrary = ap.get_animation_library("")
@@ -35,13 +37,14 @@ func _ready() -> void:
 		n.free()
 
 func make(kind: String, type := "normal") -> Node3D:
-	var n: Node3D = scenes[kind].instantiate()
 	var t: Dictionary = TYPES.get(type, TYPES.normal)
+	if t.has("kind"): kind = t.kind
+	var n: Node3D = scenes[kind].instantiate()
 	var h = _height(n)
 	# (el reposo de zr_A es agachado y con las piernas abiertas: erguido con las animaciones nuevas salía un 7 % más alto que su cuerpo de colisión)
-	n.scale = Vector3.ONE * (float(t.height) / max(0.01, h)) * (0.93 if kind == "a" and not OS.get_cmdline_user_args().has("oldanims") else 1.0)
+	n.scale = Vector3.ONE * (float(t.height) / max(0.01, h)) 
 	if t.has("fat"): n.scale.x *= float(t.fat); n.scale.z *= float(t.fat)
-	var tint = Color.from_hsv(0.25 + randf_range(-0.04, 0.04), randf_range(0.0, 0.12), randf_range(0.8, 1.0)) if kind != "dog" else Color(1, 1, 1)
+	var tint = Color.from_hsv(0.25 + randf_range(-0.04, 0.04), randf_range(0.0, 0.10), randf_range(0.82, 1.0)) if kind != "dog" else Color(1, 1, 1)
 	if t.has("tint"): tint = t.tint
 	for m in n.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = m
@@ -52,7 +55,9 @@ func make(kind: String, type := "normal") -> Node3D:
 			var src = mi.get_active_material(si)
 			if src is StandardMaterial3D:
 				var mat: StandardMaterial3D = src.duplicate(); mat.albedo_color = mat.albedo_color * tint
-				mat.metallic = 0.0; mat.roughness = max(mat.roughness, 0.75)   # piel y ropa: nada de brillos
+				if kind == "dog": mat.metallic = 0.0; mat.roughness = max(mat.roughness, 0.75)
+				else:   # mojados: el caparazón y el hule brillan; el rojo de la textura trae la oclusión
+					mat.ao_enabled = true; mat.ao_texture = mat.roughness_texture; mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED; mat.vertex_color_use_as_albedo = false
 				if type == "dog": mat.rim_enabled = true; mat.rim = 0.4
 				mi.set_surface_override_material(si, mat)
 	return n
