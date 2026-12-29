@@ -70,7 +70,9 @@ struct YearState: Codable, Hashable {
     var meals: [Comida] = []
     /// comidas de fuera ya recogidas (y su versión)
     var recogidas: [String: Int] = [:]
-    var body = Cuerpo()
+    var body = Cuerpo() { didSet { food.aim = body.aim } }
+    /// el peso de cada día que te has pesado
+    var weights: [String: Double] = [:]
     var start: String = Day.today
     var notify: Bool = true
     /// minutos desde las 00:00
@@ -85,7 +87,7 @@ struct YearState: Codable, Hashable {
         let c = try d.container(keyedBy: CodingKeys.self), x = YearState()
         func v<T: Decodable>(_ k: CodingKeys, _ def: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? def }
         metas = v(.metas, x.metas); marks = v(.marks, [:]); times = v(.times, [:]); pills = v(.pills, x.pills); wins = v(.wins, []); workouts = v(.workouts, [])
-        healthDays = v(.healthDays, []); money = v(.money, x.money); food = v(.food, x.food); meals = v(.meals, []); recogidas = v(.recogidas, [:]); body = v(.body, x.body); start = v(.start, x.start)
+        healthDays = v(.healthDays, []); money = v(.money, x.money); food = v(.food, x.food); meals = v(.meals, []); recogidas = v(.recogidas, [:]); body = v(.body, x.body); weights = v(.weights, [:]); start = v(.start, x.start)
         notify = v(.notify, true); hour = v(.hour, x.hour); weight = v(.weight, x.weight); seen = v(.seen, []); health = v(.health, false)
     }
 

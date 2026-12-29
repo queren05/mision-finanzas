@@ -28,6 +28,13 @@ struct Recipe: Identifiable, Hashable {
     }
 }
 
+extension Recipe {
+    /// lo que lleva de verdad, mirando los ingredientes (las etiquetas son solo el tipo de plato)
+    var lleva: Set<String> { Recipes.contiene[id] ?? Set(tags) }
+    /// raciones para ti: una comida es más o menos un tercio del día
+    func portion(_ t: Macros) -> Double { min(max((t.kcal * 0.33 / Double(max(kcal, 1)) * 4).rounded() / 4, 0.75), 1.75) }
+}
+
 struct FoodState: Codable, Hashable {
     var liked: [String] = []
     var disliked: [String] = []
@@ -40,15 +47,22 @@ struct FoodState: Codable, Hashable {
     var menu: [String: [String]] = [:]
     var bought: [String] = []
     var people: Int = 1
+    /// "", pescetariana, vegetariana, vegana
+    var diet: String = ""
+    /// lo mismo que en el perfil, para ordenar los platos
+    var aim: String = ""
 
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         func v<T: Decodable>(_ k: CodingKeys, _ def: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? def }
-        liked = v(.liked, []); disliked = v(.disliked, []); saved = v(.saved, []); maybe = v(.maybe, []); never = v(.never, []); menu = v(.menu, [:]); bought = v(.bought, []); people = v(.people, 1)
+        liked = v(.liked, []); disliked = v(.disliked, []); saved = v(.saved, []); maybe = v(.maybe, []); never = v(.never, []); menu = v(.menu, [:]); bought = v(.bought, []); people = v(.people, 1); diet = v(.diet, ""); aim = v(.aim, "")
     }
 
-    func allowed(_ r: Recipe) -> Bool { !r.tags.contains { never.contains($0) } }
+    func allowed(_ r: Recipe) -> Bool {
+        let l = r.lleva, out: Set<String> = diet == "vegana" ? ["pollo", "cerdo", "ternera", "pescado", "marisco", "huevo", "lacteo"] : diet == "vegetariana" ? ["pollo", "cerdo", "ternera", "pescado", "marisco"] : diet == "pescetariana" ? ["pollo", "cerdo", "ternera"] : []
+        return l.isDisjoint(with: out) && !never.contains(where: l.contains)
+    }
 
     /// lo que te tira cada etiqueta, de -1 a 1, según lo que has ido eligiendo
     private var taste: [String: Double] {
@@ -71,6 +85,9 @@ struct FoodState: Codable, Hashable {
             v -= Double(r.minutes) * 0.014
             v -= Double(r.items.count) * 0.06
             if r.breakfast { v -= 0.35 }
+            // proteína por caloría si quieres perder; más energía si quieres ganar
+            let dense = Double(r.protein) * 4 / Double(max(r.kcal, 1))
+            if aim == "perder" || aim == "recomponer" { v += (dense - 0.25) * 3 + Double(r.filling - 2) * 0.12 - Double(r.kcal - 500) / 1000 } else if aim == "ganar" { v += (dense - 0.25) * 2 + Double(r.kcal - 500) / 500 }
             out[r.id] = v
         }
         return out
@@ -176,15 +193,42 @@ struct FoodState: Codable, Hashable {
 enum Recipes {
     static func by(_ id: String) -> Recipe? { index[id] }
     private static let index = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+    fileprivate static let contiene: [String: Set<String>] = {
+        let words: [(String, [String])] = [
+            ("pollo", ["pollo", "pavo"]), ("cerdo", ["jamon", "bacon", "chorizo", "lomo", "cerdo", "panceta", "fuet", "mixta"]), ("ternera", ["ternera", "carne picada"]), ("pescado", ["atun", "salmon", "merluza", "bacalao", "sardina", "caballa", "pescado", "anchoa"]),
+            ("marisco", ["gamba", "mejillon", "calamar", "langostino", "marisco"]), ("huevo", ["huevo", "ensaladilla", "mayonesa"]), ("lacteo", ["queso", "leche", "yogur", "mozzarella", "nata", "parmesano", "mantequilla", "feta", "requeson", "pure de patata en copos"]),
+            ("gluten", ["pan ", "pasta", "macarron", "espagueti", "tortilla de trigo", "harina", "cuscus", "fideos", "avena", "salsa de soja", "galleta", "pizza", "noodles"]), ("legumbre", ["lenteja", "garbanzo", "alubia", "judias blancas", "tofu", "soja", "guisante", "hummus"]),
+            ("frutos secos", ["cacahuete", "nuez", "nueces", "almendra", "anacardo", "pesto", "avellana", "frutos secos"]), ("setas", ["champi", "seta"]), ("picante", ["guindilla", "chile", "cayena"])]
+        return Dictionary(uniqueKeysWithValues: all.map { r in
+            var out = Set(r.tags)
+            for i in r.items {
+                let n = i.0.folding(options: .diacriticInsensitive, locale: nil).lowercased() + " "
+                // «leche de coco» y las bebidas vegetales no son lácteos
+                for (t, l) in words where l.contains(where: n.contains) && !(t == "lacteo" && (n.contains("coco") || n.contains("soja") || n.contains("vegetal") || n.contains("cacahuete"))) { out.insert(t) }
+            }
+            return (r.id, out)
+        })
+    }()
     /// lo que se puede marcar como «no como»
     static let never: [(tag: String, name: String)] = [("pescado", "Pescado"), ("marisco", "Marisco"), ("cerdo", "Cerdo"), ("ternera", "Ternera"), ("pollo", "Pollo y pavo"), ("huevo", "Huevo"), ("lacteo", "Lácteos"), ("gluten", "Gluten"), ("legumbre", "Legumbre"), ("frutos secos", "Frutos secos"), ("picante", "Picante"), ("setas", "Setas")]
 
     // la primera etiqueta es el tipo de plato (para variar)
-    static let all: [Recipe] = diario + otras
+    static let all: [Recipe] = diario + otras + sinCarne
     /// ya no se proponen (demasiado elaboradas o raras), salvo que te gusten
     static let retired: Set<String> = ["alubias-pavo", "hummus-plato", "calabacin-relleno", "bacalao-garbanzos", "tofu-wok", "quinoa", "shakshuka", "chili", "burrito-cerdo", "poke-atun", "crema-calabacin", "sardinas-tostada", "pasta-pesto"]
     /// las que se enseñan
     static func shown(_ f: FoodState) -> [Recipe] { all.filter { f.allowed($0) && (!retired.contains($0.id) || f.liked.contains($0.id)) } }
+    /// para quien no come carne (sin huevo ni leche)
+    private static let sinCarne: [Recipe] = [
+        r("tofu-salteado", "Tofu salteado con arroz y brócoli", "🥦", 20, 2.0, 540, 29, 3, "tofu arroz verdura", "Tofu firme:180:g,Arroz:70:g,Brócoli:150:g,Ajo:1:ud,Salsa de soja:15:ml", "Cuece el arroz 15 minutos.|Seca el tofu, córtalo en dados y dóralo a fuego fuerte.|Añade el brócoli y el ajo cinco minutos.|Echa la soja y sirve con el arroz."),
+        r("bolonesa-soja", "Pasta con boloñesa de soja", "🍝", 25, 1.3, 560, 36, 3, "pasta legumbre", "Pasta:80:g,Soja texturizada:40:g,Tomate triturado:150:g,Cebolla:0.5:ud,Ajo:1:ud", "Remoja la soja 10 minutos en agua caliente y escúrrela.|Sofríe la cebolla y el ajo, añade la soja y dórala.|Echa el tomate, 10 minutos a fuego medio.|Mezcla con la pasta cocida."),
+        r("curry-garbanzos", "Curry de garbanzos con arroz", "🍛", 20, 1.4, 570, 19, 3, "legumbre arroz picante", "Garbanzos cocidos:200:g,Arroz:60:g,Tomate triturado:120:g,Leche de coco:60:ml,Cebolla:0.5:ud", "Cuece el arroz.|Sofríe la cebolla con una cucharadita de curry.|Añade tomate, garbanzos y leche de coco, 10 minutos.|Sirve con el arroz."),
+        r("lentejas-arroz", "Ensalada de lentejas y arroz", "🥗", 10, 1.1, 480, 22, 3, "legumbre arroz fria rapida", "Lentejas cocidas:200:g,Arroz cocido:120:g,Tomate:1:ud,Pimiento verde:0.5:ud,Cebolla:0.25:ud", "Escurre y enjuaga las lentejas.|Pica la verdura pequeña.|Mezcla con el arroz y aliña con aceite, vinagre y sal."),
+        r("revuelto-tofu", "Revuelto de tofu con tostadas", "🍞", 12, 1.6, 420, 28, 3, "tofu rapida", "Tofu firme:180:g,Pan integral:60:g,Tomate:1:ud,Ajo:1:ud", "Desmenuza el tofu con un tenedor.|Dóralo con el ajo, sal y una pizca de cúrcuma.|Añade el tomate picado dos minutos.|Sirve sobre el pan tostado."),
+        r("fajitas-alubias", "Fajitas de alubias", "🌯", 15, 1.5, 520, 21, 3, "legumbre verdura rapida", "Tortilla de trigo:2:ud,Alubias rojas cocidas:180:g,Pimiento rojo:0.5:ud,Cebolla:0.5:ud,Aguacate:0.25:ud", "Saltea la cebolla y el pimiento en tiras.|Añade las alubias y aplasta la mitad.|Calienta las tortillas y rellena con el aguacate."),
+        r("soja-verduras", "Soja salteada con verduras y patata", "🥔", 25, 1.3, 460, 33, 3, "legumbre patata verdura", "Soja texturizada:50:g,Patata:200:g,Calabacín:0.5:ud,Zanahoria:1:ud,Ajo:1:ud", "Remoja la soja 10 minutos y escúrrela bien.|Cuece la patata en dados.|Dora la soja con el ajo y añade la verdura.|Junta todo y rectifica de sal."),
+        r("avena-soja", "Avena con bebida de soja y plátano", "🥣", 6, 0.8, 430, 19, 3, "desayuno avena rapida", "Avena:60:g,Bebida de soja:300:ml,Plátano:0.5:ud,Crema de cacahuete:10:g", "Calienta la avena con la bebida de soja cinco minutos.|Pon encima el plátano y la crema de cacahuete."),
+    ]
     // comida de todos los días; kcal, proteína y precio, sumando los ingredientes
     private static let diario: [Recipe] = [
         r("arroz-pollo", "Arroz con pollo", "🍗", 20, 1.4, 530, 40, 3, "pollo arroz", "Pechuga de pollo:150:g,Arroz:75:g,Ajo:1:ud", "Cuece el arroz 15 minutos.|Corta el pollo en trozos y dóralo con el ajo, sal y pimienta.|Mézclalo todo."),

@@ -11,10 +11,13 @@ struct Exercise: Codable, Hashable, Identifiable {
     var kg: Double = 0
     var minutes: Double = 0
     var km: Double = 0
+    /// cada serie, si lo has hecho con la rutina
+    var series: [Serie]? = nil
     var cardio: Bool { minutes > 0 || km > 0 }
-    var volume: Double { Double(max(sets, 1) * reps) * kg }
+    var volume: Double { series.map { $0.reduce(0) { $0 + $1.kg * Double($1.reps) } } ?? Double(max(sets, 1) * reps) * kg }
     /// lo que levantarías a una repetición (Epley)
-    var best: Double { kg > 0 && reps > 0 ? kg * (1 + Double(min(reps, 15)) / 30) : 0 }
+    var best: Double { series?.map { Self.una($0.kg, $0.reps) }.max() ?? Self.una(kg, reps) }
+    private static func una(_ kg: Double, _ reps: Int) -> Double { kg > 0 && reps > 0 ? kg * (1 + Double(min(reps, 15)) / 30) : 0 }
 }
 
 struct Workout: Codable, Hashable, Identifiable {
@@ -29,16 +32,17 @@ struct Workout: Codable, Hashable, Identifiable {
 
 enum GymParser {
     /// nombre, grupo, gasto (MET, solo cardio) y cómo se puede escribir
-    static let known: [(name: String, muscle: String, met: Double, words: [String])] = [
+    static let known: [(name: String, muscle: String, met: Double, words: [String])] = basic + Ejercicios.all.filter { !$0.words.isEmpty }.map { (name: $0.name, muscle: $0.main[0].name, met: 0, words: $0.words) }
+    private static let basic: [(name: String, muscle: String, met: Double, words: [String])] = [
         ("Press banca", "Pecho", 0, ["press banca", "press de banca", "banca", "bench"]),
         ("Press inclinado", "Pecho", 0, ["press inclinado", "banca inclinad", "inclinado"]),
-        ("Aperturas", "Pecho", 0, ["aperturas", "apertura", "contractora", "pec deck", "cruces"]),
+        ("Aperturas", "Pecho", 0, ["aperturas", "apertura"]),
         ("Press de pecho en máquina", "Pecho", 0, ["maquina de pecho", "press de pecho", "press pecho", "chest press"]),
         ("Flexiones", "Pecho", 0, ["flexiones"]),
         ("Fondos", "Tríceps", 0, ["fondos", "dips"]),
         ("Dominadas", "Espalda", 0, ["dominadas", "dominada"]),
         ("Jalón al pecho", "Espalda", 0, ["jalon", "jalones", "polea al pecho", "lat pulldown"]),
-        ("Remo", "Espalda", 0, ["remo con barra", "remo con mancuerna", "remo en polea", "remo en maquina", "remo gironda", "remo bajo", "remo"]),
+        ("Remo", "Espalda", 0, ["remo con barra", "remo en maquina", "remo"]),
         ("Peso muerto", "Espalda y piernas", 0, ["peso muerto", "deadlift"]),
         ("Peso muerto rumano", "Femoral", 0, ["peso muerto rumano", "rumano"]),
         ("Press militar", "Hombro", 0, ["press militar", "press de hombro", "press hombro", "militar"]),

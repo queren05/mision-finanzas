@@ -1,7 +1,7 @@
 import SwiftUI
 import Charts
 
-/// Gimnasio: lo cuentas con tus palabras y se apunta solo
+/// Gimnasio: qué has trabajado, qué toca hoy y la rutina; también se puede apuntar escribiendo
 struct GymView: View {
     @Environment(Store.self) private var store
     @State private var text = ""
@@ -10,16 +10,32 @@ struct GymView: View {
     /// el que se está corrigiendo: no se toca hasta guardar
     @State private var fixing: Workout? = nil
     @FocusState private var typing: Bool
+    @State private var path: [GymRuta] = []
+    @State private var training = false
+    @State private var writing = false
+    @State private var perfil = false
+    @State private var run = Entreno.shared
 
     var body: some View {
         let list = store.s.year.workouts.sorted { $0.date > $1.date }
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 16) {
-                    writer
+                    if let s = run.now { enMarcha(s) }
+                    if !store.s.year.body.gym { personalizar }
+                    toca(list)
+                    cuerpo(list)
+                    let tips = store.s.year.gymTips(Day.today)
+                    if !tips.isEmpty { ConsejosDia(l: tips, color: gymColor) }
+                    PreguntaBoton(ideas: ["¿Estoy progresando?", "Revísame la semana", "¿Cómo subo más en press banca?", "¿Qué como antes y después de entrenar?"], color: gymColor)
+                    HStack(spacing: 12) {
+                        NavigationLink(value: GymRuta.biblioteca) { acceso("Ejercicios", "books.vertical.fill") }
+                        Button { Haptic.tap(); withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { writing.toggle() }; if writing { typing = true } } label: { acceso("Apuntar", "square.and.pencil") }
+                    }
+                    .buttonStyle(PressableStyle(scale: 0.97))
+                    if writing || fixing != nil { writer }
                     if !list.isEmpty { summary(list); progress(list) }
                     ForEach(list.prefix(30)) { w in card(w, list) }
-                    if list.isEmpty { EmptyCard(icon: "dumbbell.fill", title: "Cuéntame tu primer entreno", text: "") }
                     Color.clear.frame(height: 24)
                 }
                 .frame(maxWidth: 700).frame(maxWidth: .infinity)
@@ -28,12 +44,115 @@ struct GymView: View {
             .scrollDismissesKeyboard(.interactively)
             .appBackground()
             .navigationTitle("Gimnasio")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { SettingsButton() } }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button { Haptic.tap(); perfil = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Mi plan") }
+                ToolbarItem(placement: .topBarTrailing) { SettingsButton() }
+            }
+            .sheet(isPresented: $perfil) { PerfilView(parte: .entrenar) }
+            .navigationDestination(for: GymRuta.self) { r in
+                switch r {
+                case .zonas(let z): ZonasView(picked: Set(z))
+                case .rutina(let z): RutinaView(zonas: z, start: empezar)
+                case .dia(let i): let w = store.s.year.body.week; if w.indices.contains(i) { RutinaView(zonas: w[i].zones, start: empezar, title: w[i].name, first: i) }
+                case .ejercicio(let n): if let e = Ejercicios.by(n) { EjercicioView(e: e) }
+                case .biblioteca: Biblioteca()
+                }
+            }
+            .fullScreenCover(isPresented: $training) { SesionView() }
             .confirmationDialog("¿Seguro que quieres eliminar este entreno?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible, presenting: pending) { w in
                 Button("Eliminar", role: .destructive) { if fixing?.id == w.id { fixing = nil; text = "" }; withAnimation { store.s.year.workouts.removeAll { $0.id == w.id } } }
             }
-            .onAppear { if ProcessInfo.processInfo.arguments.contains("-entreno") { text = "Press banca 4x10 con 45 kg, jalón al pecho 3x12 con 50 y 20 min de cinta" } }
+            .onAppear {
+                let a = ProcessInfo.processInfo.arguments
+                if a.contains("-entreno") { writing = true; text = "Press banca 4x10 con 45 kg, jalón al pecho 3x12 con 50 y 20 min de cinta" }
+                if a.contains("-zonas") { path = [.zonas([.pecho, .triceps])] }
+                if a.contains("-rutina") { path = [.rutina([.pecho, .triceps])] }
+                if a.contains("-perfil") { perfil = true }
+                if a.contains("-ejercicio") { path = [.ejercicio("Press banca")] }
+                if a.contains("-sesion") {
+                    var s = EnCurso(Rutina.hacer([.pecho, .triceps], minutos: 45, sitio: "gimnasio", antes: store.s.year.workouts), start: Date().addingTimeInterval(-750))
+                    s.blocks[0].filas[0].done = true; s.blocks[0].filas[1].done = true; s.restEnd = Date().addingTimeInterval(75); run.now = s; training = true
+                }
+            }
         }
+    }
+
+    private func empezar(_ l: [Tarea]) { run.stopRest(); run.now = EnCurso(l, start: Date()); Haptic.success(); path = []; training = true }
+
+    private func enMarcha(_ s: EnCurso) -> some View {
+        Button { Haptic.tap(); training = true } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "figure.strengthtraining.traditional").font(.title2.weight(.bold))
+                VStack(alignment: .leading, spacing: 1) { Text("Entreno en marcha").font(.headline); Text("\(s.done) de \(s.total) series").font(.subheadline).opacity(0.7) }
+                Spacer(); Text("Seguir").font(.headline); Image(systemName: "chevron.right").font(.subheadline.weight(.bold))
+            }
+            .foregroundStyle(.black).padding(16).background(gymColor, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(PressableStyle(scale: 0.98))
+    }
+
+    /// el cuerpo con lo trabajado en los últimos siete días, frente a lo que te conviene
+    private func cuerpo(_ l: [Workout]) -> some View {
+        let sets = Ejercicios.series(l.filter { $0.date > Day.add(Day.today, days: -7) && $0.date <= Day.today }), b = store.s.year.body
+        return VStack(alignment: .leading, spacing: 16) {
+            Text("Últimos 7 días").font(.headline)
+            CuerpoDoble(color: { Calor.color(sets[$0] ?? 0, full: b.sets($0.zona)) }, height: 270) { m in Haptic.select(); path = [.zonas([m.zona])] }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)], spacing: 12) {
+                ForEach(Musculo.zonas) { z in
+                    let n = sets[z] ?? 0, t = b.sets(z)
+                    VStack(spacing: 5) {
+                        HStack(spacing: 4) { Text(z.name).fontWeight(.semibold); if b.focus.contains(z) { Image(systemName: "star.fill").font(.caption2).foregroundStyle(gymColor) }; Spacer(minLength: 0); Text("\(Int(n.rounded())) / \(Int(t))").foregroundStyle(.secondary).monospacedDigit() }.font(.caption).lineLimit(1)
+                        GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(Color.primary.opacity(0.1)); if n > 0 { Capsule().fill(gymColor).frame(width: max(6, g.size.width * min(1, n / t))) } } }.frame(height: 6)
+                    }
+                    .accessibilityElement(children: .ignore).accessibilityLabel("\(z.name), \(Int(n.rounded())) de \(Int(t)) series")
+                }
+            }
+        }
+        .card()
+    }
+
+    /// tu semana y lo que toca hoy
+    private func toca(_ l: [Workout]) -> some View {
+        let b = store.s.year.body, plan = b.week, g = store.s.year.gymWeek(Day.today)
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 6) {
+                ForEach(plan.indices, id: \.self) { i in
+                    let on = i == g.next
+                    NavigationLink(value: GymRuta.dia(i)) {
+                        VStack(spacing: 6) {
+                            Image(systemName: g.done[i] ? "checkmark.circle.fill" : on ? "play.circle.fill" : "circle").font(.title2).foregroundStyle(g.done[i] ? Color.income : on ? gymColor : Color.secondary.opacity(0.5))
+                            Text(plan[i].name == "Cuerpo entero" ? "Entero" : plan[i].name).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(on ? Color.primary : Color.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PressableStyle()).accessibilityLabel("Día \(i + 1), \(plan[i].name)\(g.done[i] ? ", hecho" : "")")
+                }
+            }
+            if let i = g.next {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l.contains { $0.date == Day.today } ? "Lo siguiente" : "Hoy te toca").font(.subheadline).foregroundStyle(.secondary)
+                    Text(plan[i].name).font(.system(.title2, design: .rounded, weight: .bold))
+                    Text(lista(plan[i].zones.enumerated().map { $0.offset == 0 ? $0.element.name : $0.element.name.lowercased() })).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                NavigationLink(value: GymRuta.dia(i)) { GymBoton(text: "Ver la rutina") }.buttonStyle(PressableStyle())
+            } else { Text("Semana completa").font(.system(.title2, design: .rounded, weight: .bold)) }
+            NavigationLink(value: GymRuta.zonas([])) { Text("Elegir otras zonas").font(.headline).foregroundStyle(gymColor).frame(maxWidth: .infinity).padding(.vertical, 4) }
+        }
+        .card()
+    }
+    private var personalizar: some View {
+        Button { Haptic.tap(); perfil = true } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "figure.stand").font(.title2.weight(.bold)).foregroundStyle(.black).frame(width: 48, height: 48).background(gymColor, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) { Text("Hacer mi plan").font(.headline); Text("Objetivo, experiencia, días y material").font(.subheadline).foregroundStyle(.secondary) }
+                Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(Color.primary).card()
+        }
+        .buttonStyle(PressableStyle(scale: 0.98))
+    }
+    private func acceso(_ t: String, _ i: String) -> some View {
+        HStack(spacing: 10) { Image(systemName: i).foregroundStyle(gymColor); Text(t).font(.headline).foregroundStyle(Color.primary); Spacer(minLength: 0) }.card()
     }
 
     private var parsed: Workout { GymParser.parse(text, date: Day.str(date), weight: store.s.year.weight) }
@@ -60,7 +179,7 @@ struct GymView: View {
                 Button {
                     typing = false
                     if let f = fixing { var x = w; x.id = f.id; store.replace(x); fixing = nil } else { store.add(w) }
-                    text = ""; date = Date()
+                    text = ""; date = Date(); withAnimation { writing = false }
                 } label: { Text("Guardar").font(.headline).foregroundStyle(.black).padding(.horizontal, 26).padding(.vertical, 12).background(Color(hex: "#8cc2ff"), in: Capsule()) }
                     .buttonStyle(PressableStyle()).disabled(empty).opacity(empty ? 0.4 : 1)
             }
@@ -128,6 +247,8 @@ struct GymView: View {
             }
             if w.items.isEmpty { Text(w.text).font(.subheadline).foregroundStyle(.secondary) }
             ForEach(w.items) { e in ExerciseRow(e: e, change: l.change(e, before: w)) }
+            let work = Ejercicios.series([w])
+            if !work.isEmpty { CuerpoDoble(color: { Calor.color(work[$0] ?? 0, full: 6) }, height: 120) }
         }
         .card()
     }
@@ -159,9 +280,10 @@ struct ExerciseRow: View {
 }
 
 /// cómo sube un ejercicio (kilos estimados a una repetición)
-private struct LiftCard: View {
+struct LiftCard: View {
     var name: String
     var values: [Double]
+    var wide = false
     var body: some View {
         let first = values.first ?? 0, last = values.last ?? 0
         let pct = first > 0 ? Int(((last / first - 1) * 100).rounded()) : 0
@@ -171,7 +293,7 @@ private struct LiftCard: View {
             Text("\(pct >= 0 ? "+" : "")\(pct) %").font(.caption.weight(.bold)).foregroundStyle(pct >= 0 ? Color.income : Color.secondary)
             chart
         }
-        .padding(14).frame(width: 160, alignment: .leading)
+        .padding(14).frame(width: wide ? nil : 160, alignment: .leading).frame(maxWidth: wide ? .infinity : nil, alignment: .leading)
         .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
     private var chart: some View {

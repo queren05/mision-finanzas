@@ -241,7 +241,7 @@ extension Store {
             let d = await Health.workoutDays(since: Day.add(Day.today, days: -60))
             let all = Array(Set(s.year.healthDays + d)).sorted()
             if all != s.year.healthDays { s.year.healthDays = all }
-            if let kg = await Health.last(.bodyMass, .gramUnit(with: .kilo)), kg > 30, abs(kg - s.year.weight) > 0.05 { s.year.weight = (kg * 10).rounded() / 10 }
+            if let kg = await Health.last(.bodyMass, .gramUnit(with: .kilo)), kg > 30, abs(kg - s.year.weight) > 0.05 { s.year.weigh((kg * 10).rounded() / 10, Day.today) }
         }
     }
 

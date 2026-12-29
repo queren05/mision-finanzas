@@ -305,48 +305,43 @@ enum Alimentos {
     }
 }
 
-// MARK: - Cuánto necesitas
-
-struct Cuerpo: Codable, Hashable {
-    var height: Double = 175
-    var born: Int = 2000
-    /// h, m
-    var sex: String = "h"
-    /// perder, mantener, ganar
-    var aim: String = "mantener"
-    var ready: Bool = false
-
-    /// Mifflin-St Jeor con actividad ligera (los entrenos se suman aparte)
-    func target(weight w: Double, year: Int) -> Macros {
-        let rest = 10 * w + 6.25 * height - 5 * Double(year - born) + (sex == "h" ? 5 : -161)
-        var k = rest * 1.45
-        // cambios suaves: ni muy por debajo ni por encima, y nunca menos de lo que gastas en reposo
-        if aim == "perder" { k = max(rest, k * 0.85) } else if aim == "ganar" { k *= 1.1 }
-        k = (k / 10).rounded() * 10
-        let p = (w * (aim == "mantener" ? 1.5 : 1.8)).rounded(), f = (k * 0.3 / 9).rounded()
-        return Macros(kcal: k, prot: p, carb: ((k - p * 4 - f * 9) / 4).rounded(), fat: f, fiber: 28)
-    }
-}
+// MARK: - Consejos
 
 enum Consejos {
-    /// lo más útil de ese día (o de los últimos), en una o dos frases cada uno
-    static func day(_ meals: [Comida], target t: Macros, closed: Bool) -> [(icon: String, text: String)] {
+    /// lo más útil de ese día según lo que buscas y lo que comes
+    static func day(_ meals: [Comida], target t: Macros, closed: Bool, body b: Cuerpo = Cuerpo(), diet: String = "", never: [String] = []) -> [(icon: String, text: String)] {
         guard !meals.isEmpty else { return [] }
-        let m = meals.reduce(Macros()) { $0 + $1.total }, items = meals.flatMap(\.items)
-        func kind(_ k: String...) -> [Bocado] { items.filter { b in Alimentos.by(b.name).map { k.contains($0.kind) } ?? false } }
+        let m = meals.reduce(Macros()) { $0 + $1.total }, items = meals.flatMap(\.items), lose = b.aim == "perder" || b.aim == "recomponer", gain = b.aim == "ganar"
+        func kind(_ k: String...) -> [Bocado] { items.filter { b in (Alimentos.by(b.name) ?? Alimentos.find(Alimentos.plain(b.name))?.food).map { k.contains($0.kind) } ?? false } }
         var out: [(String, String)] = []
-        let veg = kind("verdura", "fruta").reduce(0) { $0 + $1.grams }
+        let veg = kind("verdura", "fruta").reduce(0) { $0 + $1.grams }, left = t.kcal - m.kcal
+        if closed && m.kcal < t.kcal * 0.6 { out.append(("exclamationmark.circle.fill", "Muy poca comida para lo que gastas. Si no es que falta algo por apuntar, come más: quedarse tan corto cuesta músculo y suele acabar en atracón.")) }
         if m.prot < t.prot * (closed ? 0.8 : 0.4) && (closed || meals.count >= 2) {
-            out.append(("fish.fill", "Vas corto de proteína: te faltan unos \(Int(t.prot - m.prot)) g. Un yogur de proteínas, dos huevos o una lata de atún ayudan mucho."))
+            let g = Int(t.prot - m.prot)
+            let ideas = proteina(diet, never)
+            out.append(("fish.fill", "Te faltan unos \(g) g de proteína\(lose ? ", lo que protege el músculo mientras pierdes grasa" : gain ? ", y sin ella el músculo no crece" : ""). \(ideas)"))
         }
-        if veg < 200 && meals.count >= 2 { out.append(("carrot.fill", "Poca verdura y fruta hoy. Añade una ensalada a la cena o una pieza de fruta de postre: sacia y casi no suma.")) }
+        if gain && !closed && meals.count >= 3 && left > t.kcal * 0.35 { out.append(("plus.circle.fill", "Te quedan \(Int((left / 50).rounded() * 50)) kcal para ganar peso. Lo más fácil: \(diet == "vegana" ? "frutos secos, pan con crema de cacahuete o un batido con avena" : "leche, frutos secos, arroz de más o un batido con avena").")) }
+        if gain && closed && left > 250 && m.kcal >= t.kcal * 0.6 { out.append(("plus.circle.fill", "Te has quedado \(Int((left / 10).rounded() * 10)) kcal corto. Para ganar músculo hace falta llegar casi todos los días.")) }
+        if lose && closed && left < -250 { out.append(("scalemass.fill", "Hoy te has pasado unas \(Int((-left / 10).rounded() * 10)) kcal. No lo compenses pasando hambre mañana: vuelve a lo tuyo y la semana sale igual.")) }
+        if veg < 200 && meals.count >= 2 { out.append(("carrot.fill", lose ? "Poca verdura y fruta hoy. Media bandeja de verdura en la cena llena mucho por muy pocas calorías." : "Poca verdura y fruta hoy. Añade una ensalada a la cena o una pieza de fruta de postre.")) }
         let sweet = kind("dulce", "ultra").reduce(0) { $0 + $1.macros.kcal }
-        if sweet > 350 { out.append(("cube.fill", "Unas \(Int((sweet / 10).rounded() * 10)) kcal han sido dulces, refrescos o bolsas. Cambiar solo la bebida por una sin azúcar ya se nota.")) }
-        if !kind("alcohol").isEmpty { out.append(("wineglass.fill", "El alcohol suma sin saciar. Alternar con agua te lo deja en la mitad.")) }
+        if sweet > t.kcal * 0.15 { out.append(("cube.fill", "El \(Int(sweet / max(m.kcal, 1) * 100)) % de lo que has comido han sido dulces, refrescos o bolsas. \(lose ? "Cambiar la bebida por una sin azúcar es lo que menos cuesta." : "Deja sitio para comida que alimente más.")")) }
+        if !kind("alcohol").isEmpty { out.append(("wineglass.fill", b.pregnant ? "En el embarazo y la lactancia, lo seguro es no beber alcohol." : gain || b.gym ? "El alcohol frena la recuperación del músculo y suma sin saciar." : "El alcohol suma sin saciar. Alternar con agua te lo deja en la mitad.")) }
+        if closed && b.carbs != "menos" && m.fat > t.fat * 1.35 { out.append(("drop.fill", "La grasa se ha ido a \(Int(m.fat)) g de \(Int(t.fat)). Suele estar en el aceite, el queso y las salsas: ahí es donde más se recorta sin comer menos.")) }
         if kind("rapida", "frito").count >= 2 { out.append(("flame.fill", "Dos cosas fritas o de comida rápida en el día. Mañana, algo de horno o plancha y listo.")) }
-        if m.fiber >= 25 { out.append(("leaf.fill", "Muy bien de fibra. Es de lo que más ayuda a no tener hambre.")) }
-        if closed && m.kcal > t.kcal * 0.9 && m.kcal < t.kcal * 1.1 && m.prot >= t.prot * 0.8 { out.append(("star.fill", "Día redondo: energía justa y buena proteína.")) }
-        if closed && m.kcal < t.kcal * 0.6 { out.append(("exclamationmark.circle.fill", "Muy poca comida para lo que gastas. Si no es que falta algo por apuntar, come más: quedarse tan corto acaba en atracón.")) }
+        if closed && m.fiber < 15 && m.kcal > t.kcal * 0.6 { out.append(("leaf.fill", "Solo \(Int(m.fiber)) g de fibra, y te vienen bien \(Int(t.fiber)). Legumbre, fruta con piel o pan integral lo arreglan.")) }
+        else if m.fiber >= t.fiber { out.append(("leaf.fill", "Muy bien de fibra. Es de lo que más ayuda a no tener hambre.")) }
+        if closed && abs(left) < t.kcal * 0.1 && m.prot >= t.prot * 0.8 { out.insert(("star.fill", "Día redondo: energía justa y buena proteína."), at: 0) }
         return Array(out.prefix(3)).map { (icon: $0.0, text: $0.1) }
+    }
+    /// de dónde sacar la proteína con lo que sí comes
+    private static func proteina(_ diet: String, _ never: [String]) -> String {
+        let l: [(String, [String])] = diet == "vegana" ? [("tofu", []), ("un plato de lentejas", ["legumbre"]), ("yogur de soja", []), ("soja texturizada", [])]
+            : diet == "vegetariana" ? [("yogur de proteínas", ["lacteo"]), ("dos huevos", ["huevo"]), ("queso batido", ["lacteo"]), ("tofu", []), ("un plato de lentejas", ["legumbre"])]
+            : [("un yogur de proteínas", ["lacteo"]), ("dos huevos", ["huevo"]), ("una lata de atún", ["pescado"]), ("pechuga de pollo", ["pollo"]), ("tofu", [])]
+        let ok = l.filter { !$0.1.contains(where: never.contains) }.map(\.0).prefix(3)
+        let t = ok.count < 2 ? ok.first ?? "" : ok.dropLast().joined(separator: ", ") + " o " + ok.last!
+        return "Ayudan mucho: \(t)."
     }
 }

@@ -14,7 +14,7 @@ permissions:
 jobs:
   ipa:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
 
@@ -84,7 +84,11 @@ jobs:
           shot -demo -tab deseos; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/7-deseos.png"
           shot -demo -tab deseos -deseo; sleep 4; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/12-deseo.png"
           shot -tab deseos -entrar; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/13-entrar.png"
-          shot -demo -tab comida -escribe; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/14-diario.png"
+          shot -demo -tab comida -ia; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/19-ia.png"
+          for v in perfil consulta zonas rutina ejercicio sesion; do shot -demo -tab gimnasio -$v; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/20-$v.png"; done
+          xcrun simctl spawn "$DEV" defaults delete es.david.rumbo entreno-en-curso || true
+          shot -demo -tab gimnasio; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/21-gimnasio.png"
+          shot -demo -tab comida; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/14-diario.png"
           shot -demo -glass; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/15-cristal.png"
           shot -demo -cuadricula; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/16-cuadricula.png"
           shot -demo -tab humo; xcrun simctl io "$DEV" screenshot "$GITHUB_WORKSPACE/out/8-sin-humo.png"

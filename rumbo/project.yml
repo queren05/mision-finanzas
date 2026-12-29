@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.5"
+    MARKETING_VERSION: "3.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""
 targets:
@@ -36,7 +36,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Rumbo
         INFOPLIST_KEY_CFBundleDevelopmentRegion: es
         INFOPLIST_KEY_NSFaceIDUsageDescription: "Para que solo tú puedas abrir Rumbo."
-        INFOPLIST_KEY_NSCameraUsageDescription: "Para leer el código de barras de lo que comes."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Para hacer fotos de lo que comes y leer códigos de barras."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Para poner foto a tus logros."
         INFOPLIST_KEY_NSHealthShareUsageDescription: "Para ver tus entrenos, tus pasos y tu peso."
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: "Para guardar en Salud los entrenos que apuntas."

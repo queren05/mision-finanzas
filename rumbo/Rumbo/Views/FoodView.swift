@@ -1,50 +1,114 @@
 import SwiftUI
 
-/// Comer: descubrir recetas deslizando, el menú de la semana y la compra
+/// Comer: lo que llevas hoy y, debajo, la cocina
 struct FoodView: View {
     @Environment(Store.self) private var store
-    @State private var tab = 0
+    @State private var day = Day.today
+    @State private var path: [Cocina] = []
     @State private var open: Recipe? = nil
-    @State private var never = false
+    @State private var apunte: Apunte? = nil
+    @State private var editing: Comida? = nil
+    @State private var scan = false
+
+    enum Cocina: Hashable { case descubrir, recetas, menu, compra, guardados, gustos }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Array(["Diario", "Descubrir", "Recetas", "Menú", "Compra", "Mis platos"].enumerated()), id: \.offset) { i, t in
-                            Button { Haptic.select(); withAnimation(.easeOut(duration: 0.2)) { tab = i } } label: {
-                                Text(t).font(.subheadline.weight(.bold)).foregroundStyle(tab == i ? Color.black : Color.primary).padding(.horizontal, 16).padding(.vertical, 10).background(tab == i ? foodColor : Color.cardBG, in: Capsule())
-                            }
-                            .buttonStyle(PressableStyle())
-                        }
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(spacing: 14) {
+                    TiraDias(day: $day).padding(.horizontal, -16)
+                    ResumenDia(day: day)
+                    let menu = (store.s.year.food.menu[day] ?? []).compactMap(Recipes.by)
+                    ForEach(Rato.allCases) { r in
+                        RatoCard(rato: r, day: day, plan: r == .comida ? menu.first : r == .cena && menu.count > 1 ? menu[1] : nil, add: { apunte = Apunte(day: day, time: r.hour(day)) }, edit: { editing = $0 }, open: { open = $0 })
                     }
-                    .padding(.horizontal, 16)
+                    let tips = Consejos.day(store.meals(day), target: store.goal(day), closed: day < Day.today || Calendar.current.component(.hour, from: Date()) >= 21, body: store.s.year.body, diet: store.s.year.food.diet, never: store.s.year.food.never)
+                    if !tips.isEmpty { ConsejosDia(l: tips) }
+                    PreguntaBoton(ideas: ["¿Qué ceno hoy?", "¿Cómo voy esta semana?", "¿Qué me falta para llegar a la proteína?", "¿Qué cambio primero de lo que como?"], color: foodColor)
+                    cocina
+                    PesoCard()
+                    if store.s.year.meals.count >= 3 { WeekFood(goal: store.goal(day).kcal) }
                 }
-                .padding(.vertical, 8)
-                switch tab {
-                case 0: Diario()
-                case 1: Deck(open: $open)
-                case 2: AllRecipes(open: $open)
-                case 3: MenuWeek(open: $open)
-                case 4: Shopping()
-                default: Liked(open: $open)
-                }
+                .frame(maxWidth: 700).frame(maxWidth: .infinity)
+                .padding(.horizontal, 16).padding(.bottom, 16)
             }
-            .frame(maxWidth: 700).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .appBackground()
-            .navigationTitle("Comer").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button { never = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Preferencias") }
-                ToolbarItem(placement: .topBarTrailing) { SettingsButton() }
-            }
-            .sheet(item: $open) { RecipeSheet(r: $0) }
-            .sheet(isPresented: $never) { FoodPrefs() }
+            .safeAreaInset(edge: .bottom) { barra }
+            .navigationTitle(day == Day.today ? "Comer" : Day.header(day))
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { SettingsButton() } }
+            .navigationDestination(for: Cocina.self) { pagina($0) }
+            .onChange(of: store.day) { _, d in day = d }
             .onAppear {
                 let a = ProcessInfo.processInfo.arguments
-                if a.contains("-menu") { tab = 3 } else if a.contains("-compra") { tab = 4 } else if a.contains("-recetas") { tab = 2 } else if a.contains("-descubrir") { tab = 1 }
+                if a.contains("-menu") { path = [.menu] } else if a.contains("-compra") { path = [.compra] } else if a.contains("-recetas") { path = [.recetas] } else if a.contains("-descubrir") { path = [.descubrir] }
+                if a.contains("-ia") { apunte = Apunte(day: day, time: "17:30") }
             }
         }
+        .sheet(item: $open) { RecipeSheet(r: $0) }
+        .sheet(item: $editing) { MealEditor(meal: $0) }
+        .sheet(item: $apunte) { ComidaIA(a: $0) }
+        .fullScreenCover(isPresented: $scan) {
+            ScanSheet(foto: { Task { try? await Task.sleep(nanoseconds: 600_000_000); apuntar(camara: true) } }) { b in store.add(Comida(date: day, time: Rato.now.hour(day), text: b.name, items: [b])) }
+        }
+    }
+
+    private func apuntar(camara: Bool = false) { apunte = Apunte(day: day, time: Rato.now.hour(day), camara: camara && UIImagePickerController.isSourceTypeAvailable(.camera)) }
+
+    /// siempre a mano: contarlo, foto o código
+    private var barra: some View {
+        HStack(spacing: 4) {
+            Button { Haptic.tap(); apuntar() } label: { HStack(spacing: 10) { Image(systemName: "sparkles").foregroundStyle(foodColor); Text("¿Qué has comido?").foregroundStyle(.secondary); Spacer(minLength: 0) }.font(.body.weight(.medium)).frame(height: 50).contentShape(Rectangle()) }
+            Button { Haptic.tap(); apuntar(camara: true) } label: { Image(systemName: "camera.fill").frame(width: 48, height: 50).contentShape(Rectangle()) }.accessibilityLabel("Hacer foto")
+            Button { Haptic.tap(); scan = true } label: { Image(systemName: "barcode.viewfinder").frame(width: 48, height: 50).contentShape(Rectangle()) }.accessibilityLabel("Leer código de barras")
+        }
+        .font(.title3).foregroundStyle(Color.primary).buttonStyle(.plain)
+        .padding(.leading, 18).padding(.trailing, 8).glassy(Capsule()).frame(maxWidth: 700).padding(.horizontal, 16).padding(.bottom, 8)
+    }
+
+    private var cocina: some View {
+        let f = store.s.year.food, mon = YearState.monday(Day.today)
+        let deck = f.deck().first ?? Recipes.all[0], week = f.menu[mon] ?? f.menu[Day.add(mon, days: 7)] ?? []
+        let left = f.shopping(from: f.menu[mon] == nil && f.menu[Day.add(mon, days: 7)] != nil ? Day.add(mon, days: 7) : mon).filter { !f.bought.contains($0.name) }.count
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Cocina").font(.title2.weight(.bold)).padding(.top, 10)
+            Button { Haptic.tap(); path = [.descubrir] } label: { foto(deck, "Descubrir", "Platos nuevos para ti", 190) }
+            HStack(spacing: 12) {
+                Button { Haptic.tap(); path = [.recetas] } label: { foto(Recipes.by("carbonara") ?? deck, "Recetas", "\(Recipes.all.count) platos", 150) }
+                Button { Haptic.tap(); path = [.menu] } label: { foto(week.first.flatMap(Recipes.by) ?? Recipes.by("pollo-arroz") ?? deck, "Menú", week.isEmpty ? "Hacer la semana" : "Esta semana", 150) }
+            }
+            HStack(spacing: 12) {
+                Button { Haptic.tap(); path = [.compra] } label: { liso("Compra", left > 0 ? "\(left) cosas" : "Nada pendiente", "cart.fill", Color(hex: "#86ddb4")) }
+                Button { Haptic.tap(); path = [.guardados] } label: { liso("Mis platos", "\(Set(f.saved + f.liked).count)", "heart.fill", Color(hex: "#f2afcb")) }
+            }
+        }
+        .buttonStyle(PressableStyle(scale: 0.97))
+    }
+    private func foto(_ r: Recipe, _ t: String, _ s: String, _ h: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 1) { Spacer(minLength: 0); Text(t).font(.system(.title3, design: .rounded, weight: .bold)); Text(s).font(.subheadline.weight(.medium)).opacity(0.85) }
+            .foregroundStyle(.white).padding(16).frame(maxWidth: .infinity, alignment: .leading).frame(height: h)
+            .background { LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom) }
+            .background { RecipePhoto(r: r, emoji: 60) }
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+    private func liso(_ t: String, _ s: String, _ i: String, _ c: Color) -> some View {
+        HStack(spacing: 12) { Image(systemName: i).font(.headline).foregroundStyle(.black).frame(width: 40, height: 40).background(c, in: Circle()); VStack(alignment: .leading, spacing: 1) { Text(t).font(.headline).lineLimit(1).minimumScaleFactor(0.8); Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(1) }; Spacer(minLength: 0) }
+            .foregroundStyle(Color.primary).card(14)
+    }
+
+    @ViewBuilder private func pagina(_ p: Cocina) -> some View {
+        Group {
+            switch p {
+            case .descubrir: Deck(open: $open).navigationTitle("Descubrir").toolbar { ToolbarItem(placement: .topBarTrailing) { Button { path.append(.gustos) } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Preferencias") } }
+            case .recetas: AllRecipes(open: $open).navigationTitle("Recetas").toolbar { ToolbarItem(placement: .topBarTrailing) { Button { path.append(.guardados) } label: { Image(systemName: "heart.fill") }.accessibilityLabel("Mis platos") } }
+            case .menu: MenuWeek(open: $open).navigationTitle("Menú").toolbar { ToolbarItem(placement: .topBarTrailing) { Button { path.append(.compra) } label: { Image(systemName: "cart.fill") }.accessibilityLabel("Compra") } }
+            case .compra: Shopping().navigationTitle("Compra")
+            case .guardados: Liked(open: $open).navigationTitle("Mis platos")
+            case .gustos: FoodPrefs()
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .frame(maxWidth: 700).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .appBackground()
     }
 }
 
@@ -235,8 +299,9 @@ struct RecipeSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     var r: Recipe
+    @State private var mine = 0.0
     var body: some View {
-        let n = store.s.year.food.people
+        let n = store.s.year.food.people, p = mine > 0 ? mine : store.s.year.body.ready ? r.portion(store.goal(Day.today)) : 1
         NavigationStack {
             List {
                 Section {
@@ -245,14 +310,15 @@ struct RecipeSheet: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(r.name).font(.title3.weight(.bold))
                             Text("\(r.minutes) min · ≈ \(Money.eur(r.cost)) por persona").font(.subheadline).foregroundStyle(.secondary)
-                            Text("≈ \(r.kcal) kcal · \(r.protein) g de proteína").font(.subheadline).foregroundStyle(.secondary)
+                            Text("≈ \(Int(Double(r.kcal) * p)) kcal · \(Int(Double(r.protein) * p)) g de proteína").font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
                 }
-                Section(n == 1 ? "Para una persona" : "Para \(n) personas") { ForEach(r.items, id: \.0) { i in LabeledContent(i.0, value: qty(i.1 * Double(n), i.2)) } }
+                Section { Stepper(value: Binding(get: { p }, set: { mine = $0 }), in: 0.5...3, step: 0.25) { LabeledContent("Tu ración", value: "× \(kilos(p))") } }
+                Section(n == 1 ? "Para ti" : "Para \(n) personas") { ForEach(r.items, id: \.0) { i in LabeledContent(i.0, value: qty(i.1 * (Double(n - 1) + p), i.2)) } }
                 Section {
                     Button {
-                        store.add(Comida(date: Day.today, time: Day.time(Date()), text: r.name, items: [r.bite])); dismiss()
+                        store.add(Comida(date: Day.today, time: Day.time(Date()), text: r.name, items: [bite(p)])); dismiss()
                     } label: { Label("Me lo he comido", systemImage: "checkmark.circle.fill").font(.headline) }
                 }
                 Section("Cómo se hace") {
@@ -273,6 +339,7 @@ struct RecipeSheet: View {
         }
         .presentationDragIndicator(.visible)
     }
+    private func bite(_ p: Double) -> Bocado { var b = r.bite; b.macros = b.macros * p; b.grams *= p; return b }
 }
 
 private struct MenuWeek: View {
@@ -478,20 +545,16 @@ private struct Liked: View {
     }
 }
 
-private struct FoodPrefs: View {
+struct FoodPrefs: View {
     @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
     var body: some View {
-        NavigationStack {
-            List {
-                Section("No como") {
-                    ForEach(Recipes.never, id: \.tag) { t in
-                        Toggle(t.name, isOn: Binding(get: { store.s.year.food.never.contains(t.tag) }, set: { on in if on { store.s.year.food.never.append(t.tag) } else { store.s.year.food.never.removeAll { $0 == t.tag } } }))
-                    }
+        List {
+            Section("No como") {
+                ForEach(Recipes.never, id: \.tag) { t in
+                    Toggle(t.name, isOn: Binding(get: { store.s.year.food.never.contains(t.tag) }, set: { on in if on { store.s.year.food.never.append(t.tag) } else { store.s.year.food.never.removeAll { $0 == t.tag } } }))
                 }
             }
-            .navigationTitle("Preferencias").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Listo") { dismiss() }.bold() } }
         }
+        .navigationTitle("Preferencias")
     }
 }

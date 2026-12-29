@@ -1,11 +1,10 @@
 import SwiftUI
-import VisionKit
 
 let foodColor = Color(hex: "#ffa983")
 private let protC = Color(hex: "#8cc2ff"), carbC = Color(hex: "#f6c850"), fatC = Color(hex: "#f2afcb")
 
 extension Store {
-    var target: Macros { s.year.body.target(weight: s.year.weight, year: Int(Day.today.prefix(4)) ?? 2027) }
+    var target: Macros { s.year.target(Day.today) }
     func meals(_ d: String) -> [Comida] { s.year.meals.filter { $0.date == d }.sorted { $0.time < $1.time } }
     func eaten(_ d: String) -> Macros { meals(d).reduce(Macros()) { $0 + $1.total } }
     /// lo que gastaste entrenando ese día
@@ -15,46 +14,63 @@ extension Store {
     func add(_ m: Comida) { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { s.year.meals.append(m) }; Haptic.success() }
 }
 
-/// Diario: escribes lo que has comido y sale lo que lleva
-struct Diario: View {
-    @Environment(Store.self) private var store
-    @State private var day = Day.today
-    @State private var text = ""
-    @State private var editing: Comida? = nil
-    @State private var scan = false
-    @State private var setup = false
-    @FocusState private var typing: Bool
-
-    var body: some View {
-        let meals = store.meals(day), m = store.eaten(day), t = goal
-        ScrollView {
-            VStack(spacing: 14) {
-                HStack {
-                    Button { move(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 36) }
-                    Spacer(); Text(Day.header(day)).font(.headline).contentTransition(.numericText()); Spacer()
-                    Button { move(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 36) }.disabled(day >= Day.today)
-                }
-                if store.s.year.body.ready { resumen(m, t) } else { empezar }
-                escribir
-                ForEach(meals) { x in Button { Haptic.tap(); editing = x } label: { MealCard(m: x) }.buttonStyle(PressableStyle(scale: 0.98)) }
-                let tips = Consejos.day(meals, target: t, closed: day < Day.today || Calendar.current.component(.hour, from: Date()) >= 21)
-                if !tips.isEmpty { consejos(tips) }
-                if store.s.year.meals.count >= 3 { WeekFood(goal: t.kcal) }
-            }
-            .frame(maxWidth: 700).frame(maxWidth: .infinity)
-            .padding(.horizontal, 16).padding(.bottom, 20)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .onChange(of: store.day) { _, d in day = d }
-        .sheet(item: $editing) { MealEditor(meal: $0) }
-        .sheet(isPresented: $setup) { BodySetup() }
-        .fullScreenCover(isPresented: $scan) { ScanSheet { b in store.add(Comida(date: day, time: Day.time(Date()), text: b.name, items: [b])) } }
-        .onAppear { if ProcessInfo.processInfo.arguments.contains("-escribe") { text = "200 g de macarrones con tomate y carne picada" } }
+/// ratos de comer
+enum Rato: String, CaseIterable, Identifiable {
+    case desayuno = "Desayuno", comida = "Comida", merienda = "Merienda", cena = "Cena"
+    var id: String { rawValue }
+    var icon: String { switch self { case .desayuno: "sunrise.fill"; case .comida: "sun.max.fill"; case .merienda: "cup.and.saucer.fill"; case .cena: "moon.stars.fill" } }
+    private var time: String { switch self { case .desayuno: "09:00"; case .comida: "14:30"; case .merienda: "18:30"; case .cena: "21:30" } }
+    /// ahora mismo, si es ese rato de hoy; si no, su hora normal
+    func hour(_ day: String) -> String {
+        let now = Day.time(Date())
+        return day == Day.today && Comida(date: day, time: now, text: "", items: []).slot == rawValue ? now : time
     }
+    static var now: Rato { let n = Comida(date: "", time: Day.time(Date()), text: "", items: []).slot; return Rato(rawValue: n) ?? .comida }
+}
 
-    private var goal: Macros { store.goal(day) }
-    private func move(_ n: Int) { Haptic.select(); withAnimation(.easeOut(duration: 0.2)) { day = Day.add(day, days: n) } }
+/// los últimos días, cada uno con lo que comiste
+struct TiraDias: View {
+    @Environment(Store.self) private var store
+    @Binding var day: String
+    var body: some View {
+        let days = (0..<21).map { Day.add(Day.today, days: $0 - 20) }
+        ScrollViewReader { sc in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(days, id: \.self) { d in
+                        let on = d == day
+                        Button { Haptic.select(); withAnimation(.snappy) { day = d } } label: {
+                            VStack(spacing: 6) {
+                                Text(String(Day.weekdayName(d).prefix(1)).uppercased()).font(.caption2.weight(.bold)).foregroundStyle(on ? foodColor : Color.secondary)
+                                ZStack {
+                                    if on { Circle().fill(foodColor.opacity(0.22)) }
+                                    Ring(value: store.eaten(d).kcal / max(store.goal(d).kcal, 1), size: 40, line: 4, color: foodColor)
+                                    Text(String(Int(d.suffix(2)) ?? 0)).font(.footnote.weight(.bold)).monospacedDigit()
+                                }
+                                .frame(width: 40, height: 40)
+                            }
+                            .frame(width: 47)
+                        }
+                        .buttonStyle(PressableStyle()).foregroundStyle(Color.primary).id(d).accessibilityLabel(Day.header(d)).accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            .onAppear { sc.scrollTo(day, anchor: .trailing) }
+            .onChange(of: store.day) { sc.scrollTo(Day.today, anchor: .trailing) }
+        }
+    }
+}
 
+/// lo que llevas ese día
+struct ResumenDia: View {
+    @Environment(Store.self) private var store
+    var day: String
+    @State private var setup = false
+    var body: some View {
+        Group { if store.s.year.body.ready { resumen(store.eaten(day), store.goal(day)) } else { empezar } }
+            .sheet(isPresented: $setup) { PerfilView(parte: .comer) }
+    }
     private func resumen(_ m: Macros, _ t: Macros) -> some View {
         let left = t.kcal - m.kcal
         return VStack(spacing: 18) {
@@ -76,7 +92,7 @@ struct Diario: View {
             HStack(spacing: 14) { macro("Proteína", m.prot, t.prot, protC); macro("Hidratos", m.carb, t.carb, carbC); macro("Grasa", m.fat, t.fat, fatC) }
         }
         .card(18)
-        .contextMenu { Button { setup = true } label: { Label("Cambiar mis datos", systemImage: "slider.horizontal.3") } }
+        .contentShape(Rectangle()).onTapGesture { Haptic.tap(); setup = true }.accessibilityAddTraits(.isButton)
     }
     private func dato(_ t: String, _ v: String) -> some View { VStack(alignment: .leading, spacing: 1) { Text(t).font(.caption).foregroundStyle(.secondary); Text(v).font(.headline).monospacedDigit() } }
     private func macro(_ t: String, _ v: Double, _ g: Double, _ c: Color) -> some View {
@@ -92,7 +108,7 @@ struct Diario: View {
         Button { Haptic.tap(); setup = true } label: {
             HStack(spacing: 14) {
                 Image(systemName: "figure.stand").font(.title2.weight(.bold)).foregroundStyle(.black).frame(width: 48, height: 48).background(foodColor, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) { Text("Calcular lo que necesito").font(.headline); Text("Altura, edad y objetivo").font(.subheadline).foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 2) { Text("Calcular lo que necesito").font(.headline); Text("Tu cuerpo, tu objetivo y cómo comes").font(.subheadline).foregroundStyle(.secondary) }
                 Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary)
             }
             .foregroundStyle(Color.primary).card()
@@ -100,38 +116,51 @@ struct Diario: View {
         .buttonStyle(PressableStyle(scale: 0.98))
     }
 
-    private var escribir: some View {
-        let r = Alimentos.read(text, date: day, time: day == Day.today ? Day.time(Date()) : "14:00"), empty = text.trimmingCharacters(in: .whitespaces).isEmpty
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField("200 g de macarrones con tomate y carne picada", text: $text, axis: .vertical).lineLimit(1...5).focused($typing)
-                if empty { Button { Haptic.tap(); scan = true } label: { Image(systemName: "barcode.viewfinder").font(.title2) }.accessibilityLabel("Leer código de barras") }
+}
+
+/// un rato del día con lo que has tomado
+struct RatoCard: View {
+    @Environment(Store.self) private var store
+    var rato: Rato
+    var day: String
+    var plan: Recipe? = nil
+    var add: () -> Void
+    var edit: (Comida) -> Void
+    var open: (Recipe) -> Void
+    var body: some View {
+        let l = store.meals(day).filter { $0.slot == rato.rawValue }, k = l.reduce(0) { $0 + $1.total.kcal }
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: rato.icon).font(.headline).foregroundStyle(foodColor).frame(width: 40, height: 40).background(foodColor.opacity(0.18), in: Circle())
+                VStack(alignment: .leading, spacing: 1) { Text(rato.rawValue).font(.headline); if k > 0 { Text("\(Int(k.rounded())) kcal").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText()) } }
+                Spacer()
+                Button { Haptic.tap(); add() } label: { Image(systemName: "plus").font(.headline.weight(.bold)).foregroundStyle(foodColor).frame(width: 44, height: 44).background(foodColor.opacity(0.18), in: Circle()) }.buttonStyle(PressableStyle()).accessibilityLabel("Añadir a \(rato.rawValue.lowercased())")
             }
-            .padding(14).background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            if !empty {
-                ForEach(r.meal.items) { BiteRow(b: $0) }
-                if !r.unknown.isEmpty { Label("No conozco: \(r.unknown.joined(separator: ", "))", systemImage: "questionmark.circle").font(.subheadline).foregroundStyle(.orange) }
-                if !r.meal.items.isEmpty {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Entre \(Int(r.meal.range.lowerBound)) y \(Int(r.meal.range.upperBound)) kcal").font(.headline).monospacedDigit()
-                            Text("\(Int(r.meal.total.prot.rounded())) g prot. · \(Int(r.meal.total.carb.rounded())) g hid. · \(Int(r.meal.total.fat.rounded())) g grasa").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                        Spacer()
-                        Button { typing = false; store.add(r.meal); text = "" } label: { Text("Apuntar").font(.headline).foregroundStyle(.black).padding(.horizontal, 22).padding(.vertical, 12).background(foodColor, in: Capsule()) }.buttonStyle(PressableStyle())
+            ForEach(l) { m in
+                Button { Haptic.tap(); edit(m) } label: { VStack(spacing: 10) { ForEach(m.items) { BiteRow(b: $0) } }.contentShape(Rectangle()) }.buttonStyle(.plain)
+            }
+            if l.isEmpty, let r = plan {
+                Button { Haptic.tap(); open(r) } label: {
+                    HStack(spacing: 12) {
+                        RecipePhoto(r: r, emoji: 24).frame(width: 54, height: 54).clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        VStack(alignment: .leading, spacing: 1) { Text("En el menú").font(.caption).foregroundStyle(.secondary); Text(r.name).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).lineLimit(2) }
+                        Spacer(minLength: 0); Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
                     }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
         }
         .card()
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: text)
     }
+}
 
-    private func consejos(_ l: [(icon: String, text: String)]) -> some View {
+struct ConsejosDia: View {
+    var l: [(icon: String, text: String)]
+    var color = foodColor
+    var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ForEach(l, id: \.text) { t in
-                HStack(alignment: .top, spacing: 12) { Image(systemName: t.icon).font(.headline).foregroundStyle(foodColor).frame(width: 26); Text(t.text).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
-            }
+            ForEach(l, id: \.text) { t in HStack(alignment: .top, spacing: 12) { Image(systemName: t.icon).font(.headline).foregroundStyle(color).frame(width: 26); Text(t.text).font(.subheadline).fixedSize(horizontal: false, vertical: true) } }
         }
         .card()
     }
@@ -149,30 +178,14 @@ struct BiteRow: View {
     }
 }
 
-private struct MealCard: View {
-    var m: Comida
-    var body: some View {
-        let t = m.total
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) { Text(m.slot).font(.headline); Text(m.time).font(.subheadline).foregroundStyle(.secondary).monospacedDigit(); Spacer(); Text("≈ \(Int(t.kcal.rounded())) kcal").font(.headline).monospacedDigit() }
-            Text(m.items.map(\.name).joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
-            GeometryReader { g in
-                let p = t.prot * 4, c = t.carb * 4, f = t.fat * 9, s = max(p + c + f, 1), w = g.size.width - 4
-                HStack(spacing: 2) { Capsule().fill(protC).frame(width: w * p / s); Capsule().fill(carbC).frame(width: w * c / s); Capsule().fill(fatC).frame(width: w * f / s) }
-            }
-            .frame(height: 6)
-        }
-        .foregroundStyle(Color.primary).card()
-    }
-}
-
 /// corregir gramos, quitar algo o añadir más
-private struct MealEditor: View {
+struct MealEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State var meal: Comida
     @State private var more = ""
     @State private var ask = false
+    @State private var busy = false
     var body: some View {
         let t = meal.total
         NavigationStack {
@@ -188,7 +201,7 @@ private struct MealEditor: View {
                         }
                     }
                     .onDelete { meal.items.remove(atOffsets: $0) }
-                    HStack { TextField("Añadir algo más", text: $more).onSubmit(add); Button(action: add) { Image(systemName: "plus.circle.fill") }.disabled(more.isEmpty) }
+                    HStack { TextField("Añadir algo más", text: $more).onSubmit(add); if busy { ProgressView() } else { Button(action: add) { Image(systemName: "plus.circle.fill") }.disabled(more.isEmpty) } }
                 }
                 Section { LabeledContent("Energía", value: "\(Int(t.kcal.rounded())) kcal"); LabeledContent("Proteína", value: "\(Int(t.prot.rounded())) g"); LabeledContent("Hidratos", value: "\(Int(t.carb.rounded())) g"); LabeledContent("Grasa", value: "\(Int(t.fat.rounded())) g"); LabeledContent("Fibra", value: "\(Int(t.fiber.rounded())) g") }
                 Section { DatePicker("Hora", selection: Binding(get: { let p = meal.time.split(separator: ":").compactMap { Int($0) }; return Calendar.current.date(bySettingHour: p.first ?? 12, minute: p.last ?? 0, second: 0, of: Date()) ?? Date() }, set: { meal.time = Day.time($0) }), displayedComponents: .hourAndMinute) }
@@ -200,10 +213,19 @@ private struct MealEditor: View {
             .confirmationDialog("¿Seguro que quieres eliminar esta comida?", isPresented: $ask, titleVisibility: .visible) { Button("Eliminar", role: .destructive) { withAnimation { store.s.year.meals.removeAll { $0.id == meal.id } }; dismiss() } }
         }
     }
-    private func add() { let r = Alimentos.read(more, date: meal.date, time: meal.time); if r.meal.items.isEmpty { Haptic.warning() } else { withAnimation { meal.items += r.meal.items }; more = ""; Haptic.tap() } }
+    private func add() {
+        let t = more; guard !t.isEmpty, !busy else { return }
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            var l = (try? await IACliente.pedir([VueltaIA(mia: true, text: t)], dia: meal.date, hora: meal.time))?.alimentos.map(\.bocado) ?? []
+            if l.isEmpty { l = Alimentos.read(t, date: meal.date, time: meal.time).meal.items }
+            if l.isEmpty { Haptic.warning() } else { withAnimation { meal.items += l }; more = ""; Haptic.tap() }
+        }
+    }
 }
 
-private struct WeekFood: View {
+struct WeekFood: View {
     @Environment(Store.self) private var store
     var goal: Double
     var body: some View {
@@ -232,44 +254,31 @@ private struct WeekFood: View {
     }
 }
 
-struct BodySetup: View {
-    @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        @Bindable var store = store
-        let t = store.target
-        NavigationStack {
-            Form {
-                Section {
-                    Stepper(value: $store.s.year.weight, in: 40...180, step: 0.5) { LabeledContent("Peso", value: "\(store.s.year.weight.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "es_ES")))) kg") }
-                    Stepper(value: $store.s.year.body.height, in: 140...215, step: 1) { LabeledContent("Altura", value: "\(Int(store.s.year.body.height)) cm") }
-                    Picker("Año en que naciste", selection: $store.s.year.body.born) { ForEach((1940...2010).reversed(), id: \.self) { Text(String($0)).tag($0) } }
-                    Picker("Sexo", selection: $store.s.year.body.sex) { Text("Hombre").tag("h"); Text("Mujer").tag("m") }
-                }
-                Section("Quiero") { Picker("", selection: $store.s.year.body.aim) { Text("Perder grasa").tag("perder"); Text("Mantenerme").tag("mantener"); Text("Ganar músculo").tag("ganar") }.pickerStyle(.segmented).labelsHidden() }
-                Section("Al día") { LabeledContent("Energía", value: "≈ \(Int(t.kcal)) kcal"); LabeledContent("Proteína", value: "\(Int(t.prot)) g"); LabeledContent("Hidratos", value: "\(Int(t.carb)) g"); LabeledContent("Grasa", value: "\(Int(t.fat)) g") }
-            }
-            .navigationTitle("Lo que necesito").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Listo") { store.s.year.body.ready = true; Haptic.success(); dismiss() }.bold() } }
-        }
-    }
-}
-
 // MARK: - Código de barras (Open Food Facts)
 
-private struct ScanSheet: View {
+struct ScanSheet: View {
     @Environment(\.dismiss) private var dismiss
+    /// si no está en la lista de productos, con una foto
+    var foto: () -> Void
     var done: (Bocado) -> Void
+    @State private var torch = false
+    @State private var camera = true
+    @State private var paused = false
     @State private var found: (name: String, per: Macros, pack: Envase)? = nil
     @State private var grams = 100.0
-    @State private var fail: String? = nil
-    @State private var key = 0
+    @State private var missing = false
+    @State private var looking = false
 
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
-                if DataScannerViewController.isSupported && DataScannerViewController.isAvailable { BarcodeScanner { c in Task { await look(c) } }.id(key).ignoresSafeArea() }
-                else { ContentUnavailableView("La cámara no está disponible", systemImage: "barcode.viewfinder") }
+                if camera {
+                    LectorBarras(torch: torch, paused: paused, ready: { camera = $0 }) { c in paused = true; Task { await look(c) } }.ignoresSafeArea()
+                    if found == nil && !missing {
+                        RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(.white.opacity(0.9), lineWidth: 4).frame(width: 290, height: 170).frame(maxWidth: .infinity, maxHeight: .infinity).allowsHitTesting(false)
+                        if looking { ProgressView().controlSize(.large).tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity) }
+                    }
+                } else { ContentUnavailableView("La cámara no está disponible", systemImage: "barcode.viewfinder") }
                 if let f = found {
                     VStack(alignment: .leading, spacing: 14) {
                         Text(f.name).font(.headline)
@@ -287,47 +296,35 @@ private struct ScanSheet: View {
                         Button { done(Bocado(name: f.name, grams: grams, macros: m, exact: true, ml: f.pack.ml ? true : nil)); dismiss() } label: { Text("Apuntar").font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity).padding(.vertical, 14).background(foodColor, in: Capsule()) }.buttonStyle(PressableStyle())
                     }
                     .padding(18).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous)).padding(16).transition(.move(edge: .bottom))
-                } else if let fail { Text(fail).font(.headline).padding(16).background(.regularMaterial, in: Capsule()).padding(30) }
+                } else if missing {
+                    VStack(spacing: 14) {
+                        Text("Este producto no lo encuentro").font(.headline)
+                        Button { Haptic.tap(); dismiss(); foto() } label: { Label("Hacerle una foto", systemImage: "camera.fill").font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity).padding(.vertical, 14).background(foodColor, in: Capsule()) }.buttonStyle(PressableStyle())
+                        Button("Leer otro") { Haptic.tap(); withAnimation { missing = false; paused = false } }.font(.headline)
+                    }
+                    .padding(18).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous)).padding(16).transition(.move(edge: .bottom))
+                }
             }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { Button { Haptic.tap(); torch.toggle() } label: { Image(systemName: torch ? "flashlight.on.fill" : "flashlight.off.fill").foregroundStyle(torch ? Color.yellow : Color.primary) }.accessibilityLabel(torch ? "Apagar la linterna" : "Encender la linterna") }
+            }
         }
     }
     private func look(_ code: String) async {
         struct R: Decodable { struct P: Decodable { var product_name: String?; var product_name_es: String?; var brands: String?; var nutriments: [String: V]?; var quantity: String?; var product_quantity: V?; var product_quantity_unit: String?; var serving_size: String?; var serving_quantity: V?; var serving_quantity_unit: String? }; var product: P? }
         enum V: Decodable { case n(Double), s; init(from d: Decoder) throws { let c = try d.singleValueContainer(); if let x = try? c.decode(Double.self) { self = .n(x) } else if let t = try? c.decode(String.self), let x = Double(t) { self = .n(x) } else { self = .s } }; var v: Double { if case .n(let x) = self { x } else { 0 } } }
         let digits = code.filter(\.isNumber)
+        looking = true; defer { looking = false }
         var r = URLRequest(url: URL(string: "https://world.openfoodfacts.org/api/v2/product/\(digits).json?fields=product_name,product_name_es,brands,nutriments,quantity,product_quantity,product_quantity_unit,serving_size,serving_quantity,serving_quantity_unit")!); r.timeoutInterval = 15
         r.setValue("RecipePhotos/1.0", forHTTPHeaderField: "User-Agent")
         if let (d, _) = try? await URLSession.shared.data(for: r), let p = try? JSONDecoder().decode(R.self, from: d).product, let n = p.nutriments, let k = n["energy-kcal_100g"]?.v ?? n["energy_100g"].map({ $0.v / 4.184 }) {
             let name = [p.product_name_es, p.product_name].compactMap { $0 }.first { !$0.isEmpty } ?? p.brands ?? "Producto"
-            fail = nil
             let pack = Envase.leer(texto: p.quantity, cantidad: p.product_quantity?.v, unidad: p.product_quantity_unit, racion: p.serving_quantity?.v, textoRacion: p.serving_size, unidadRacion: p.serving_quantity_unit)
             grams = pack.normal
             withAnimation(.spring) { found = (name, Macros(kcal: k, prot: n["proteins_100g"]?.v ?? 0, carb: n["carbohydrates_100g"]?.v ?? 0, fat: n["fat_100g"]?.v ?? 0, fiber: n["fiber_100g"]?.v ?? 0), pack) }
         } else {
-            Haptic.warning(); fail = "No lo encuentro"
-            try? await Task.sleep(nanoseconds: 1_800_000_000); fail = nil; key += 1
-        }
-    }
-}
-
-private struct BarcodeScanner: UIViewControllerRepresentable {
-    var found: (String) -> Void
-    func makeUIViewController(context: Context) -> DataScannerViewController {
-        let vc = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.ean13, .ean8, .upce, .code128])], qualityLevel: .balanced, recognizesMultipleItems: false, isHighFrameRateTrackingEnabled: false, isHighlightingEnabled: true)
-        vc.delegate = context.coordinator
-        try? vc.startScanning()
-        return vc
-    }
-    func updateUIViewController(_ vc: DataScannerViewController, context: Context) {}
-    func makeCoordinator() -> Coordinator { Coordinator(found: found) }
-    @MainActor final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        var found: (String) -> Void
-        var done = false
-        init(found: @escaping (String) -> Void) { self.found = found }
-        func dataScanner(_ s: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
-            guard !done else { return }
-            for i in items { if case .barcode(let b) = i, let code = b.payloadStringValue { done = true; Haptic.success(); found(code); return } }
+            Haptic.warning(); withAnimation(.spring) { missing = true }
         }
     }
 }

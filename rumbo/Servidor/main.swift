@@ -63,12 +63,12 @@ func calculo(_ s: RState, dia: String) -> J {
     out["levels"] = Dictionary(uniqueKeysWithValues: days.map { ($0, y.level($0, smoke: smoke)) }.filter { $0.1 > 0 })
     out["medals"] = y.medals(today: today, smoke: smoke).map { ["name": $0.name, "color": $0.color, "icon": $0.icon, "value": $0.value, "goal": $0.goal] as J }
     // comer
-    let t = y.body.target(weight: y.weight, year: Int(dia.prefix(4)) ?? 2027)
+    let t = y.target(dia)
     let quemado = y.workouts.filter { $0.date == dia }.reduce(0) { $0 + $1.kcal }
     var g = t; g.kcal += quemado * 0.7
     out["goal"] = mac(g); out["burned"] = quemado
     let meals = y.meals.filter { $0.date == dia }.sorted { $0.time < $1.time }
-    out["consejos"] = Consejos.day(meals, target: g, closed: dia < today || Calendar.current.component(.hour, from: now) >= 21).map { ["icon": $0.icon, "text": $0.text] }
+    out["consejos"] = Consejos.day(meals, target: g, closed: dia < today || Calendar.current.component(.hour, from: now) >= 21, body: y.body, diet: y.food.diet, never: y.food.never).map { ["icon": $0.icon, "text": $0.text] }
     out["mazo"] = y.food.deck().map(\.id)
     let mon = YearState.monday(today)
     out["compra"] = Dictionary(uniqueKeysWithValues: [mon, Day.add(mon, days: 7)].map { m in

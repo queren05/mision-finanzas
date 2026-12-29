@@ -215,6 +215,7 @@ struct SettingsButton: View {
 struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @State private var perfil = false
     @State private var healthFailed = false
 
     var body: some View {
@@ -244,7 +245,7 @@ struct SettingsView: View {
                 }
                 Section("Tú") {
                     TextField("Tu nombre", text: $store.s.settings.name)
-                    Stepper(value: $store.s.year.weight, in: 40...180, step: 0.5) { LabeledContent("Peso", value: "\(st.year.weight.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: "es_ES")))) kg") }
+                    Button { perfil = true } label: { Label("Cuerpo, objetivo y entreno", systemImage: "figure.stand") }.sheet(isPresented: $perfil) { PerfilView() }
                     Toggle(isOn: $store.s.settings.faceID) { Label("Bloquear con Face ID", systemImage: "faceid") }
                 }
                 Section {
@@ -252,7 +253,7 @@ struct SettingsView: View {
                     if !(st.docs.isEmpty && st.tasks.isEmpty && st.wishes.isEmpty && st.library.isEmpty) { NavigationLink { OldData() } label: { Label("Lo de antes", systemImage: "archivebox.fill") } }
                 }
                 BackupSettings()
-                Section { LabeledContent("Versión", value: "2.3") }
+                Section { LabeledContent("Versión", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") }
             }
             .navigationTitle("Ajustes")
             .navigationBarTitleDisplayMode(.inline)

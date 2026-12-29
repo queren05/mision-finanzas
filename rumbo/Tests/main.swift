@@ -159,4 +159,76 @@ igual("yogur", en("4 x 125 g", 500, "g"), "125g Entero 125, Medio 62")
 igual("sin datos", en(nil), "100g ")
 igual("sin texto", en(nil, 330, "ml"), "330ml Entero 330, Medio 165")
 igual("bocado antiguo", try! JSONDecoder().decode(Bocado.self, from: Data(#"{"id":"a","name":"Pan","grams":50,"macros":{"kcal":1,"prot":0,"carb":0,"fat":0,"fiber":0},"exact":true,"raw":false}"#.utf8)).unidad, "g")
+// ejercicios y rutinas
+for x in Ejercicios.all where !x.timed {
+    let w = g("\(x.name) 3x10 con 20 kg"); igual("se entiende \(x.name)", w.items.map(\.name), [x.name])
+}
+igual("sin repetidos", Set(Ejercicios.all.map(\.name)).count, Ejercicios.all.count)
+igual("pasos", Ejercicios.all.allSatisfy { $0.steps.count >= 3 && !$0.tip.isEmpty && !$0.main.isEmpty }, true)
+for z in Musculo.zonas { for s in ["gimnasio", "mancuernas", "casa"] { for m in [30, 45, 60] {
+    let l = Rutina.hacer([z], minutos: m, sitio: s)
+    if s == "gimnasio" { igual("rutina \(z) \(m)", l.count >= 2, true) }
+    igual("sin repetir \(z) \(s)", Set(l.map(\.name)).count, l.count)
+    igual("cabe \(z) \(s)", l.allSatisfy { Rutina.cabe($0.ejercicio!, s) }, true)
+} } }
+let pe = Rutina.hacer([.pecho, .triceps], minutos: 45, sitio: "gimnasio"); igual("pecho y tríceps", pe.count >= 4, true); igual("empieza por el básico", pe[0].ejercicio!.level, 1)
+print("pecho y tríceps:", pe.map(\.name)); print("espalda y bíceps:", Rutina.hacer([.espalda, .biceps], minutos: 60, sitio: "gimnasio").map(\.name)); print("pierna:", Rutina.hacer([.cuadriceps, .femoral, .gluteo, .gemelos], minutos: 60, sitio: "gimnasio").map(\.name)); print("casa:", Rutina.hacer([.pecho, .abdomen], minutos: 30, sitio: "casa").map(\.name))
+let bank = Ejercicios.by("Press banca")!
+igual("sube peso", Rutina.propuesta(bank, [g("press banca 4x10 con 40 kg")]), 42.5); igual("mismo peso", Rutina.propuesta(bank, [g("press banca 4x8 con 40 kg")]), 40.0); igual("sin historial", Rutina.propuesta(bank, []), 0.0)
+var hp = g("press banca 4x10 con 40 kg"); hp.date = "2027-01-04"
+igual("series", Ejercicios.series([hp])[.triceps], 2.0)
+var ec = EnCurso(pe, start: Date(timeIntervalSince1970: 1_800_000_000)); igual("vacío no se guarda", ec.workout(weight: 75, end: Date(timeIntervalSince1970: 1_800_003_000)) == nil, true)
+ec.blocks[0].filas[0] = .init(kg: 40, reps: 10, done: true); ec.blocks[0].filas[1] = .init(kg: 50, reps: 6, done: true)
+let ew = ec.workout(weight: 75, end: Date(timeIntervalSince1970: 1_800_000_900))!
+igual("volumen por series", ew.volume, 700.0); igual("mejor serie", ew.items[0].best, 60.0); igual("minutos", ew.minutes, 15.0); igual("texto se vuelve a entender", g(ew.text).items.map(\.name), [pe[0].name])
+igual("entreno olvidado", ec.workout(weight: 75, end: Date(timeIntervalSince1970: 1_800_090_000))!.minutes, 20.0)
+igual("ejercicio antiguo", try! JSONDecoder().decode(Exercise.self, from: Data(#"{"id":"a","name":"Remo","muscle":"Espalda","sets":3,"reps":10,"kg":40,"minutes":0,"km":0}"#.utf8)).volume, 1200.0)
+// perfil
+let ella = Cuerpo(height: 165, born: 2002, sex: "m", aim: "ganar", ready: true), el = Cuerpo(height: 180, born: 1995, sex: "h", aim: "perder", ready: true)
+let te = ella.target(weight: 56, year: 2027), tl = el.target(weight: 92, year: 2027)
+print("ella, ganar:", te, ella.weekly(weight: 56, year: 2027), "| él, perder:", tl, el.weekly(weight: 92, year: 2027))
+igual("ella come más de lo que gasta", te.kcal > ella.spend(56, year: 2027), true); igual("él menos", tl.kcal < el.spend(92, year: 2027), true)
+igual("pierde menos del 1 %", el.weekly(weight: 92, year: 2027) > -0.92, true)
+for aim in ["perder", "recomponer", "mantener", "ganar"] { for pace in ["suave", "normal", "rapido"] { for sex in ["h", "m"] { for w in stride(from: 42.0, through: 170, by: 16) { for h in [145.0, 170, 200] { for c in ["mas", "menos", "equilibrado"] { for born in [1945, 1990, 2011] {
+    let b = Cuerpo(height: h, born: born, sex: sex, aim: aim, pace: pace, carbs: c), m = b.target(weight: w, year: 2027)
+    if m.kcal < b.resting(w, year: 2027) - 6 || m.carb < 0 || m.fat < 20 || abs(m.prot * 4 + m.carb * 4 + m.fat * 9 - m.kcal) > 8 || b.weekly(weight: w, year: 2027) < -w * 0.0101 { fallos += 1; print("FALLO objetivo", b.aim, pace, sex, w, h, c, m) }
+    if born == 2011 && m.kcal < b.spend(w, year: 2027) - 6 { fallos += 1; print("FALLO menor en déficit") }
+} } } } } } }
+igual("sin déficit con peso bajo", Cuerpo(height: 170, aim: "perder").realAim(50, year: 2027), "mantener")
+igual("sin déficit embarazada", Cuerpo(sex: "m", aim: "perder", pregnant: true).realAim(70, year: 2027), "mantener")
+igual("a mano", Cuerpo(kcal: 2500).target(weight: 75, year: 2027).kcal, 2500.0)
+igual("perfil antiguo", try! JSONDecoder().decode(Cuerpo.self, from: Data(#"{"height":180,"born":1999,"sex":"h","aim":"perder","ready":true}"#.utf8)), Cuerpo(height: 180, born: 1999, sex: "h", aim: "perder", ready: true))
+// gasto medido: come 2500 y pierde medio kilo por semana -> gasta unas 3050
+var gy = YearState(); gy.body = Cuerpo(height: 180, born: 1997, activity: "activo"); gy.weight = 80
+for k in 0..<21 { let d = Day.add("2027-02-21", days: -k); gy.weights[d] = 80 + Double(k) * 0.5 / 7 + (k % 2 == 0 ? 0.3 : -0.3); gy.meals.append(Comida(date: d, time: "14:00", text: "", items: [Bocado(name: "x", grams: 1, macros: Macros(kcal: 2500, prot: 1, carb: 1, fat: 1, fiber: 1), exact: true)])) }
+print("gasto real:", gy.realSpend("2027-02-21") ?? 0, "fórmula:", gy.body.spend(80, year: 2027)); igual("gasto real", abs((gy.realSpend("2027-02-21") ?? 0) - 3050) < 90, true)
+gy.meals.removeLast(12); igual("sin datos no inventa", gy.realSpend("2027-02-21") == nil, true)
+igual("objetivo llega a las recetas", gy.food.aim, "mantener")
+// planes: ninguna rutina vacía ni pasada de tiempo, y respeta molestias
+for days in 1...6 { for lv in ["nuevo", "medio", "avanzado"] { for st in ["musculo", "fuerza", "salud"] { for mi in [30, 45, 60, 90] { for pl in ["gimnasio", "mancuernas", "casa"] {
+    let b = Cuerpo(level: lv, style: st, days: days, place: pl, focus: [.gluteo], avoid: ["rodilla", "espalda", "hombro"])
+    igual("días \(days)", b.week.count, days)
+    for s in b.week {
+        let l = Rutina.hacer(s.zones, minutos: mi, sitio: pl, cuerpo: b)
+        if l.count < 2 || Rutina.minutosDe(l) > mi + 6 || l.contains(where: { !b.fits($0.ejercicio!) }) { fallos += 1; print("FALLO plan", days, lv, st, mi, pl, s.name, l.map { "\($0.name) \($0.sets)" }, Rutina.minutosDe(l)) }
+    }
+} } } } }
+for b in [Cuerpo(level: "nuevo", days: 3), Cuerpo(level: "nuevo", days: 3, place: "casa"), Cuerpo(level: "medio", style: "fuerza", days: 4), Cuerpo(level: "avanzado", days: 5, focus: [.gluteo])] { for s in b.week.prefix(3) { print(b.level, b.style, s.name, Rutina.hacer(s.zones, minutos: 60, sitio: b.place, cuerpo: b).map { "\($0.name) \($0.sets)x\($0.lo)-\($0.hi)" }) } }
+var gw = YearState(); gw.body.days = 4; gw.workouts = [hp]
+igual("semana", gw.gymWeek("2027-01-05").done, [true, false, false, false]); igual("toca pierna", gw.gymWeek("2027-01-05").next, 1)
+// dietas y lo que no se come: por ingredientes
+for (diet, bad) in [("vegana", ["pollo", "huevo", "queso", "leche ", "atún", "jamón", "yogur", "gambas", "carne", "bacon", "parmesano"]), ("vegetariana", ["pollo", "atún", "jamón", "gambas", "carne", "bacon", "salchichas"])] {
+    var fv = FoodState(); fv.diet = diet; let l = Recipes.shown(fv); print(diet, l.count, "recetas")
+    for r in l { for i in r.items { let n = i.0.lowercased() + " "; if bad.contains(where: n.contains) && !n.contains("coco") && !n.contains("soja") && !n.contains("cacahuete") { fallos += 1; print("FALLO \(diet):", r.id, i.0) } } }
+    igual("menú \(diet)", { fv.makeMenu(from: "2027-01-04"); return fv.menu.count }(), 7)
+}
+var fg = FoodState(); fg.never = ["gluten", "huevo", "lacteo"]; for r in Recipes.shown(fg) { for i in r.items where i.0.lowercased().hasPrefix("pan ") || i.0 == "Pasta" || i.0 == "Huevo" || i.0.contains("ueso") || i.0.contains("ogur") { fallos += 1; print("FALLO alergia:", r.id, i.0) } }
+var fa = FoodState(); fa.aim = "perder"; let da = fa.deck().prefix(4).map(\.id); fa.aim = "ganar"; print("perder:", da, "ganar:", fa.deck().prefix(4).map(\.id)); igual("orden distinto", da == fa.deck().prefix(4).map(\.id), false)
+igual("ración ella y él", Recipes.by("arroz-pollo")!.portion(te) < Recipes.by("arroz-pollo")!.portion(Macros(kcal: 3200, prot: 1, carb: 1, fat: 1, fiber: 1)), true)
+igual("consejo vegano", Consejos.day([c("arroz con tomate").meal, c("ensalada").meal], target: te, closed: true, body: ella, diet: "vegana").contains { $0.text.contains("huevos") || $0.text.contains("atún") }, false)
+print(gw.resumenIA("2027-01-05"))
+// la IA
+let ia = try! JSONDecoder().decode(RespuestaIA.self, from: Data(#"{"alimentos":[{"nombre":"Pringles Sour Cream","cantidad":20,"unidad":"g","exacto":true,"kcal":106,"proteina":1.2,"hidratos":10.4,"grasa":6.8,"fibra":0.7,"dia":0},{"nombre":"Cerveza","cantidad":660,"unidad":"ml","exacto":true,"kcal":280,"proteina":2.6,"hidratos":22,"grasa":0,"fibra":0,"dia":-1}],"preguntas":[],"nota":"","hora":""}"#.utf8))
+let ic = IAComida.comidas(ia.alimentos.map { ($0.bocado, $0.dia) }, texto: "x", dia: "2027-01-01", hora: "17:00")
+igual("ia por días", ic.map(\.date), ["2027-01-01", "2026-12-31"]); igual("ia ml", ic[1].items[0].unidad, "ml"); igual("hora", IAComida.horaValida("7:5"), "07:05"); igual("hora mala", IAComida.horaValida("25:00"), nil)
 print(fallos == 0 ? "Pruebas: todo bien" : "Pruebas: \(fallos) fallos"); exit(fallos == 0 ? 0 : 1)

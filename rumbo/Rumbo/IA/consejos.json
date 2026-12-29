@@ -1,0 +1,1 @@
+{"type":"object","additionalProperties":false,"required":["respuesta","puntos"],"properties":{"respuesta":{"type":"string"},"puntos":{"type":"array","maxItems":4,"items":{"type":"object","additionalProperties":false,"required":["titulo","texto"],"properties":{"titulo":{"type":"string"},"texto":{"type":"string"}}}}}}
