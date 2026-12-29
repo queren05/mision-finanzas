@@ -16,7 +16,7 @@ var done = {}                  # desafío -> true
 var title = ""
 var card = ""
 # opciones de la próxima partida
-var sel_map = "prison"
+var sel_map = "lonja"
 var start_round = 1
 var mode = "oleadas"          # "oleadas" | "historia"
 var mission = ""             # misión elegida del modo historia

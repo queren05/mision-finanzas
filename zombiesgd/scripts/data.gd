@@ -88,6 +88,10 @@ const GUMS := {
 
 # ---------------------------------------------------------------- easter egg principal (historia de cada mapa)
 const EGG := {
+	"lonja": { "part": "pieza de la sirena", "parts": "piezas de la sirena", "item": "la sirena de la lonja", "altar": "la Forja",
+		"intro": "La sirena que llamaba a los barcos está hecha pedazos. Reúne las piezas: si vuelve a sonar, alguien os oirá desde el mar.",
+		"defend": "¡La sirena suena y algo enorme responde desde el muelle! Aguanta junto a ella.",
+		"end": "La bestia de la lonja ha caído. Entre la niebla, un barco responde a la sirena. FIN… por ahora." },
 	"prison": { "part": "pieza de la radio", "parts": "piezas de la radio", "item": "la radio del alcaide", "altar": "la Forja",
 		"intro": "El alcaide escondió una radio por la cárcel. Si la montas, quizá alguien venga a por vosotros.",
 		"defend": "¡La señal atrae a algo enorme! Aguanta junto a la radio.",
@@ -172,7 +176,7 @@ func _init() -> void:
 	add.call("heads", "Mata %d zombis de un tiro a la cabeza", "heads", [50, 250, 1000], [600, 2000, 5000])
 	add.call("knife", "Mata %d zombis con el cuchillo", "knife", [25, 100, 300], [600, 1800, 4000])
 	add.call("explo", "Mata %d zombis con explosivos", "explo", [25, 150, 500], [600, 2000, 4500])
-	for m in [["prison", "la Penitenciaría"], ["pueblo", "el Pueblo"], ["conservera", "la Conservera"], ["puerto", "Puerto Viejo"], ["villa", "Villa Coral"]]:
+	for m in [["prison", "la Penitenciaría"], ["pueblo", "el Pueblo"], ["conservera", "la Conservera"], ["puerto", "Puerto Viejo"], ["lonja", "La Lonja"], ["villa", "Villa Coral"]]:
 		add.call("round_" + m[0], "Llega a la ronda %d en " + m[1], "round_" + m[0], [10, 20, 30], [800, 2500, 6000])
 	add.call("perks", "Bebe %d refrescos", "perks", [10, 50, 150], [500, 1500, 3500])
 	add.call("box", "Usa la caja misteriosa %d veces", "box", [10, 50, 150], [500, 1500, 3500])
@@ -184,7 +188,7 @@ func _init() -> void:
 	add.call("brutes", "Mata %d Brutos", "brutes", [1, 10, 30], [800, 2500, 6000])
 	add.call("gums", "Mastica %d chicles", "gums", [5, 30, 100], [400, 1500, 4000])
 	add.call("revives", "Reanima %d veces a un compañero", "revives", [1, 10, 50], [500, 1500, 4000])
-	for m in [["prison", "la Penitenciaría"], ["pueblo", "el Pueblo"], ["conservera", "la Conservera"], ["puerto", "Puerto Viejo"], ["villa", "Villa Coral"]]:
+	for m in [["prison", "la Penitenciaría"], ["pueblo", "el Pueblo"], ["conservera", "la Conservera"], ["puerto", "Puerto Viejo"], ["lonja", "La Lonja"], ["villa", "Villa Coral"]]:
 		add.call("egg_" + m[0], "Completa el easter egg de " + m[1], "egg_" + m[0], [1], [5000])
 		add.call("song_" + m[0], "Encuentra la canción oculta de " + m[1], "song_" + m[0], [1], [1000])
 	for id in WEAPONS:
@@ -213,4 +217,4 @@ const CHARACTERS := {
 }
 
 # ---------------------------------------------------------------- mapas
-const MAPS := ["prison", "pueblo", "conservera", "puerto", "villa"]
+const MAPS := ["lonja", "prison", "pueblo", "conservera", "puerto", "villa"]

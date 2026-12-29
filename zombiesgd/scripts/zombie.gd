@@ -88,6 +88,7 @@ func setup(g: Node, kind_: String, pos: Vector3, health: float, speed: float, ty
 	skel = _find_skel(model)
 	shadow_ok = GS.settings.get("quality", "alta") == "alta"
 	for m in model.find_children("*", "MeshInstance3D", true, false):
+		if m.name == "sombra": continue
 		shadow_meshes.append(m)
 		for si in m.mesh.get_surface_count():
 			var mt = m.get_surface_override_material(si)

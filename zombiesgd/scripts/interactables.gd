@@ -43,7 +43,7 @@ class WallBuy extends Base:
 	var gun = ""
 	var cost = 0
 	func build(g: Node, id: String) -> void:
-		game = g; gun = id; cost = int(Data.WEAPONS[id].cost)
+		game = g; gun = id; cost = int(Data.WEAPONS[id].cost); if cost <= 0: cost = 1500
 		var L = float(Data.WEAPONS[id].len)
 		# marco de tiza ajustado al largo del arma
 		var chalk = Sprite3D.new(); chalk.texture = Interactables._chalk_tex(Data.WEAPONS[id].name, cost); chalk.pixel_size = (L + 0.35) / 384.0
@@ -106,14 +106,10 @@ class MysteryBox extends Base:
 	var buyer = 0                 # peer del que ha pagado
 	func build(g: Node, all_spots: Array, first: int) -> void:
 		game = g; spots = all_spots; spot = first
-		var body = MeshInstance3D.new(); var bm = BoxMesh.new(); bm.size = Vector3(1.7, 0.62, 0.72); body.mesh = bm; body.position.y = 0.31
-		body.material_override = Interactables._wood_mat(); add_child(body)
-		lid = Node3D.new(); lid.position = Vector3(0, 0.62, -0.36); add_child(lid)
-		var lm = MeshInstance3D.new(); var lb = BoxMesh.new(); lb.size = Vector3(1.72, 0.1, 0.74); lm.mesh = lb; lm.position = Vector3(0, 0.05, 0.36); lm.material_override = Interactables._wood_mat(); lid.add_child(lm)
-		for sx in [-0.55, 0.0, 0.55]:
-			var q = Label3D.new(); q.text = "?"; q.font_size = 96; q.pixel_size = 0.004; q.modulate = Color(1, 0.95, 0.7); q.outline_size = 8; q.position = Vector3(sx, 0.33, 0.37); add_child(q)
+		var arc: Node3D = load("res://assets/models/props/caja_misteriosa.glb").instantiate(); add_child(arc)
+		lid = arc.find_child("tapa", true, false)
 		beam = MeshInstance3D.new(); var cm = CylinderMesh.new(); cm.top_radius = 0.35; cm.bottom_radius = 0.5; cm.height = 40; cm.radial_segments = 16; cm.rings = 1; cm.cap_top = false; cm.cap_bottom = false; beam.mesh = cm; beam.position.y = 20
-		var bmat = StandardMaterial3D.new(); bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; bmat.albedo_color = Color(0.45, 0.75, 1.0, 0.18); bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; bmat.cull_mode = BaseMaterial3D.CULL_DISABLED; bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; beam.material_override = bmat; add_child(beam)
+		var bmat = StandardMaterial3D.new(); bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; bmat.albedo_color = Color(0.30, 0.55, 0.9, 0.10); bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; bmat.cull_mode = BaseMaterial3D.CULL_DISABLED; bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; beam.material_override = bmat; add_child(beam)
 		Interactables._solid(self, Vector3(1.7, 0.7, 0.72), Vector3(0, 0.35, 0))
 		_place()
 	func _place() -> void:
@@ -205,14 +201,9 @@ class PackAPunch extends Base:
 	var glow: OmniLight3D
 	func build(g: Node) -> void:
 		game = g
-		var mat = StandardMaterial3D.new(); mat.albedo_color = Color(0.18, 0.17, 0.2); mat.metallic = 0.6; mat.roughness = 0.45
-		var body = MeshInstance3D.new(); var bm = BoxMesh.new(); bm.size = Vector3(1.4, 1.5, 1.0); body.mesh = bm; body.position.y = 0.75; body.material_override = mat; add_child(body)
-		var top = MeshInstance3D.new(); var tm = BoxMesh.new(); tm.size = Vector3(1.0, 0.45, 0.8); top.mesh = tm; top.position.y = 1.72; top.material_override = mat; add_child(top)
-		var slot = MeshInstance3D.new(); var sm = BoxMesh.new(); sm.size = Vector3(1.0, 0.18, 0.04); slot.mesh = sm; slot.position = Vector3(0, 1.0, 0.51)
-		var smat = StandardMaterial3D.new(); smat.albedo_color = Color(0.6, 0.2, 1.0); smat.emission_enabled = true; smat.emission = Color(0.6, 0.2, 1.0); smat.emission_energy_multiplier = 1.5; slot.material_override = smat; add_child(slot)
-		var lab = Label3D.new(); lab.text = "LA FORJA"; lab.font = load("res://assets/fonts/BlackOpsOne.ttf"); lab.font_size = 64; lab.pixel_size = 0.0028; lab.modulate = Color(0.85, 0.7, 1.0); lab.outline_size = 6; lab.position = Vector3(0, 1.3, 0.52); add_child(lab)
+		add_child((load("res://assets/models/props/forja.glb") as PackedScene).instantiate())
 		glow = OmniLight3D.new(); glow.light_color = Color(0.6, 0.25, 1.0); glow.omni_range = 4; glow.light_energy = 0; glow.position = Vector3(0, 1.2, 1.0); add_child(glow)
-		Interactables._solid(self, Vector3(1.4, 1.9, 1.0), Vector3(0, 0.95, 0))
+		Interactables._solid(self, Vector3(1.5, 1.9, 1.0), Vector3(0, 0.95, 0))
 	func prompt(p: Player) -> String:
 		if not game.power_on: return "Necesitas encender la corriente"
 		if busy > 0.0: return ""

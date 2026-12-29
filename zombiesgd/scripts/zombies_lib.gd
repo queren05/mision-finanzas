@@ -56,11 +56,22 @@ func make(kind: String, type := "normal") -> Node3D:
 			if src is StandardMaterial3D:
 				var mat: StandardMaterial3D = src.duplicate(); mat.albedo_color = mat.albedo_color * tint
 				if kind == "dog": mat.metallic = 0.0; mat.roughness = max(mat.roughness, 0.75)
-				else:   # mojados: el caparazón y el hule brillan; el rojo de la textura trae la oclusión
-					mat.ao_enabled = true; mat.ao_texture = mat.roughness_texture; mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED; mat.vertex_color_use_as_albedo = false
+				else:   # mojados: el caparazón y el hule brillan
+					mat.vertex_color_use_as_albedo = false; mat.albedo_color = Color(tint.r * 1.45, tint.g * 1.45, tint.b * 1.45); mat.rim_enabled = true; mat.rim = 0.55; mat.rim_tint = 0.4   # la oclusión ya va en la textura de color; el borde de luz los separa del fondo
 				if type == "dog": mat.rim_enabled = true; mat.rim = 0.4
 				mi.set_surface_override_material(si, mat)
+	n.add_child(sombra(1.5 if type == "brute" else 1.0, n.scale.x))
 	return n
+
+## mancha de sombra bajo los pies: pega al personaje al suelo aunque el mapa no tenga sombras en vivo
+var _som_mat: ShaderMaterial
+var _som_malla: QuadMesh
+func sombra(r := 1.0, esc := 1.0) -> MeshInstance3D:
+	if _som_mat == null:
+		_som_mat = ShaderMaterial.new(); _som_mat.shader = load("res://assets/shaders/sombra.gdshader")
+		_som_malla = QuadMesh.new(); _som_malla.size = Vector2(1.5, 1.5); _som_malla.orientation = PlaneMesh.FACE_Y; _som_malla.material = _som_mat
+	var m = MeshInstance3D.new(); m.name = "sombra"; m.mesh = _som_malla; m.scale = Vector3.ONE * r / esc; m.position.y = 0.025 / esc; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visibility_range_end = 30.0
+	return m
 
 var heights = {}
 ## altura real con el esqueleto en reposo (de los pies a la coronilla), relativa al nodo raíz del modelo

@@ -138,13 +138,17 @@ func _build_environment() -> void:
 	psky.sky_top_color = _col(e.get("sky_top", [0.18, 0.22, 0.3])); psky.sky_horizon_color = _col(e.get("sky_horizon", [0.42, 0.42, 0.45]))
 	psky.ground_horizon_color = psky.sky_horizon_color; psky.ground_bottom_color = Color(0.08, 0.08, 0.09)
 	psky.sun_angle_max = 6.0; psky.sun_curve = 0.35; psky.sky_energy_multiplier = float(e.get("sky_energy", 0.8))
-	sky.sky_material = psky; env.sky = sky; env.background_mode = Environment.BG_SKY
+	if e.has("sky_shader"):   # cielo propio (nubes, luna, resplandor de la ciudad)
+		var ss = ShaderMaterial.new(); ss.shader = load("res://assets/shaders/%s.gdshader" % e.sky_shader); ss.set_shader_parameter("ruido", load("res://assets/shaders/manchas.png")); sky.sky_material = ss; sky.process_mode = Sky.PROCESS_MODE_QUALITY; sky.radiance_size = Sky.RADIANCE_SIZE_128
+	else: sky.sky_material = psky
+	env.sky = sky; env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = float(e.get("ambient", 0.55)) * 1.5
 	if e.has("ambient_color"): env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = _col(e.ambient_color); env.ambient_light_energy = float(e.get("ambient", 1.0))
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = float(e.get("exposure", 1.0)); env.tonemap_white = 6.0
 	env.fog_enabled = true; env.fog_light_color = _col(e.get("fog", [0.4, 0.42, 0.45])); env.fog_density = float(e.get("fog_density", 0.012)); env.fog_aerial_perspective = 0.4; env.fog_sky_affect = 0.6
-	env.glow_enabled = true; env.glow_intensity = 0.35; env.glow_strength = 0.8; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.6
+	env.glow_enabled = true; env.glow_intensity = 0.35; env.glow_strength = 0.8; env.glow_bloom = 0.0; env.glow_hdr_threshold = float(e.get("glow_threshold", 1.6))
+	if e.has("glow"): env.glow_intensity = float(e.glow)
 	env.adjustment_enabled = true; env.adjustment_contrast = 1.06; env.adjustment_saturation = float(e.get("saturation", 0.85))
 	if not OS.get_cmdline_user_args().has("oldtone"):
 		# tono AgX: aguanta mejor las luces fuertes (fuego, focos) sin quemarlas y da negros más profundos que Filmic,
@@ -166,7 +170,7 @@ func _build_environment() -> void:
 	sun.shadow_blur = 1.2; sun.shadow_bias = 0.04; sun.shadow_normal_bias = 1.5; sun.shadow_opacity = 0.82
 	sun.directional_shadow_pancake_size = 30.0
 	var q = GS.settings.get("quality", "alta")
-	sun.shadow_enabled = q != "baja"
+	sun.shadow_enabled = q != "baja" and e.get("sun_shadow", true)
 	if q == "media": sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_max_distance = 40.0; sun.directional_shadow_split_1 = 0.2
 	self.sun = sun
 	add_child(sun)
@@ -215,7 +219,7 @@ func apply_quality(e: Environment) -> void:
 	RenderingServer.directional_shadow_atlas_set_size(4096 if q == "alta" else 2048, true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if q == "alta" else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	if sun:
-		sun.shadow_enabled = q != "baja"
+		sun.shadow_enabled = q != "baja" and cfg.get("env", {}).get("sun_shadow", true)
 		# medido: 4 cascadas a 60 m dibujan el mapa casi dos veces más (en la Penitenciaría, +775 000 triángulos por fotograma).
 		# En móvil, 2 cascadas a 45 m: la mitad de ese coste y a la vista casi igual (la niebla tapa las sombras lejanas)
 		var four = q == "alta" and pc
@@ -898,6 +902,7 @@ func throw_grenade(from: Vector3, vel: Vector3, by: Node) -> void:
 	g.mass = 0.4; g.physics_material_override = PhysicsMaterial.new(); g.physics_material_override.bounce = 0.3; g.physics_material_override.friction = 0.8
 	g.continuous_cd = true   # no atraviesa el suelo aunque vaya rápida
 	g.linear_damp = 0.3; g.angular_damp = 2.0
+	g.contact_monitor = true; g.max_contacts_reported = 1; g.body_entered.connect(func(_b): g.linear_damp = 1.6)   # al tocar el suelo se frena (en suelo liso rodaba 5 m de más)
 	var cs = CollisionShape3D.new(); var sp = SphereShape3D.new(); sp.radius = 0.08; cs.shape = sp; g.add_child(cs)
 	var gm = Fx.grenade_model(1.5); g.add_child(gm)   # (algo más grande que la real para que se vea volar)
 	# gira solo el modelo: si girase el cuerpo, al caer rodaba varios metros más

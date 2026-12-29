@@ -55,6 +55,7 @@ func setup(id: String) -> void:
 		piv.scale = Vector3.ONE * k
 		piv.position = -Vector3((lo.x + hi.x) / 2, lo.y, (lo.z + hi.z) / 2) * k
 		length = float(c.len); base_y = piv.position.y
+	add_child(Zombies.sombra(1.0))
 
 func play(name: String, blend := 0.18, speed := 1.0) -> void:
 	if not anim: return
@@ -73,6 +74,7 @@ func play(name: String, blend := 0.18, speed := 1.0) -> void:
 func set_shadow_only(on: bool) -> void:
 	shadow_only = on
 	for mi in find_children("*", "MeshInstance3D", true, false):
+		if mi.name == "sombra": mi.visible = not on; continue
 		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 func set_weapon(wid: String) -> void:

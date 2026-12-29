@@ -12,6 +12,10 @@ for f in glob.glob('assets/**/*.import', recursive=True):
         global s
         if re.search(r'^' + re.escape(k) + '=.*$', s, re.M): s = re.sub(r'^' + re.escape(k) + '=.*$', f'{k}={v}', s, flags=re.M)
         else: s = s.replace('[params]\n', f'[params]\n\n{k}={v}\n', 1)
+    if '/luz/' in f:   # mapas de luz: sin reducir y con compresión de calidad
+        setk('compress/mode', '2'); setk('compress/high_quality', 'true'); setk('mipmaps/generate', 'false'); setk('process/size_limit', '0'); setk('detect_3d/compress_to', '0')
+        if s != o: open(f, 'w').write(s); n += 1
+        continue
     base = os.path.basename(f[:-7]).lower()
     normal = 'normal' in base or re.search(r'_n\.(jpg|png)$', base) or '_nor' in base
     setk('compress/mode', '2'); setk('mipmaps/generate', 'true'); setk('process/size_limit', '512' if normal else '1024')

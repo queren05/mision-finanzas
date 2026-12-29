@@ -14,6 +14,7 @@ const LAYER_BARRIER := 16       # puertas de pago (choca con todos y las balas n
 static func load_config(map_id: String) -> Dictionary:
 	var f = FileAccess.open("res://assets/maps/%s/map.json" % map_id, FileAccess.READ)
 	var d = JSON.parse_string(f.get_as_text())
+	if typeof(d) == TYPE_DICTIONARY: d["dir"] = "res://assets/maps/%s/" % map_id
 	return d if typeof(d) == TYPE_DICTIONARY else {}
 
 static func _matches(name: String, pats: Array) -> bool:
@@ -63,6 +64,9 @@ static func build_scene(cfg: Dictionary, parent: Node3D) -> Node3D:
 		if _matches(full, noshadow): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # detalles finos: su sombra cuesta mucho y apenas se ve
 		if mi.has_meta("prop_done"): continue   # las piezas ya traen su colisión
 		if mi.mesh == null or _matches(full, nocol): continue
+		if cfg.has("only_collide"):   # mallas de choque aparte, sencillas e invisibles
+			if not _matches(full, cfg.only_collide): continue
+			mi.visible = false
 		var shape = mi.mesh.create_trimesh_shape()
 		if shape == null: continue
 		shape.backface_collision = true
@@ -73,6 +77,7 @@ static func build_scene(cfg: Dictionary, parent: Node3D) -> Node3D:
 		body.collision_layer = LAYER_SOFT if is_soft else LAYER_WORLD
 		body.collision_mask = 0
 		mi.add_child(body)
+	if cfg.has("luz"): Horneado.monta(root, cfg)
 	# geometría añadida a mano (tabiques, contenedores, cajas, mesas...) con su colisión
 	if cfg.has("build"): parent.add_child(build_extra(cfg.build, cfg.get("textures", "")))
 	# paredes invisibles (bordes del mapa, huecos que no se deben cruzar)

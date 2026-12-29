@@ -153,3 +153,7 @@ Texturas de muros, suelos y metal del interior de la Penitenciaría: ambientCG (
 Mapa «Villa Coral» (estilo low-poly): modelos de Quaternius (quaternius.com), dominio público (CC0 1.0),
 descargados de Poly Pizza (poly.pizza): Zombie Apocalypse Kit, Toon Shooter Game Kit, Cars Bundle, Farm Buildings,
 Furniture Pack, Ultimate House Interior Pack, Survival Pack, Stylized Nature MegaKit, Modular Train Pack y edificios sueltos.
+
+Mapa «La Lonja» e infectados (pescador, marinero, corredor, Bruto e Hinchado): modelos, texturas de los infectados, iluminación y efectos hechos para este juego.
+Texturas de muros y suelos de «La Lonja»: Poly Haven (polyhaven.com), dominio público (CC0 1.0): cobblestone_floor_08, concrete_floor_worn_001,
+concrete_wall_008, long_white_tiles, worn_corrugated_iron, rusty_metal_02, rusty_painted_metal, wood_planks_grey, brick_wall_006, damaged_plaster, asphalt_02 y weathered_planks.

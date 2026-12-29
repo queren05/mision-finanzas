@@ -1,0 +1,34 @@
+"""blender -b --python exporta_lonja.py : junta las zonas horneadas, las parte en trozos y saca assets/maps/lonja/lonja.glb, las luces y los mapas de luz"""
+import bpy, os, json, sys, numpy as np
+from collections import defaultdict
+A = os.path.expanduser('~/shrimp-arte/'); M = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/maps/lonja/'); LADO = 14.0
+bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; os.makedirs(M + 'luz', exist_ok=True)
+def carga(f, filtro):
+    with bpy.data.libraries.load(f) as (a, b): b.objects = [n for n in a.objects if filtro(n)]
+    for o in b.objects: sc.collection.objects.link(o)
+    return list(b.objects)
+ob = []
+for z in 'PFDCEAB': ob += carga(A + f'luz/{z}.blend', lambda n: '__' in n)
+carga(A + 'lonja.blend', lambda n: n.startswith('col_')); ntri = 0; npz = 0
+for o in ob:
+    me = o.data; g = defaultdict(list); me.calc_loop_triangles(); z, m = o.name.split('__')[:2]; m = m.split('.')[0]
+    if z.startswith('puerta') or z == 'F': g[0, 0] = list(range(len(me.polygons)))
+    else:
+        for p in me.polygons: g[int(p.center.x // LADO), int(-p.center.y // LADO)].append(p.index)
+    co = np.array([v.co for v in me.vertices]); U = [np.array([d.uv for d in l.data]) for l in me.uv_layers]; C = np.empty(len(me.loops) * 4, 'f'); me.color_attributes['Col'].data.foreach_get('color_srgb', C); C = C.reshape(-1, 4)
+    for (i, k), ps in g.items():
+        li = [l for p in ps for l in me.polygons[p].loop_indices]; vi = [me.loops[l].vertex_index for l in li]; un, inv = np.unique(vi, return_inverse=True); fs = []; q = 0
+        for p in ps: n = me.polygons[p].loop_total; fs.append(inv[q:q + n].tolist()); q += n
+        e = bpy.data.meshes.new(f'{z}__{m}__{i}_{k}'.replace('-', 'n')); e.from_pydata(co[un].tolist(), [], fs)
+        for u, nm in zip(U, ('UVMap', 'Luz')): e.uv_layers.new(name=nm); e.uv_layers[nm].data.foreach_set('uv', u[li].astype('f').ravel())
+        e.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER'); e.color_attributes['Col'].data.foreach_set('color_srgb', C[li].ravel()); e.color_attributes.active_color = e.color_attributes['Col']
+        e.polygons.foreach_set('use_smooth', [me.polygons[p].use_smooth for p in ps]); r = bpy.data.objects.new(e.name, e); sc.collection.objects.link(r); mt = bpy.data.materials.get('M_' + m) or bpy.data.materials.new('M_' + m); e.materials.append(mt); ntri += sum(len(f) - 2 for f in fs); npz += 1
+for o in ob: bpy.data.objects.remove(o)
+bpy.ops.export_scene.gltf(filepath=M + 'lonja.glb', export_format='GLB', export_materials='EXPORT', export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True, export_animations=False, export_yup=True, export_normals=True, export_tangents=False)
+print('piezas', npz, 'triángulos', ntri)
+L = [dict(p=[round(q, 2) for q in l['p']], c=l['color'], r=l['godot'][0], e=l['godot'][1], cono=l['tipo'] == 'SPOT', ang=l['ang']) for l in json.load(open(A + 'lonja_luces.json')) if l['godot']]; json.dump(L, open(M + 'luces.json', 'w'))
+for z in 'PFDCEAB':
+    a = np.load(A + f'luz/{z}.npy')[::-1, :, :3]; b = np.load(A + f'luz/{z}_bruto.npy')[::-1, :, 3] > 0; a = np.where(b[..., None], a, 0); w = b.astype('f')
+    for _ in range(4):   # estirar los bordes
+        s = sum(np.roll(a * w[..., None], d, x) for d in (1, -1) for x in (0, 1)); n = sum(np.roll(w, d, x) for d in (1, -1) for x in (0, 1)); h = (w == 0) & (n > 0); a[h] = s[h] / n[h][:, None]; w[h] = 1
+    a = np.clip(a / 4, 0, 1) ** (1 / 2.2); t = a.shape[0]; im = bpy.data.images.new(z, t, t, alpha=False); im.colorspace_settings.name = 'Non-Color'; px = np.ones((t, t, 4), 'f'); px[..., :3] = a[::-1]; im.pixels.foreach_set(px.ravel()); im.filepath_raw = M + f'luz/{z}.png'; im.file_format = 'PNG'; im.save()
