@@ -1,0 +1,135 @@
+extends CanvasLayer
+## Interfaz de ordenador: texto, aire y casi nada en pantalla. Lo que no hace falta, se apaga solo.
+const ROJO := Color(0.90, 0.17, 0.11)
+const TXT := Color(0.93, 0.94, 0.95)
+var juego
+var f_n: FontVariation; var f_f: FontVariation; var f_l: FontVariation
+var raiz: Control
+var hoja: Control            # pantalla de menús
+var hud: Control
+var en_fin := false
+var velo: ColorRect
+var _amm: Label; var _res: Label; var _pts: Label; var _ole: Label; var _uso: Label
+var _t_amm := 0.0; var _t_pts := 0.0; var _t_ole := 0.0; var _p_v := 0.0
+var _hit := 0.0; var _hit_m := false; var _hit_c := false
+var _dir: Array = []
+var mira: Control
+var dano: ColorRect
+var gotas: ColorRect
+var _vol: Callable
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS; layer = 5; var o = load("res://assets/fuentes/Oswald.ttf")
+	f_l = _f(o, 300, 0); f_n = _f(o, 400, 1); f_f = _f(o, 600, 1)
+	raiz = Control.new(); raiz.set_anchors_preset(Control.PRESET_FULL_RECT); raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(raiz)
+	gotas = _capa("shader_type canvas_item;\nuniform sampler2D pant : hint_screen_texture, filter_linear;\nuniform float f = 0.0;\nfloat h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 45758.5); }\nvoid fragment(){ vec2 a = vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.0); vec2 o = vec2(0.0); for (int k = 0; k < 2; k++) { vec2 p = SCREEN_UV * a * (k == 0 ? 7.0 : 12.0) + float(k) * 3.7; vec2 c = floor(p); float r = h(c); float t = TIME * 0.18 + r * 9.0; float e = floor(t); float v = fract(t); float hay = step(0.90, h(c + e * 1.7)); vec2 q = fract(p) - vec2(0.3 + 0.4 * h(c + e), 0.35 + 0.4 * h(c + e + 5.0) + v * v * 0.25); float d = length(q * vec2(1.0, 0.8)); float ra = 0.085 + 0.05 * r; o += q * smoothstep(ra, ra * 0.4, d) * hay * (1.0 - v) * 0.9; } vec2 u = SCREEN_UV + o * f / a * 0.35; COLOR = vec4(textureLod(pant, u, 0.0).rgb * (1.0 + clamp(-o.y * 1.6, 0.0, 0.12) * f), step(0.0004, length(o) * f)); }")
+	dano = _capa("shader_type canvas_item;\nuniform float f = 0.0;\nuniform float pul = 0.0;\nvoid fragment(){ vec2 u = UV * 2.0 - 1.0; float r = dot(u * vec2(0.82, 0.95), u * vec2(0.82, 0.95)); float v = smoothstep(0.35, 1.75, r); float s = smoothstep(1.15 - 0.75 * f, 1.9 - 0.7 * f, r + 0.06 * sin(u.x * 9.0) * sin(u.y * 7.0)) * f * (0.75 + 0.25 * pul); COLOR = vec4(mix(vec3(0.0), vec3(0.34, 0.012, 0.008), step(0.01, s) * s), clamp(v * 0.42 + s * 0.85, 0.0, 0.95)); }")
+	hud = Control.new(); hud.set_anchors_preset(Control.PRESET_FULL_RECT); hud.mouse_filter = Control.MOUSE_FILTER_IGNORE; raiz.add_child(hud)
+	mira = Control.new(); mira.set_anchors_preset(Control.PRESET_FULL_RECT); mira.mouse_filter = Control.MOUSE_FILTER_IGNORE; mira.draw.connect(_mira); hud.add_child(mira)
+	_amm = _texto(hud, "30", 58, f_n, Control.PRESET_BOTTOM_RIGHT, Rect2(-250, -122, 130, 70), HORIZONTAL_ALIGNMENT_RIGHT); _res = _texto(hud, "210", 24, f_l, Control.PRESET_BOTTOM_RIGHT, Rect2(-110, -88, 60, 32), HORIZONTAL_ALIGNMENT_LEFT)
+	_pts = _texto(hud, "0", 30, f_n, Control.PRESET_BOTTOM_LEFT, Rect2(64, -96, 300, 40), HORIZONTAL_ALIGNMENT_LEFT); _ole = _texto(hud, "", 40, f_l, Control.PRESET_CENTER_TOP, Rect2(-300, 150, 600, 60), HORIZONTAL_ALIGNMENT_CENTER); _uso = _texto(hud, "", 24, f_n, Control.PRESET_CENTER, Rect2(-300, 130, 600, 34), HORIZONTAL_ALIGNMENT_CENTER)
+	velo = ColorRect.new(); velo.color = Color(0, 0, 0, 1); velo.set_anchors_preset(Control.PRESET_FULL_RECT); velo.mouse_filter = Control.MOUSE_FILTER_IGNORE; raiz.add_child(velo)
+	Ajustes.dispositivo.connect(func(m): if hoja and m and get_viewport().gui_get_focus_owner() == null: _primero(hoja)); menu()
+
+func _f(o: Font, p: int, e: int) -> FontVariation: var v = FontVariation.new(); v.base_font = o; v.variation_opentype = { TextServerManager.get_primary_interface().name_to_tag("wght"): p }; v.spacing_glyph = e; return v
+func _capa(c: String) -> ColorRect: var r = ColorRect.new(); r.set_anchors_preset(Control.PRESET_FULL_RECT); r.mouse_filter = Control.MOUSE_FILTER_IGNORE; var m = ShaderMaterial.new(); m.shader = Shader.new(); m.shader.code = c; r.material = m; raiz.add_child(r); return r
+func _texto(p: Control, s: String, t: int, f: Font, an: int, r: Rect2, al: int) -> Label:
+	var l = Label.new(); l.text = s; l.add_theme_font_override("font", f); l.add_theme_font_size_override("font_size", t); l.add_theme_color_override("font_color", TXT); l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55)); l.add_theme_constant_override("shadow_offset_y", 1); l.add_theme_constant_override("shadow_outline_size", 5); l.horizontal_alignment = al; l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.add_child(l); l.set_anchors_preset(an); l.offset_left = r.position.x; l.offset_top = r.position.y; l.offset_right = r.end.x; l.offset_bottom = r.end.y; return l
+
+# ---------------------------------------------------------------- menús
+func _limpia() -> void: if hoja: hoja.queue_free(); hoja = null
+func _hoja(oscuro: float) -> VBoxContainer:
+	_limpia(); hoja = Control.new(); hoja.set_anchors_preset(Control.PRESET_FULL_RECT); raiz.add_child(hoja); var g = GradientTexture2D.new(); var c = Gradient.new(); c.set_color(0, Color(0.008, 0.012, 0.018, minf(1, oscuro + 0.45))); c.set_color(1, Color(0.008, 0.012, 0.018, oscuro)); c.set_offset(1, 0.62); g.gradient = c; g.fill_to = Vector2(1, 0); var t = TextureRect.new(); t.texture = g; t.stretch_mode = TextureRect.STRETCH_SCALE; t.set_anchors_preset(Control.PRESET_FULL_RECT); t.mouse_filter = Control.MOUSE_FILTER_IGNORE; hoja.add_child(t)
+	var v = VBoxContainer.new(); v.add_theme_constant_override("separation", 6); hoja.add_child(v); v.set_anchors_preset(Control.PRESET_LEFT_WIDE); v.offset_left = 132; v.offset_right = 900; v.offset_top = 90; v.offset_bottom = -96; v.alignment = BoxContainer.ALIGNMENT_END; return v
+func _primero(n: Node) -> void:
+	for c in n.find_children("*", "Control", true, false): if c.focus_mode == Control.FOCUS_ALL and c.is_visible_in_tree(): c.grab_focus.call_deferred(); return
+func _boton(p: Control, s: String, f: Callable, t := 38) -> Button:
+	var b = Button.new(); b.text = s; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.focus_mode = Control.FOCUS_ALL; b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; b.add_theme_font_override("font", f_n); b.add_theme_font_size_override("font_size", t)
+	for k in ["normal", "hover", "pressed", "focus", "hover_pressed"]: var e = StyleBoxEmpty.new(); e.content_margin_left = 0; e.content_margin_right = 30; e.content_margin_top = 2; e.content_margin_bottom = 2; b.add_theme_stylebox_override(k, e)
+	b.add_theme_color_override("font_color", Color(TXT, 0.58)); for k in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(k, Color.WHITE)
+	var m = ColorRect.new(); m.color = ROJO; m.position = Vector2(-24, 0); m.size = Vector2(3, 0); m.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(m)
+	b.focus_entered.connect(func(): var h = b.size.y * 0.52; m.position.y = b.size.y * 0.27; create_tween().tween_property(m, "size:y", h, 0.09).from(0.0); Sonido.toca("dryfire", -26, 2.2, 0)); b.focus_exited.connect(func(): m.size.y = 0); b.mouse_entered.connect(func(): b.grab_focus()); b.pressed.connect(func(): Sonido.toca("load1", -18, 1.5, 0); f.call()); p.add_child(b); return b
+func _hueco(p: Control, h: int) -> void: var c = Control.new(); c.custom_minimum_size.y = h; p.add_child(c)
+func _titulo(p: Control, s: String, t: int, col := Color.WHITE) -> Label: var l = Label.new(); l.text = s; l.add_theme_font_override("font", f_f); l.add_theme_font_size_override("font_size", t); l.add_theme_color_override("font_color", col); p.add_child(l); return l
+
+func menu() -> void:
+	en_fin = false; hud.visible = false; dano.material.set_shader_parameter("f", 0.0); gotas.material.set_shader_parameter("f", 0.0); var v = _hoja(0.0); var t = _titulo(v, "SHRIMP ZOMBIES", 84); t.add_theme_font_override("font", f_f); var m = _titulo(v, "Muelle 17", 26, Color(TXT, 0.6)); m.add_theme_font_override("font", f_l); _hueco(v, 44)
+	_boton(v, "Jugar", _jugar); _boton(v, "Ajustes", func(): ajustes(menu)); _boton(v, "Créditos", creditos); _boton(v, "Salir", func(): get_tree().quit())
+	if Ajustes.v.record > 0: _texto(hoja, "Récord  %d" % Ajustes.v.record, 22, f_l, Control.PRESET_BOTTOM_RIGHT, Rect2(-420, -128, 320, 34), HORIZONTAL_ALIGNMENT_RIGHT)
+	_primero(hoja)
+func _jugar() -> void: velo.color.a = 0; var t = create_tween(); t.tween_property(velo, "color:a", 1.0, 0.45); t.tween_callback(func(): juego.empieza()); t.tween_property(velo, "color:a", 0.0, 0.9)
+func funde_menu(a: float) -> void: if hoja and juego.est == 0 and _fm: velo.color.a = 1.0 - a
+var _fm := true
+func partida() -> void: _limpia(); _fm = true; en_fin = false; hud.visible = true; _p_v = 0; _dir.clear(); _t_ole = 0; _ole.text = ""; velo.color.a = 1
+func pausa() -> void:
+	hud.visible = false; var v = _hoja(0.35); _titulo(v, "Pausa", 56); _hueco(v, 26); _boton(v, "Seguir", func(): juego.pausa(false)); _boton(v, "Ajustes", func(): ajustes(pausa)); _boton(v, "Volver al menú", func(): juego.menu()); _primero(hoja)
+func sigue() -> void: _limpia(); hud.visible = true
+func fin() -> void:
+	en_fin = true; hud.visible = false; var v = _hoja(0.45); _titulo(v, "Has caído", 72); _hueco(v, 10); var g = GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 56); g.add_theme_constant_override("v_separation", 2); v.add_child(g)
+	for q in [["Oleada", str(juego.oleada)], ["Puntos", str(juego.puntos)], ["Bajas", str(juego.bajas)], ["A la cabeza", str(juego.cabezas)], ["Puntería", "%d %%" % roundi(100.0 * juego.dados / maxi(1, juego.tiros))]]:
+		for i in 2: var l = Label.new(); l.text = q[i]; l.add_theme_font_override("font", [f_l, f_n][i]); l.add_theme_font_size_override("font_size", 28); l.add_theme_color_override("font_color", Color(TXT, [0.6, 1.0][i])); g.add_child(l)
+	_hueco(v, 34); _boton(v, "Otra vez", _jugar); _boton(v, "Menú", func(): juego.menu()); _primero(hoja)
+func creditos() -> void:
+	var v = _hoja(0.6); _titulo(v, "Créditos", 56); _hueco(v, 14); var l = Label.new(); l.text = FileAccess.get_file_as_string("res://assets/creditos.txt"); l.add_theme_font_override("font", f_l); l.add_theme_font_size_override("font_size", 20); l.add_theme_color_override("font_color", Color(TXT, 0.8)); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.custom_minimum_size.x = 1100; v.add_child(l); _hueco(v, 26); _boton(v, "Volver", menu); _vol = menu; _primero(hoja)
+
+func ajustes(vuelve: Callable) -> void:
+	var v = _hoja(0.45); _vol = vuelve; _titulo(v, "Ajustes", 56); _hueco(v, 18); var A = Ajustes.v
+	_barra(v, "Sensibilidad del ratón", "sens", 0.2, 3.0, 0.05, "%.2f"); _barra(v, "Sensibilidad del mando", "sens_mando", 0.3, 2.5, 0.05, "%.2f"); _barra(v, "Campo de visión", "fov", 60, 100, 1, "%d°"); _barra(v, "Volumen", "volumen", 0, 1, 0.05, "", 100)
+	_elige(v, "Calidad", "calidad", [[0, "Rendimiento"], [1, "Equilibrada"], [2, "Alta"]]); _elige(v, "Límite de imágenes", "fps", [[0, "Sin límite"], [30, "30"], [60, "60"], [120, "120"], [144, "144"]]); _elige(v, "Sincronización vertical", "vsync", [[true, "Sí"], [false, "No"]]); _elige(v, "Pantalla completa", "completa", [[true, "Sí"], [false, "No"]]); _elige(v, "Invertir vertical", "invertir", [[false, "No"], [true, "Sí"]]); _elige(v, "Ayuda al apuntar con mando", "ayuda_mando", [[true, "Sí"], [false, "No"]])
+	_hueco(v, 26); _boton(v, "Volver", vuelve); _primero(hoja)
+func _fila(p: Control, s: String) -> Array:
+	var b = _boton(p, "", func(): pass, 25); b.custom_minimum_size = Vector2(860, 44); var l = Label.new(); l.text = s; l.add_theme_font_override("font", f_l); l.add_theme_font_size_override("font_size", 25); l.add_theme_color_override("font_color", Color(TXT, 0.75)); l.set_anchors_preset(Control.PRESET_FULL_RECT); l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(l); var r = Label.new(); r.add_theme_font_override("font", f_n); r.add_theme_font_size_override("font_size", 25); r.set_anchors_preset(Control.PRESET_FULL_RECT); r.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; r.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(r); return [b, r]
+func _barra(p: Control, s: String, k: String, a: float, z: float, paso: float, fmt: String, por := 1) -> void:
+	var f = _fila(p, s); var b: Button = f[0]; var r: Label = f[1]; r.offset_right = 0; var c = ColorRect.new(); c.color = Color(TXT, 0.22); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; c.position = Vector2(430, 21); c.size = Vector2(320, 2); b.add_child(c); var d = ColorRect.new(); d.color = Color.WHITE; d.mouse_filter = Control.MOUSE_FILTER_IGNORE; d.position = Vector2(430, 21); b.add_child(d)
+	var pinta = func(): var x = float(Ajustes.v[k]); d.size = Vector2(320 * (x - a) / (z - a), 2); r.text = (fmt % x) if fmt != "" else "%d %%" % roundi(x * por)
+	pinta.call(); b.gui_input.connect(func(e):
+		var x = float(Ajustes.v[k]); var n = x
+		if e.is_action_pressed("ui_left", true): n = x - paso; b.accept_event()
+		elif e.is_action_pressed("ui_right", true): n = x + paso; b.accept_event()
+		elif (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT): n = a + (z - a) * clampf((e.position.x - 430) / 320.0, 0, 1)
+		n = clampf(snappedf(n, paso), a, z); if n != x: Ajustes.pon(k, n); pinta.call())
+func _elige(p: Control, s: String, k: String, op: Array) -> void:
+	var f = _fila(p, s); var b: Button = f[0]; var r: Label = f[1]
+	var pinta = func():
+		for o in op: if o[0] == Ajustes.v[k]: r.text = o[1]
+	pinta.call()
+	var mueve = func(d: int):
+		var j = 0
+		for q in op.size(): if op[q][0] == Ajustes.v[k]: j = q
+		Ajustes.pon(k, op[posmod(j + d, op.size())][0]); pinta.call()
+	b.pressed.connect(func(): mueve.call(1)); b.gui_input.connect(func(e):
+		if e.is_action_pressed("ui_left"): mueve.call(-1); b.accept_event()
+		elif e.is_action_pressed("ui_right"): mueve.call(1); b.accept_event())
+
+func _input(e: InputEvent) -> void:
+	if hoja and (e.is_action_pressed("ui_cancel") or (e.is_action_pressed("pausa") and juego.est == 2)):
+		get_viewport().set_input_as_handled()
+		if _vol.is_valid(): var f = _vol; _vol = Callable(); f.call()
+		elif juego.est == 2: juego.pausa(false)
+
+# ---------------------------------------------------------------- durante la partida
+func oleada(n: int) -> void: _ole.text = "Oleada %d" % n; _t_ole = 4.0
+func usa(s: String, precio: int, si: bool) -> void:
+	_uso.visible = s != ""; if s != "": var k = Ajustes.tecla("usar"); _uso.text = "%s   %s   %d" % [k, s, precio]; _uso.modulate.a = 1.0 if si else 0.45
+func acierto(m: bool, c: bool) -> void: _hit = 1.0; _hit_m = m; _hit_c = c; Sonido.toca("killmark" if m else "hitmark", -13 if m else -17, 1.0, 0.02)
+func herido(de: Vector3) -> void: _dir.append([de, 1.4])
+func _mira() -> void:
+	var J: Jugador = juego.jugador; if not is_instance_valid(J) or not J.vivo: return
+	var c = mira.size / 2; var a = (1.0 - J.arma.apunta * 1.6) * (1.0 - J.arma.sprint) * (0.0 if J.arma.golpe >= 0 else 1.0); var e = mira.size.y / 1080.0
+	if a > 0.01:
+		var r = (J.dispersion() / tan(deg_to_rad(J.cam.fov / 2)) * mira.size.y / 2) + 3 * e; var col = Color(1, 0.36, 0.28, 0.95 * a) if juego.apuntado_a else Color(1, 1, 1, 0.85 * a)
+		for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2.UP]: mira.draw_line(c + d * r, c + d * (r + 9 * e), Color(0, 0, 0, 0.35 * a), 4 * e); mira.draw_line(c + d * r, c + d * (r + 9 * e), col, 2 * e)
+	if _hit > 0:
+		var col = Color(ROJO if _hit_m else Color.WHITE, minf(1, _hit * 1.6)); var r = (9 + 5 * (1 - _hit)) * e
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: var u = d.normalized(); mira.draw_line(c + u * r, c + u * (r + (13 if _hit_m or _hit_c else 9) * e), col, (3 if _hit_m else 2) * e, true)
+	for q in _dir:
+		var l = Basis(Vector3.UP, J.giro.y).inverse() * (q[0] - J.global_position); var an = atan2(l.x, -l.z); var R = 190 * e; mira.draw_arc(c, R, an - PI / 2 - 0.22, an - PI / 2 + 0.22, 14, Color(ROJO, minf(1, q[1]) * 0.85), 5 * e, true)
+func _process(dt: float) -> void:
+	var J: Jugador = juego.jugador; if not hud.visible or not is_instance_valid(J): return
+	_hit = maxf(0, _hit - dt * 4.2); for q in _dir: q[1] -= dt
+	_dir = _dir.filter(func(q): return q[1] > 0); mira.queue_redraw(); var A = J.arma; _amm.text = str(A.cargador); _res.text = str(A.reserva); _amm.modulate = Color(ROJO.lightened(0.15)) if A.cargador <= 7 else Color.WHITE
+	if A.cargador < 30 or A.rec >= 0: _t_amm = 3.0
+	_t_amm = maxf(0, _t_amm - dt); var a = clampf(_t_amm, 0.35, 1); _amm.modulate.a = a; _res.modulate.a = a * 0.75
+	if roundi(_p_v) != juego.puntos: _t_pts = 3.0; _p_v = move_toward(_p_v, juego.puntos, dt * maxf(80, absf(juego.puntos - _p_v) * 7))
+	_pts.text = str(roundi(_p_v)); _t_pts = maxf(0, _t_pts - dt); _pts.modulate.a = clampf(_t_pts, 0.35, 1); _t_ole = maxf(0, _t_ole - dt); _ole.modulate.a = clampf(minf(_t_ole, (4.0 - _t_ole) * 2), 0, 1)
+	var h = 1.0 - J.salud / 100.0; dano.material.set_shader_parameter("f", clampf(h * 1.15 + 0.35 * maxf(0, 0.4 - J.t_herida), 0, 1)); dano.material.set_shader_parameter("pul", 0.5 + 0.5 * sin(J.t * 7)); gotas.visible = Ajustes.v.calidad > 0; var d = 1.0 - Sonido.dentro; gotas.material.set_shader_parameter("f", d * clampf(0.55 + J.giro.x * 0.8, 0.12, 1.0))

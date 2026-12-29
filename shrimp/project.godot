@@ -1,0 +1,47 @@
+; Shrimp Zombies, hecho de nuevo.
+config_version=5
+
+[application]
+config/name="Shrimp Zombies"
+config/version="3.0"
+run/main_scene="res://escenas/juego.tscn"
+config/features=PackedStringArray("4.7", "Mobile")
+boot_splash/bg_color=Color(0.012, 0.016, 0.022, 1)
+boot_splash/show_image=false
+
+[autoload]
+Ajustes="*res://guiones/ajustes.gd"
+Sonido="*res://guiones/sonido.gd"
+
+[display]
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/window_width_override=1600
+window/size/window_height_override=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[input_devices]
+pointing/emulate_touch_from_mouse=false
+
+[physics]
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+common/max_physics_steps_per_frame=4
+
+[shader_globals]
+parpadeo={
+"type": "float",
+"value": 1.0
+}
+
+[rendering]
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+textures/vram_compression/import_s3tc_bptc=true
+anti_aliasing/quality/msaa_3d=1
+textures/default_filters/anisotropic_filtering_level=3
+lights_and_shadows/positional_shadow/atlas_size.mobile=1024
+occlusion_culling/use_occlusion_culling=false
