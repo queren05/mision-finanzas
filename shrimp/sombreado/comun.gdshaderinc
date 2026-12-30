@@ -3,8 +3,9 @@ uniform sampler2D tex_c : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D tex_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_orm : filter_linear_mipmap, repeat_enable;
 uniform sampler2D luz : filter_linear, repeat_disable;
+uniform sampler2D grano : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D manchas : filter_linear_mipmap, repeat_enable;
-uniform float luz_mult = 1.7;
+uniform float luz_mult = 1.72;
 uniform float relieve = 1.0;
 uniform float mojado = 0.0;
 uniform float brillo = 1.0;
@@ -29,9 +30,22 @@ vec2 gotas(vec2 p, float t) {   // ondas de las gotas en los charcos
 	return s;
 }
 #endif
+// mugre a varias escalas, proyectada por el lado que más mira
+float mugre(float e) { vec3 a = abs(nor_m); vec2 q = a.y > a.x && a.y > a.z ? pos_m.xz : a.x > a.z ? pos_m.zy : pos_m.xy; return texture(manchas, q * e).r; }
+vec3 grano_de(float e) { vec3 a = abs(nor_m); vec2 q = a.y > a.x && a.y > a.z ? pos_m.xz : a.x > a.z ? pos_m.zy : pos_m.xy; return texture(grano, q * e).rgb; }
 void fragment() {
 	vec3 c = texture(tex_c, UV).rgb * COLOR.rgb; vec3 orm = texture(tex_orm, UV).rgb; vec3 nt = texture(tex_n, UV).rgb; vec2 nx = nt.xy * 2.0 - 1.0;
 	float roce = clamp(orm.g * brillo, 0.08, 1.0); float m = texture(manchas, pos_m.xz * 0.045 + pos_m.y * 0.03).r; c *= 0.8 + 0.4 * m; float ch = 0.0;
+	{	// la pintura nueva y chillona parece de juguete: se apaga, se ensucia y se oxida
+		float mx = max(c.r, max(c.g, c.b)); float sat = (mx - min(c.r, min(c.g, c.b))) / (mx + 0.02); float gr = dot(c, vec3(0.30, 0.55, 0.15)); float viva = smoothstep(0.35, 0.85, sat) * smoothstep(0.03, 0.16, mx);
+		float g1 = mugre(0.31), g2 = mugre(1.9); float ce = smoothstep(9.0, 1.5, distance(CAMERA_POSITION_WORLD, pos_m)); vec3 gn = ce > 0.0 ? mix(vec3(0.5), grano_de(1.37), ce) : vec3(0.5); float g3 = gn.b;
+		c = mix(c, vec3(gr) * vec3(1.02, 1.0, 0.95), 0.20 + 0.32 * viva); c *= mix(1.0, 0.72, viva);
+		float bajo = smoothstep(1.1, 0.0, pos_m.y) * step(abs(nor_m.y), 0.6); float su = clamp((g1 * 0.6 + g2 * 0.55 - 0.42) * 1.9 + bajo * 0.45, 0.0, 1.0);
+		c = mix(c, c * vec3(0.50, 0.45, 0.39) + vec3(0.006, 0.005, 0.003), su * 0.6);
+		float ox = viva * smoothstep(0.60, 0.74, g2 * 0.55 + g1 * 0.45 + bajo * 0.10); c = mix(c, vec3(0.105, 0.042, 0.018) * (0.6 + 0.9 * g3), ox * 0.85);
+		c *= 0.78 + 0.44 * g3; roce = clamp(roce + (su - 0.3) * 0.22 + (g3 - 0.5) * 0.25 * ce + ox * 0.3, 0.06, 1.0);
+		nx += (gn.xy - 0.5) * 0.55;
+	}
 	vec3 l = texture(luz, UV2).rgb; l = pow(l, vec3(2.2)) * 4.0 * luz_mult; l = l + vec3(0.055, 0.072, 0.105) * (0.72 + 0.28 * nor_m.y) * mix(1.0, 0.8, m); float lum = dot(l, vec3(0.33));
 	if (mojado > 0.0) {
 #ifdef SUELO

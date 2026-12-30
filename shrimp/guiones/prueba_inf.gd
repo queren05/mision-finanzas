@@ -17,6 +17,7 @@ func _ready() -> void:
 	var T = A[2].split(","); var n = T.size()
 	for i in n: var z = Infectado.new(); z.juego = self; z.tipo = T[i]; z.de_pie = A[0] != "sale"; z.position = Vector3((i - (n - 1) / 2.0) * 1.25, 0, 0); z.vida = 300; add_child(z); vivos.append(z); z.grito = A[0] != "grita"
 	if A[0].begins_with("clip:"): for z in vivos: z.set_meta("clip", A[0].split(":")[1]); z._toca(A[0].split(":")[1], 0.0, 1.0)
+	if A[0].begins_with("lado:"): var K = A[0].split(":")[1].split(","); for k in vivos.size(): vivos[k].set_meta("clip", K[k]); vivos[k]._toca(K[k], 0.0, 1.0); vivos[k].position = Vector3((k - (n - 1) / 2.0) * 1.7, 0, 0); vivos[k].rotation.y = 0.95
 	if A[0] == "repta": for z in vivos: z.golpea(200, { "hueso": "LeftLeg", "zona": 3, "p": z.pos_hueso("LeftLeg") }, Vector3(0, 0, -1))
 	Q = { "anda": [0.4, 0.8, 1.2, 1.6, 2.0, 2.4, 3.0, 4.5, 6.0, 7.5, 9.0, 9.4], "muere": [0.5, 0.6, 0.7, 0.85, 1.0, 1.2, 1.4, 1.7, 2.0, 2.5, 3.2, 4.0], "cara": [0.5, 1.0, 1.5, 2.0, 2.3, 2.6], "repta": [0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.4, 3.0], "sale": [0.4, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8, 3.2, 3.6, 4.0], "grita": [1.2, 1.5, 1.8, 2.1, 2.4, 2.7] }.get(A[0], [0.02, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4])
 	t = 0; _ok = true
@@ -33,7 +34,8 @@ func _process(dt: float) -> void:
 	if z0: var o = Vector3.ZERO; for z in vivos: o += z.global_position / vivos.size()
 	var o2 = Vector3.ZERO
 	for z in vivos: o2 += z.global_position / maxf(1, vivos.size())
-	if A[0] == "cara": _cara()
+	if A[0].begins_with("lado:"): c.position = Vector3(0, 1.0, 9.0); c.fov = 26 if vivos.size() < 5 else 34; c.look_at(Vector3(0, 0.85, 0))
+	elif A[0] == "cara": _cara()
 	else: c.position = o2 + Vector3(2.6, 1.7, 3.4 + 0.9 * vivos.size()); c.look_at(o2 + Vector3(0, 0.80, 0))
 	if nf < Q.size() and t >= Q[nf]: _ok = false; await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg("%s/x%02d.jpg" % [A[1], nf], 0.9); nf += 1; _ok = true
 	RenderingServer.render_loop_enabled = nf >= Q.size() or Q[nf] - t < 0.09

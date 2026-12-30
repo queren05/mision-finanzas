@@ -3,8 +3,9 @@ extends Node3D
 ## Infectado: animaciones capturadas de personas, golpes por hueso y salida de boquetes. La puntería se calcula contra sus huesos.
 enum { SALE, VA, ATACA, TROPIEZA, MUERE, GRITA }
 const MODELOS := { "pescador": "res://assets/infectados/pescador.glb", "marinero": "res://assets/infectados/marinero.glb", "corredor": "res://assets/infectados/corredor.glb", "recluso": "res://assets/infectados/recluso.glb", "bruto": "res://assets/infectados/bruto.glb" }
-const ANDAR := ["anda_brazos", "anda_borracho", "anda_torcido", "anda_encogido", "anda_rigido", "anda_acecho", "anda_pierna", "anda_cojo", "anda_agachado"]
-const CORRER := ["corre_brazos", "corre_loco", "corre_doblado"]
+const ANDAR := ["anda_1", "anda_2", "anda_3", "anda_4", "anda_5", "anda_6"]
+const TROTAR := ["trota_1", "trota_2", "trota_3", "trota_4"]
+const CORRER := ["esprinta_1", "esprinta_2", "esprinta_3"]
 const TRAMOS := [["Head", "", 0.135, 0], ["Neck", "Head", 0.09, 0], ["Hips", "Spine1", 0.185, 1], ["Spine1", "Neck", 0.215, 1], ["LeftArm", "LeftForeArm", 0.085, 2], ["LeftForeArm", "LeftHand", 0.08, 2], ["RightArm", "RightForeArm", 0.10, 2], ["RightForeArm", "RightHand", 0.12, 2], ["LeftUpLeg", "LeftLeg", 0.11, 3], ["LeftLeg", "LeftFoot", 0.085, 3], ["RightUpLeg", "RightLeg", 0.11, 3], ["RightLeg", "RightFoot", 0.085, 3]]
 static var _anims: AnimationLibrary
 var juego
@@ -119,11 +120,11 @@ func _vida(dt: float, J: Jugador, lej: float) -> void:
 func _esp_ya() -> void: re._t_esp = 0.0
 func _elige() -> void:
 	if repta: _t = 0; esc_vel = randf_range(1.5, 1.9); paso_an = "gatea"; _toca(paso_an, 0.3, esc_vel); return
-	if tipo == "bruto" and paso_an == "": paso_an = "anda_acecho"
+	if tipo == "bruto" and paso_an == "": paso_an = "anda_bruto"
 	_t = 0; var r: float = juego.ritmo
-	if tipo == "corredor": paso_an = "corre_deprisa"
-	elif paso_an == "": paso_an = CORRER.pick_random() if randf() < r else ANDAR.pick_random()
-	esc_vel = randf_range(1.15, 1.45) if paso_an.begins_with("anda") else randf_range(1.25, 1.55) if tipo != "corredor" else randf_range(1.45, 1.7); if tipo == "bruto": esc_vel = 1.35
+	if tipo == "corredor": paso_an = CORRER.pick_random()
+	elif paso_an == "": var u = randf(); paso_an = CORRER.pick_random() if u < r * 0.45 else TROTAR.pick_random() if u < r * 1.5 else ANDAR.pick_random()
+	esc_vel = randf_range(0.96, 1.08) if tipo != "corredor" else randf_range(1.02, 1.12)   # a la velocidad a la que se grabó: acelerar un paso lo vuelve de juguete
 	_toca(paso_an, 0.28, esc_vel); ap.seek(randf() * ap.current_animation_length * 0.9)
 
 func _anda(dt: float, d: Vector3, lej: float) -> void:
@@ -143,7 +144,7 @@ func _anda(dt: float, d: Vector3, lej: float) -> void:
 	if not grito and _t > 1.0 and lej < 10 and lej > 3.5 and not repta and juego.jugador.vivo and _se_ve: grito = true; est = GRITA; _t = 0; ap.speed_scale = 1.0; _toca(["grita_1", "grita_2"].pick_random(), 0.25, 1.05); _gime("gru_" + str(randi() % 6), 1.0, 0.85); return
 	if lej < (1.32 if tipo != "bruto" else 1.7) and juego.jugador.vivo and absf(wrapf(atan2(d.x, d.z) - rotation.y, -PI, PI)) < 0.7 and not juego.tapado(global_position + Vector3(0, 1.2, 0), juego.jugador.cam.global_position):
 		est = ATACA; _t = 0; _pego = false; ap.speed_scale = 1.0; _ataca()
-	elif not juego.jugador.vivo and lej < 1.8 and _an != "quieto_1": vel = Vector3.ZERO; paso_an = "anda_borracho"
+	elif not juego.jugador.vivo and lej < 1.8 and _an != "quieto_1": vel = Vector3.ZERO; paso_an = "anda_6"
 
 func _ataca() -> void:
 	_gime("gru_" + str(randi() % 6)); if repta: return

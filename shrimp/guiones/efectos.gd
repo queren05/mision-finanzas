@@ -16,7 +16,7 @@ func _ready() -> void:
 	_d.niebla = _deposito(10, 7, 0.45, _mat(Color(0.26, 0.02, 0.016, 0.55), true, "nube"), Vector2(0.34, 0.34), 0.6, 0.8, 50.0, Vector2(0.6, 1.5))
 	_d.chispa = _deposito(10, 12, 0.32, _mat(Color(4.0, 1.9, 0.6), false, "punto"), Vector2(0.012, 0.09), 5.0, 9.0, 38.0, Vector2(0.4, 1.0), 0.0, true)
 	_d.polvo = _deposito(12, 8, 0.85, _mat(Color(0.34, 0.36, 0.40, 0.30), true, "nube"), Vector2(0.30, 0.30), 0.9, 0.3, 30.0, Vector2(0.5, 1.6))
-	_d.tierra = _deposito(6, 40, 1.1, _mat(Color(0.17, 0.125, 0.09), true, "punto"), Vector2(0.075, 0.075), 3.4, 9.8, 40.0, Vector2(0.4, 1.9))
+	_d.tierra = _deposito(6, 40, 1.1, _mat(Color(0.20, 0.155, 0.115), true, "nube"), Vector2(0.05, 0.05), 3.4, 9.8, 40.0, Vector2(0.4, 1.9))
 	_d.humo = _deposito(6, 14, 1.8, _mat(Color(0.20, 0.17, 0.14, 0.40), true, "nube"), Vector2(1.1, 1.1), 0.8, -0.15, 80.0, Vector2(0.6, 1.5))
 	_d.trozos = _deposito(5, 18, 1.0, _mat(Color(0.30, 0.055, 0.035), true, "punto"), Vector2(0.085, 0.060), 3.2, 9.8, 65.0, Vector2(0.5, 1.6))
 	var q = QuadMesh.new(); q.size = Vector2(0.085, 0.085); var m = _mat(Color(0.012, 0.012, 0.014, 0.92), false, "agujero")

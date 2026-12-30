@@ -56,10 +56,13 @@ func _ui() -> void:
 	await _n(30); juego.ui.velo.color.a = 0; juego.ui._fm = false; await _n(3); await _foto("u1"); juego.ui.ajustes(juego.ui.menu); await _n(6); await _foto("u2"); juego.ui.creditos(); await _n(4); await _foto("u3"); _empieza(); await _n(20); juego.pausa(true); await _n(5); await _foto("u4"); juego.pausa(false); juego.puntos = 2340; juego.bajas = 31; juego.oleada = 4; juego.tiros = 90; juego.dados = 61; juego.jugador.dano(200, Vector3(0, 0, 0)); await _esp(3.0); await _foto("u5")
 func _fotos() -> void:
 	await _n(20); _empieza(); await _n(30); var L = [[Vector3(-20, 0.05, -13), -112, 4], [Vector3(17.5, 0.05, 11.5), 68, 9], [Vector3(2.8, 0.05, -11.5), 40, 5], [Vector3(-1.5, 0.05, 11.5), 6, 4], [Vector3(-7.6, 0.05, -21.5), -12, 0], [Vector3(19.5, 0.05, 3), -80, 6], [Vector3(-7.4, 0.05, -29), 178, 0], [Vector3(-3, 0.05, 15), 120, 12]]
-	for i in L.size(): _pon(L[i][0], L[i][1], L[i][2]); await _n(12); await _foto("f%d" % i)
+	var cu = range(L.size()) if A.size() < 3 else Array(A[2].split(",")).map(func(x): return int(x))
+	RenderingServer.render_loop_enabled = false
+	for i in cu: _pon(L[i][0], L[i][1], L[i][2]); await _n(12); await _foto("f%d" % i)
 func _pris() -> void:
 	juego.elegido = "prision"; await _n(20); _empieza(); await _n(30); var L = [[Vector3(-6, 0.05, 24), -24, 8], [Vector3(0, 0.05, 0.5), 0, 4], [Vector3(-10.5, 0.05, -3), 10, 0], [Vector3(-11, 0.05, -29), 80, 0], [Vector3(10.6, 0.05, -31.5), -70, -4], [Vector3(11.4, 0.05, 0.6), 0, 0], [Vector3(14.4, 0.05, -5), -40, 0], [Vector3(-14, 0.05, 4), 220, 4], [Vector3(-1, 0.05, 4.6), 0, 2], [Vector3(22.8, 0.05, -29.8), -90, -14], [Vector3(-9.6, 0.05, -5.1), 90, 0], [Vector3(-14.2, 0.05, -30.3), 90, -6]]
-	for i in L.size():
+	RenderingServer.render_loop_enabled = false
+	for i in (range(L.size()) if A.size() < 3 else Array(A[2].split(",")).map(func(x): return int(x))):
 		if i == 9: juego.mapa.abre("galeria")
 		_pon(L[i][0], L[i][1], L[i][2]); await _n(14); await _foto("p%02d" % i)
 func _armas() -> void:
@@ -67,7 +70,7 @@ func _armas() -> void:
 	for n in Arma.ORDEN:
 		j.arma.mochila = [Arma.nueva(n)]; j.arma.cual = 0; j.arma._monta(); await _esp(0.9); await _foto("r%02d" % k); j.bot = { "apuntar": true }; await _esp(0.7); await _foto("r%02d" % (k + 1)); j.bot = { "x": true }; await _esp(0.4); j.bot = { "disparar": true, "disparar!": true }; await _esp(0.07); await _foto("r%02d" % (k + 2)); j.bot = { "correr": true, "correr!": true, "mueve": Vector2(0, -1) }; await _esp(0.9); await _foto("r%02d" % (k + 3)); j.bot = { "x": true }; _pon(Vector3(-1.5, 0.05, 11.5), 6, 2); await _esp(0.3); k += 4
 func _inf() -> void:
-	await _n(20); _empieza(); await _n(8); juego.invencible = true; var j = juego.jugador; var c = Camera3D.new(); juego.add_child(c); c.fov = 50; var k = 0
+	RenderingServer.render_loop_enabled = false; await _n(20); _empieza(); await _n(8); juego.invencible = true; var j = juego.jugador; var c = Camera3D.new(); juego.add_child(c); c.fov = 50; var k = 0
 	for v in [Vector3(0, 0, 6), Vector3(-7, 0, -27)]:
 		_pon(v + Vector3(0, 0.05, 6.5), 0, 0); c.global_position = v + Vector3(0.9, 1.45, 3.9); c.look_at(v + Vector3(0, 0.85, 0)); c.current = true; juego.jugador.arma.visible = false; var L = []
 		for i in 4: var z = Infectado.new(); z.juego = juego; z.tipo = ["pescador", "marinero", "recluso", "corredor"][i]; z.position = v + Vector3(-2.0 + i * 1.3, 0, 0); juego.add_child(z); juego.vivos.append(z); L.append(z)

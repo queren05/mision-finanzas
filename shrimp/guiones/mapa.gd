@@ -58,7 +58,7 @@ func _escenario(D: Dictionary) -> void:
 				var e = ShaderMaterial.new(); var T = "res://assets/mapa/tex/" + t; e.shader = sr if t == "red" else ss if suelo else sh; m = e
 				e.set_shader_parameter("luz", load("res://assets/mapa/luz/" + z + ".png")); e.set_shader_parameter("tex_c", load(T + ("_c.png" if t == "red" else "_c.jpg")))
 				if t != "red":
-					e.set_shader_parameter("tex_n", load(T + "_n.png")); e.set_shader_parameter("tex_orm", load(T + "_orm.jpg")); e.set_shader_parameter("manchas", man); e.set_shader_parameter("mojado", 0.0 if z in D.secas else MOJADO.get(t, 0.85))
+					e.set_shader_parameter("tex_n", load(T + "_n.png")); e.set_shader_parameter("tex_orm", load(T + "_orm.jpg")); e.set_shader_parameter("manchas", man); e.set_shader_parameter("grano", load("res://assets/mapa/grano.png")); e.set_shader_parameter("mojado", 0.0 if z in D.secas else MOJADO.get(t, 0.85))
 					if suelo: var c = mi.get_aabb().get_center(); _pon_luces(e, _cerca(D, c, 10, 40.0).filter(func(q): return dentro(q[1]) == dentro(c)), 0.6 if z in D.secas else 1.0)
 			mats[k] = m; if t == "neon_rojo": neon.append(m)
 		mi.material_override = mats[k]
@@ -95,10 +95,24 @@ func _luces(D: Dictionary) -> void:
 func _ambiente() -> void:
 	var w = WorldEnvironment.new(); var e = Environment.new(); w.environment = e; var s = Sky.new(); var m = ShaderMaterial.new(); m.shader = load("res://sombreado/cielo.gdshader"); m.set_shader_parameter("manchas", load("res://assets/mapa/manchas.png")); s.sky_material = m; s.radiance_size = Sky.RADIANCE_SIZE_64; s.process_mode = Sky.PROCESS_MODE_QUALITY
 	e.background_mode = Environment.BG_SKY; e.sky = s; e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color = Color(0.45, 0.48, 0.53); e.ambient_light_energy = 0.62; e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	e.tonemap_mode = Environment.TONE_MAPPER_AGX; e.tonemap_exposure = 1.45; e.tonemap_white = 6.0
-	e.fog_enabled = true; e.fog_light_color = Color(0.050, 0.070, 0.105); e.fog_light_energy = 1.0; e.fog_density = 0.0085; e.fog_sky_affect = 0.0
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX; e.tonemap_exposure = 1.62; e.tonemap_white = 6.0
+	e.fog_enabled = true; e.fog_light_color = Color(0.050, 0.070, 0.105); e.fog_light_energy = 1.0; e.fog_density = 0.0125; e.fog_height = 1.2; e.fog_height_density = 0.045; e.fog_sky_affect = 0.0
 	e.glow_enabled = true; e.glow_intensity = 0.55; e.glow_strength = 0.95; e.glow_bloom = 0.02; e.glow_hdr_threshold = 1.0; e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN; for i in 7: e.set_glow_level(i, [0.0, 0.5, 0.8, 1.0, 0.6, 0.0, 0.0][i])
-	e.adjustment_enabled = true; e.adjustment_contrast = 1.0; e.adjustment_saturation = 1.08; add_child(w); set_meta("amb", e)
+	e.adjustment_enabled = true; e.adjustment_color_correction = _revelado(); add_child(w); set_meta("amb", e)
+	if RenderingServer.get_current_rendering_method() == "forward_plus": e.ssao_enabled = Ajustes.v.calidad > 0; e.ssao_radius = 0.9; e.ssao_intensity = 3.2; e.ssao_power = 1.7; e.ssao_light_affect = 0.25; RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 40, 90)
+
+## revelado de película en una tabla de color (no cuesta rendimiento): negros con peso, sombras frías, luces cálidas y colores vivos domados
+func _revelado() -> ImageTexture3D:
+	var N = 24; var L: Array[Image] = []
+	for b in N:
+		var im = Image.create(N, N, false, Image.FORMAT_RGB8)
+		for g in N: for r in N:
+			var c = Vector3(r, g, b) / (N - 1.0); var l = c.dot(Vector3(0.30, 0.59, 0.11)); var mx = maxf(c.x, maxf(c.y, c.z)); var sat = (mx - minf(c.x, minf(c.y, c.z))) / (mx + 0.001)
+			c = Vector3(l, l, l).lerp(c, 1.0 - 0.30 * smoothstep(0.45, 1.0, sat)); var t = smoothstep(0.04, 0.60, l); c *= Vector3(0.86, 0.99, 1.10).lerp(Vector3(1.07, 1.0, 0.90), t)
+			for k in 3: var x = clampf(c[k], 0, 1); c[k] = lerpf(x, x * x * (3.0 - 2.0 * x), 0.42)
+			c = c * 0.985 + Vector3(0.004, 0.007, 0.010); im.set_pixel(r, g, Color(c.x, c.y, c.z))
+		L.append(im)
+	var x3 = ImageTexture3D.new(); x3.create(Image.FORMAT_RGB8, N, N, N, false, L); return x3
 
 func _costa(_D: Dictionary) -> void:
 	var st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var R = 420.0; var a0 = tan(deg_to_rad(-6.0)); var a1 = tan(deg_to_rad(18.0)); var N = 96; var F = 6

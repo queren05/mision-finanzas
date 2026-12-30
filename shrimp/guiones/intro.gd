@@ -49,7 +49,7 @@ func _pon(n: int) -> void:
 		var pz = Vector3(0, 0, -14.0) if P[7].begins_with("cara") else Vector3(0, 0, -10.0); var z = _z(pz, P[7].split(":")[1]); _posa(z, atan2(P[2].x - pz.x, P[2].z - pz.z) * 0.5, "quieto_1"); z.scale = Vector3.ONE; c.fov = 40; at.dof_blur_far_enabled = true; at.dof_blur_far_distance = 1.7; at.dof_blur_far_transition = 2.2; _luz(pz + Vector3(1.0, 1.75, 1.3), Color(1, 0.80, 0.60), 5.5, 4); _luz(pz + Vector3(-0.9, 1.3, 1.2), Color(0.6, 0.8, 1), 1.6, 4); _luz(pz + Vector3(-1.2, 2.0, -0.9), Color(0.4, 0.68, 1), 5.0, 4); J.global_position = P[3] * Vector3(1, 0, 1) + Vector3(0, 0, 1.2)
 	if P[7] == "andan":
 		for k in 8: _z(Vector3([-6.2, -4.8, -3.2, -1.7, -0.4, -4.0, -2.4, -3.1][k], 0, [-16.2, -14.6, -15.6, -14.2, -16.4, -18.4, -18.0, -17.2][k]), ["pescador", "marinero", "corredor", "marinero", "pescador", "corredor", "marinero", "bruto"][k])
-		for z in juego.vivos: z.grito = true; if z.tipo == "corredor": z.paso_an = "anda_borracho"; z._toca("anda_borracho", 0.0, 1.2)
+		for z in juego.vivos: z.grito = true; if z.tipo == "corredor": z.paso_an = "anda_5"; z._toca("anda_5", 0.0, 1.0)
 		_luz(Vector3(-3.0, 3.2, -21.0), Color(0.5, 0.75, 1), 7.0, 12); _luz(Vector3(0.5, 2.6, -9.5), Color(1, 0.78, 0.55), 6.0, 11); _luz(Vector3(-6.5, 1.6, -10.5), Color(1, 0.55, 0.3), 3.0, 9); J.global_position = Vector3(-3.2, 0, -4.5)
 	if P[7] == "celdas":
 		for q in [[-3.8, -4.4], [3.9, -8.4], [-3.6, -13.2], [1.2, -20.0], [-1.6, -22.5], [3.0, -24.6]]: var z = _z(Vector3(q[0], 0, q[1]), ["recluso", "recluso", "recluso", "marinero", "bruto", "recluso"][juego.vivos.size()]); z.grito = true

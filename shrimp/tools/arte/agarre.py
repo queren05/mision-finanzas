@@ -22,7 +22,10 @@ if NOM == 'subfusil': AG['izquierda'] = (1, T_(0, .172, .026) @ F4 @ T_(0, -.030
 if NOM == 'escopeta': AG['izquierda'] = (1, T_(0, .125, -.0235) @ Li, {}); AG['cargador'] = (1, T_(.012, -.010, .085) @ Lc, {})
 if NOM == 'precision': AG['izquierda'] = (1, T_(-.002, .050, -.0010) @ Li, {}); AG['cargador'] = (1, T_(-.001, .012, .050) @ Lc, {})
 if NOM == 'ametralladora': AG['izquierda'] = (1, T_(0, .080, -.0215) @ Li, {}); AG['cargador'] = (1, T_(-.042, .022, .035) @ Lc, {})
-if NOM == 'pistola': AG['izquierda'] = (1, T_(-.012, .034, -.010) @ M.Rotation(gr(-16), 4, 'Z') @ F4 @ R0 @ F4, {'indice': (34, 74, 34), 'medio': (36, 78, 36), 'anular': (38, 80, 36), 'menique': (40, 80, 36), 'pulgar': (4, 10, 10)}); AG['cargador'] = (1, T_(0, -.098, -.020) @ Lc, {})
+if NOM == 'pistola': R1 = T_(0, -.019, -.002) @ R0; AG['derecha'] = (0, R1, dict(D_, indice=(8, 44, 26), medio=(26, 80, 46), anular=(26, 82, 46), menique=(28, 82, 44))); AG['izquierda'] = (1, T_(-.012, .034, -.010) @ M.Rotation(gr(-16), 4, 'Z') @ F4 @ R1 @ F4, {'indice': (34, 74, 34), 'medio': (36, 78, 36), 'anular': (38, 80, 36), 'menique': (40, 80, 36), 'pulgar': (4, 10, 10)}); AG['cargador'] = (1, T_(0, -.098, -.020) @ Lc, {})
+if NOM == 'pistola':   # a dos manos: índice en el disparador y pulgares tumbados a la izquierda
+    d = AG['derecha'][2]; z = AG['izquierda']; d.update(indice=(4, 42, 26), medio=(38, 78, 44), anular=(36, 76, 44), menique=(36, 74, 40), pulgar=(38, -35, -30)); AG['derecha'] = (0, T_(.012, .029, .011) @ AG['derecha'][1], d); AG['izquierda'] = (1, T_(-.022, .030, .004) @ z[1], dict(z[2], pulgar=(34, -30, -20)))
+if os.environ.get('PR'): exec(os.environ['PR'])
 def orto(m): q = m.to_3x3(); x = q.col[0].normalized(); y = (q.col[1] - x * q.col[1].dot(x)).normalized(); return M.Translation(m.translation) @ M((x, y, x.cross(y))).transposed().to_4x4()
 sal = {}
 for nom, (izq, m, fijo) in AG.items():
@@ -55,7 +58,7 @@ for nom, (izq, m, fijo) in AG.items():
         ang[d] = [round(x, 1) for x in q]
     C = M(((1, 0, 0), (0, 0, 1), (0, -1, 0)))   # Blender -> Godot
     g = C.to_4x4() @ m @ C.inverted().to_4x4(); sal[nom] = dict(mano=[list(r) for r in g], dedos=ang, ejes={f'{d}{i}': list(C @ ((-(F_ @ V(H[f'{d}{i}'][2]))) if izq else V(H[f'{d}{i}'][2])).normalized()) for d in ang for i in (1, 2, 3)}, izq=izq); print(nom, ang)
-json.dump(sal, open(os.path.join(aqui, f'../../assets/armas/agarre_{NOM}.json'), 'w'))
+if not os.environ.get('PR'): json.dump(sal, open(os.path.join(aqui, f'../../assets/armas/agarre_{NOM}.json'), 'w'))
 if foto:
     S = bpy.context.scene
     def posa(ob, nom):
@@ -66,6 +69,6 @@ if foto:
     w = bpy.data.worlds.new('w2'); S.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.3, .33, .38, 1); l = bpy.data.lights.new('l', 'SUN'); l.energy = 2.5; o = bpy.data.objects.new('l', l); S.collection.objects.link(o); o.rotation_euler = (.7, .4, .3)
     gm = bpy.data.materials.new('gris'); gm.use_nodes = True; gm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.25, .27, .3, 1)
     for o in G: o.data.materials.clear(); o.data.materials.append(gm)
-    S.render.engine = 'CYCLES'; S.cycles.samples = 10; S.cycles.use_denoising = True; S.render.resolution_x = 760; S.render.resolution_y = 560
-    for i, (p, a_, f_) in enumerate((((-.10, -.30, .16), (.0, .15, -.02), 24), ((-.55, .05, -.02), (0, .06, -.04), 40), ((.5, .1, .02), (0, .06, -.04), 40), ((.05, .1, -.55), (0, .08, 0), 40))):
+    S.render.engine = 'CYCLES'; S.cycles.samples = 6; S.cycles.use_denoising = True; S.render.resolution_x = 560; S.render.resolution_y = 420
+    for i, (p, a_, f_) in enumerate((((-.06, -.30, .14), (.0, .05, -.02), 42), ((-.45, .02, -.02), (0, -.0, -.04), 55), ((.45, .06, .02), (0, .0, -.04), 55), ((.05, .1, -.55), (0, .08, 0), 40))):
         c = bpy.data.cameras.new('c'); c.lens = f_; c.clip_start = .01; o = bpy.data.objects.new('c', c); S.collection.objects.link(o); o.location = p; o.rotation_euler = (V(a_) - V(p)).to_track_quat('-Z', 'Y').to_euler(); S.camera = o; S.render.filepath = foto + '_%d.png' % i; bpy.ops.render.render(write_still=True)
