@@ -6,41 +6,46 @@ struct InvestView: View {
     @State private var adding = false
     private let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
+    /// dentro de otra navegación (desde Inicio) no lleva su propia barra
+    var embedded = false
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    header.appear(0)
-                    if !assets.isEmpty { allocation.appear(0.05) }
-                    VStack(spacing: 10) {
-                        ForEach(Array(assets.enumerated()), id: \.element.id) { i, a in
-                            NavigationLink(value: a) { AssetRow(asset: a) }
-                                .buttonStyle(PressableStyle(scale: 0.97))
-                                .appear(0.08 + Double(i) * 0.04)
-                        }
+        if embedded { content } else { NavigationStack { content } }
+    }
+
+    private var content: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                header.appear(0)
+                if !assets.isEmpty { allocation.appear(0.05) }
+                VStack(spacing: 10) {
+                    ForEach(Array(assets.enumerated()), id: \.element.id) { i, a in
+                        NavigationLink(value: a) { AssetRow(asset: a) }
+                            .buttonStyle(PressableStyle(scale: 0.97))
+                            .appear(0.08 + Double(i) * 0.04)
                     }
-                    if assets.isEmpty {
-                        ContentUnavailableView("Sin inversiones", systemImage: "chart.line.uptrend.xyaxis", description: Text("Añade tus acciones, ETF o cripto con el botón +."))
-                    }
-                    Color.clear.frame(height: 60)
                 }
-                .padding(.horizontal, 16)
+                if assets.isEmpty {
+                    ContentUnavailableView("Sin inversiones", systemImage: "chart.line.uptrend.xyaxis", description: Text("Añade tus acciones, ETF o cripto con el botón +."))
+                }
+                Color.clear.frame(height: 60)
             }
-            .appBackground()
-            .navigationTitle("Inversiones")
-            .refreshable { await Prices.refresh(store) }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if store.refreshing { ProgressView() }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { adding = true } label: { Image(systemName: "plus") }
-                }
-            }
-            .navigationDestination(for: Asset.self) { AssetDetail(assetId: $0.id) }
-            .sheet(isPresented: $adding) { AssetEditor() }
-            .onReceive(timer) { _ in Task { await Prices.refresh(store) } }
+            .padding(.horizontal, 16)
         }
+        .appBackground()
+        .navigationTitle("Inversiones")
+        .refreshable { await Prices.refresh(store) }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                if store.refreshing { ProgressView() }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { adding = true } label: { Image(systemName: "plus") }
+            }
+        }
+        .navigationDestination(for: Asset.self) { AssetDetail(assetId: $0.id) }
+        .sheet(isPresented: $adding) { AssetEditor() }
+        .onReceive(timer) { _ in Task { await Prices.refresh(store) } }
     }
 
     private var assets: [Asset] { store.state.assets.filter { !$0.archived }.sorted { store.assetValue($0) > store.assetValue($1) } }

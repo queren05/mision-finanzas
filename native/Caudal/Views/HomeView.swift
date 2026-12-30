@@ -4,6 +4,8 @@ import Charts
 struct HomeView: View {
     @Environment(Store.self) private var store
     @Binding var tab: MainTab
+    @Binding var abierta: MainTab?
+    @Binding var pide: MainTab?
     @State private var selected: Date? = nil
     @State private var editing: Tx? = nil
     @State private var showStats = false
@@ -17,7 +19,6 @@ struct HomeView: View {
     @State private var options: HomeItem? = nil
     @State private var account: Account? = nil
     @State private var width: CGFloat = 360
-    @State private var sheetTab: MainTab? = nil
 
     var body: some View {
         NavigationStack {
@@ -73,7 +74,8 @@ struct HomeView: View {
             .onDisappear { if edit && options == nil && !customizing { endEdit() } }
             .navigationDestination(isPresented: $showBills) { RecurringList() }
             .navigationDestination(isPresented: $showAccounts) { AccountsList() }
-            .sheet(item: $sheetTab) { TabScreen(tab: $0) }
+            .navigationDestination(item: $abierta) { TabScreen(tab: $0, embedded: true) }
+            .onChange(of: pide, initial: true) { _, t in if let t { pide = nil; abre(t) } }
             .task {
                 let args = ProcessInfo.processInfo.arguments
                 if args.contains("-customize") { customizing = true }
@@ -151,10 +153,19 @@ struct HomeView: View {
         }
     }
 
-    /// a la pestaña si está en la barra; si no, en una hoja
+    /// lo que pide un widget: antes se cierra lo que hubiera abierto encima de Inicio
+    private func abre(_ t: MainTab) {
+        if abierta == t { return }
+        let ocupada = abierta != nil || account != nil || showStats || showWork || showPlan || showBills || showAccounts
+        abierta = nil; account = nil; showStats = false; showWork = false; showPlan = false; showBills = false; showAccounts = false
+        if edit { endEdit() }
+        if ocupada { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { abierta = t } } else { abierta = t }
+    }
+
+    /// a la pestaña si está en la barra; si no, encima de Inicio, como Horas trabajadas
     private func go(_ t: MainTab) {
         guard !edit else { return }
-        if store.state.settings.tabs.compactMap(MainTab.of).contains(t) { tab = t } else { sheetTab = t }
+        if store.state.settings.tabs.compactMap(MainTab.of).contains(t) { tab = t } else { abierta = t }
     }
 
     // MARK: disponible hoy

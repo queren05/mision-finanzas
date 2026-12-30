@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum MainTab: String, Hashable, Identifiable {
-    case home, txs, debts, invest, stats, work, goals, more
+    case home, txs, debts, invest, stats, work, goals, more, plan
     var id: String { rawValue }
 
     /// la pestaña de un id de Ajustes (settings.tabs)
@@ -26,17 +26,19 @@ enum MainTab: String, Hashable, Identifiable {
     ]
 }
 
-/// la pantalla de una pestaña (también se abre en hoja si no está en la barra)
+/// la pantalla de una pestaña. Si no está en la barra se abre desde Inicio, con su flecha de volver (`embedded`)
 struct TabScreen: View {
     var tab: MainTab
+    var embedded = false
     var body: some View {
         switch tab {
-        case .txs: TransactionsView()
-        case .debts: DebtsView()
-        case .invest: InvestView()
-        case .stats: StatsView()
-        case .work: NavigationStack { WorkView() }
-        case .goals: NavigationStack { GoalsList() }
+        case .txs: TransactionsView(embedded: embedded)
+        case .debts: DebtsView(embedded: embedded)
+        case .invest: InvestView(embedded: embedded)
+        case .stats: StatsView(embedded: embedded)
+        case .work: if embedded { WorkView() } else { NavigationStack { WorkView() } }
+        case .goals: if embedded { GoalsList() } else { NavigationStack { GoalsList() } }
+        case .plan: if embedded { PlanView() } else { NavigationStack { PlanView() } }
         default: EmptyView()
         }
     }
@@ -47,15 +49,18 @@ struct RootView: View {
     @State fileprivate var tab: MainTab = .home
     @State private var newTx = false
     @State private var fabSpin = false
-    /// pantallas que no están en la barra (desde un widget)
-    @State fileprivate var suelta: MainTab? = nil
-    @State private var plan = false
+    /// pantalla que no está en la barra, abierta encima de Inicio
+    @State private var abierta: MainTab? = nil
+    /// la que pide un widget: Inicio cierra lo que tenga abierto y la abre
+    @State fileprivate var pide: MainTab? = nil
     @State private var repaso = false
+    /// el botón de apuntar sale en Inicio y en Gastos
+    private var fab: Bool { (tab == .txs || (tab == .home && (abierta == nil || abierta == .txs))) && !store.hideFAB }
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             TabView(selection: $tab) {
-                HomeView(tab: $tab).tag(MainTab.home)
+                HomeView(tab: $tab, abierta: $abierta, pide: $pide).tag(MainTab.home)
                     .tabItem { Label("Inicio", systemImage: "house.fill") }
                 ForEach(store.state.settings.tabs, id: \.self) { id in
                     if let t = MainTab.of(id), let info = MainTab.names[id] {
@@ -73,7 +78,7 @@ struct RootView: View {
 
             // botón de apuntar, siempre a mano
             ZStack(alignment: .bottomTrailing) {
-            if (tab == .home || tab == .txs) && !store.hideFAB {
+            if fab {
                 Button {
                     Haptic.heavy()
                     fabSpin.toggle()
@@ -95,7 +100,7 @@ struct RootView: View {
             }
             // la animación se queda en el botón: si se pone en toda la pantalla, el contenido de la pestaña
             // nueva también se anima al cambiar y da tirones
-            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: (tab == .home || tab == .txs) && !store.hideFAB)
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: fab)
 
             // aviso para deshacer el último borrado
             ZStack(alignment: .bottom) {
@@ -115,9 +120,7 @@ struct RootView: View {
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: store.lastDeleted)
         }
         .sheet(isPresented: $newTx) { TxEditor(original: nil) }
-        .sheet(item: $suelta) { TabScreen(tab: $0) }
         .sheet(isPresented: $repaso) { RepasoView() }
-        .sheet(isPresented: $plan) { NavigationStack { PlanView() } }
         // al tocar un widget: caudal://nuevo · caudal://tab/txs|invest|debts|home|more
         .onOpenURL { url in
             switch url.host {
@@ -131,7 +134,7 @@ struct RootView: View {
                 case "invest": go(.invest)
                 case "debts": go(.debts)
                 case "more": go(.more)
-                case "plan": plan = true
+                case "plan": go(.plan)
                 default: go(.home)
                 }
             default: break
@@ -194,7 +197,7 @@ struct RootView: View {
                 st.home = [HomeItem(id: "semana")] + HomeItem.defaults.filter { $0.id != "semana" }
                 store.state = st
             }
-            if args.contains("-plan") { plan = true }
+            if args.contains("-plan") { go(.plan) }
             if args.contains("-glass") { store.state.settings.glass = true; store.state.settings.background = "brillo" }
             if args.contains("-mezcla") {
                 store.state.home = [HomeItem(id: "semana"), HomeItem(id: "patrimonio", size: .s), HomeItem(id: "mes", size: .s, color: "#86ddb4", fill: true),
@@ -217,9 +220,9 @@ struct RootView: View {
 }
 
 extension RootView {
-    /// a la pestaña si está en la barra; si no, en una hoja (antes no se abría nada)
+    /// a la pestaña si está en la barra; si no, encima de Inicio
     fileprivate func go(_ t: MainTab) {
-        if t == .home || t == .more || store.state.settings.tabs.compactMap(MainTab.of).contains(t) { tab = t } else { suelta = t }
+        if t == .home || t == .more || store.state.settings.tabs.compactMap(MainTab.of).contains(t) { tab = t } else { tab = .home; pide = t }
     }
 }
 

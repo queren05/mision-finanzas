@@ -11,91 +11,96 @@ struct TransactionsView: View {
     @State private var pendingDelete: Tx? = nil
     @State private var askDelete = false
 
+    /// dentro de otra navegación (desde Inicio) no lleva su propia barra
+    var embedded = false
+
     var body: some View {
+        if embedded { content } else { NavigationStack { content } }
+    }
+
+    private var content: some View {
         let list = filtered, groups = groups(list)
-        return NavigationStack {
-            List {
+        return List {
+            Section {
+                monthPicker
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                summary(list)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            }
+            ForEach(groups, id: \.day) { g in
                 Section {
-                    monthPicker
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                    summary(list)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                }
-                ForEach(groups, id: \.day) { g in
-                    Section {
-                        ForEach(g.items) { t in
-                            Button { editing = t } label: { TxRow(tx: t) }
-                                .buttonStyle(.plain)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                    Button {
-                                        Haptic.warning()
-                                        pendingDelete = t
-                                        askDelete = true
-                                    } label: { Label("Eliminar", systemImage: "trash.fill") }
-                                    .tint(.red)
-                                    Button {
-                                        Haptic.tap(); store.duplicate(t)
-                                    } label: { Label("Duplicar", systemImage: "plus.square.on.square") }
-                                    .tint(.indigo)
-                                }
-                                .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                    Button { editing = t } label: { Label("Editar", systemImage: "pencil") }
-                                        .tint(.appAccent)
-                                }
-                                .contextMenu {
-                                    Button { editing = t } label: { Label("Editar", systemImage: "pencil") }
-                                    Button { store.duplicate(t) } label: { Label("Duplicar", systemImage: "plus.square.on.square") }
-                                    Button(role: .destructive) { pendingDelete = t; askDelete = true } label: { Label("Eliminar", systemImage: "trash") }
-                                }
-                        }
-                    } header: {
-                        HStack {
-                            Text(Day.header(g.day)).font(.headline).foregroundStyle(.primary).textCase(nil)
-                            Spacer()
-                            AmountText(value: g.total, signed: true, font: .subheadline.weight(.semibold), color: .secondary)
-                        }
+                    ForEach(g.items) { t in
+                        Button { editing = t } label: { TxRow(tx: t) }
+                            .buttonStyle(.plain)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button {
+                                    Haptic.warning()
+                                    pendingDelete = t
+                                    askDelete = true
+                                } label: { Label("Eliminar", systemImage: "trash.fill") }
+                                .tint(.red)
+                                Button {
+                                    Haptic.tap(); store.duplicate(t)
+                                } label: { Label("Duplicar", systemImage: "plus.square.on.square") }
+                                .tint(.indigo)
+                            }
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                Button { editing = t } label: { Label("Editar", systemImage: "pencil") }
+                                    .tint(.appAccent)
+                            }
+                            .contextMenu {
+                                Button { editing = t } label: { Label("Editar", systemImage: "pencil") }
+                                Button { store.duplicate(t) } label: { Label("Duplicar", systemImage: "plus.square.on.square") }
+                                Button(role: .destructive) { pendingDelete = t; askDelete = true } label: { Label("Eliminar", systemImage: "trash") }
+                            }
+                    }
+                } header: {
+                    HStack {
+                        Text(Day.header(g.day)).font(.headline).foregroundStyle(.primary).textCase(nil)
+                        Spacer()
+                        AmountText(value: g.total, signed: true, font: .subheadline.weight(.semibold), color: .secondary)
                     }
                 }
-                if groups.isEmpty {
-                    ContentUnavailableView(search.isEmpty ? "Sin movimientos" : "Sin resultados",
-                                           systemImage: search.isEmpty ? "tray" : "magnifyingglass",
-                                           description: nil)
-                        .listRowBackground(Color.clear)
-                }
-                Color.clear.frame(height: 70).listRowBackground(Color.clear)
             }
-            .listStyle(.insetGrouped)
-            .appList()
-            .navigationTitle("Movimientos")
-            .searchable(text: $search, prompt: "Buscar concepto, nota o importe")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { filterMenu }
+            if groups.isEmpty {
+                ContentUnavailableView(search.isEmpty ? "Sin movimientos" : "Sin resultados",
+                                       systemImage: search.isEmpty ? "tray" : "magnifyingglass",
+                                       description: nil)
+                    .listRowBackground(Color.clear)
             }
-            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: month)
-            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: typeFilter)
-            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: accountFilter)
-            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: noCategory)
-            .sheet(item: $editing) { TxEditor(original: $0) }
-            .task {
-                if ProcessInfo.processInfo.arguments.contains("-askdelete"), let t = groups.first?.items.first {
-                    try? await Task.sleep(nanoseconds: 1_200_000_000)
-                    pendingDelete = t; askDelete = true
-                }
+            Color.clear.frame(height: 70).listRowBackground(Color.clear)
+        }
+        .listStyle(.insetGrouped)
+        .appList()
+        .navigationTitle("Movimientos")
+        .searchable(text: $search, prompt: "Buscar concepto, nota o importe")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { filterMenu }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: month)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: typeFilter)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: accountFilter)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: noCategory)
+        .sheet(item: $editing) { TxEditor(original: $0) }
+        .task {
+            if ProcessInfo.processInfo.arguments.contains("-askdelete"), let t = groups.first?.items.first {
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                pendingDelete = t; askDelete = true
             }
-            .confirmationDialog(deleteTitle, isPresented: $askDelete, titleVisibility: .visible, presenting: pendingDelete) { t in
-                Button("Eliminar", role: .destructive) {
-                    Haptic.heavy()
-                    store.delete(t)
-                    pendingDelete = nil
-                }
-                Button("Cancelar", role: .cancel) { pendingDelete = nil }
-            } message: { t in
-                Text("\(t.title.isEmpty ? t.type.label : t.title) · \(Money.eur(abs(t.amount))) · \(Day.header(t.date)). Podrás deshacerlo justo después.")
+        }
+        .confirmationDialog(deleteTitle, isPresented: $askDelete, titleVisibility: .visible, presenting: pendingDelete) { t in
+            Button("Eliminar", role: .destructive) {
+                Haptic.heavy()
+                store.delete(t)
+                pendingDelete = nil
             }
+            Button("Cancelar", role: .cancel) { pendingDelete = nil }
+        } message: { t in
+            Text("\(t.title.isEmpty ? t.type.label : t.title) · \(Money.eur(abs(t.amount))) · \(Day.header(t.date)). Podrás deshacerlo justo después.")
         }
     }
 

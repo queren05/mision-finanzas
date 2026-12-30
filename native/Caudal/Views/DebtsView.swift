@@ -16,64 +16,69 @@ struct DebtsView: View {
     @State private var importText = ""
     @State private var showSettled = false
 
+    /// dentro de otra navegación (desde Inicio) no lleva su propia barra
+    var embedded = false
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    if store.state.people.isEmpty { empty.appear(0) } else {
-                        hero.appear(0)
-                        actions.appear(0.04)
-                        if !pending.isEmpty {
-                            VStack(spacing: 10) {
-                                ForEach(Array(pending.enumerated()), id: \.element.id) { i, p in personRow(p).appear(0.08 + Double(i) * 0.04) }
-                            }
+        if embedded { content } else { NavigationStack { content } }
+    }
+
+    private var content: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                if store.state.people.isEmpty { empty.appear(0) } else {
+                    hero.appear(0)
+                    actions.appear(0.04)
+                    if !pending.isEmpty {
+                        VStack(spacing: 10) {
+                            ForEach(Array(pending.enumerated()), id: \.element.id) { i, p in personRow(p).appear(0.08 + Double(i) * 0.04) }
                         }
-                        if !settled.isEmpty { peace.appear(0.12) }
-                        if !recent.isEmpty { history.appear(0.16) }
                     }
-                    Color.clear.frame(height: 60)
+                    if !settled.isEmpty { peace.appear(0.12) }
+                    if !recent.isEmpty { history.appear(0.16) }
                 }
-                .padding(.horizontal, 16)
+                Color.clear.frame(height: 60)
             }
-            .appBackground()
-            .navigationTitle("Cuentas")
-            .navigationDestination(for: Person.self) { PersonDetail(personId: $0.id) }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button { newPerson = true } label: { Label("Añadir persona", systemImage: "person.badge.plus") }
-                        Button { importing = true } label: { Label("Importar de Cuentas Claras", systemImage: "square.and.arrow.down") }
-                    } label: { Image(systemName: "plus") }
-                }
+            .padding(.horizontal, 16)
+        }
+        .appBackground()
+        .navigationTitle("Cuentas")
+        .navigationDestination(for: Person.self) { PersonDetail(personId: $0.id) }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button { newPerson = true } label: { Label("Añadir persona", systemImage: "person.badge.plus") }
+                    Button { importing = true } label: { Label("Importar de Cuentas Claras", systemImage: "square.and.arrow.down") }
+                } label: { Image(systemName: "plus") }
             }
-            .sheet(item: $adding) { k in DebtEditor(kind: k) }
-            .sheet(isPresented: $newPerson) { PersonEditor(original: nil) }
-            .confirmationDialog(settleTitle, isPresented: $askSettle, titleVisibility: .visible, presenting: settling) { p in
-                Button(store.debtBalance(p.id) > 0 ? "Sí, me lo ha pagado todo" : "Sí, ya le he pagado todo") {
-                    Haptic.success(); store.settle(p.id); show("Cuentas saldadas con \(p.name)")
-                }
-                Button("Cancelar", role: .cancel) {}
-            } message: { p in Text("Se apuntará un pago de \(Money.eur(abs(store.debtBalance(p.id)))) y la cuenta quedará a cero.") }
-            .confirmationDialog("¿Seguro que quieres borrar este movimiento?", isPresented: $askDelete, titleVisibility: .visible, presenting: pendingDelete) { m in
-                Button("Borrar", role: .destructive) { Haptic.heavy(); store.deleteDebt(m) }
-                Button("Cancelar", role: .cancel) {}
-            } message: { m in Text("\(m.concept.isEmpty ? m.kind.label : m.concept) · \(Money.eur(abs(m.amount))) · \(store.person(m.personId)?.name ?? "")") }
-            .alert("Importar de Cuentas Claras", isPresented: $importing) {
-                TextField("Pega aquí la copia", text: $importText)
-                Button("Importar") {
-                    do { show(try store.importCuentasClaras(importText)); Haptic.success() } catch { show("La copia no es válida"); Haptic.warning() }
-                    importText = ""
-                }
-                Button("Cancelar", role: .cancel) { importText = "" }
-            } message: { Text("En la app Cuentas Claras: Más → Copiar copia. Luego pégala aquí.") }
-            .overlay(alignment: .bottom) {
-                if let toast {
-                    Text(toast).font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 18).padding(.vertical, 12)
-                        .background(.regularMaterial, in: Capsule())
-                        .padding(.bottom, 110)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+        }
+        .sheet(item: $adding) { k in DebtEditor(kind: k) }
+        .sheet(isPresented: $newPerson) { PersonEditor(original: nil) }
+        .confirmationDialog(settleTitle, isPresented: $askSettle, titleVisibility: .visible, presenting: settling) { p in
+            Button(store.debtBalance(p.id) > 0 ? "Sí, me lo ha pagado todo" : "Sí, ya le he pagado todo") {
+                Haptic.success(); store.settle(p.id); show("Cuentas saldadas con \(p.name)")
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: { p in Text("Se apuntará un pago de \(Money.eur(abs(store.debtBalance(p.id)))) y la cuenta quedará a cero.") }
+        .confirmationDialog("¿Seguro que quieres borrar este movimiento?", isPresented: $askDelete, titleVisibility: .visible, presenting: pendingDelete) { m in
+            Button("Borrar", role: .destructive) { Haptic.heavy(); store.deleteDebt(m) }
+            Button("Cancelar", role: .cancel) {}
+        } message: { m in Text("\(m.concept.isEmpty ? m.kind.label : m.concept) · \(Money.eur(abs(m.amount))) · \(store.person(m.personId)?.name ?? "")") }
+        .alert("Importar de Cuentas Claras", isPresented: $importing) {
+            TextField("Pega aquí la copia", text: $importText)
+            Button("Importar") {
+                do { show(try store.importCuentasClaras(importText)); Haptic.success() } catch { show("La copia no es válida"); Haptic.warning() }
+                importText = ""
+            }
+            Button("Cancelar", role: .cancel) { importText = "" }
+        } message: { Text("En la app Cuentas Claras: Más → Copiar copia. Luego pégala aquí.") }
+        .overlay(alignment: .bottom) {
+            if let toast {
+                Text(toast).font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 110)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
     }
