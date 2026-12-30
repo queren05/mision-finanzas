@@ -527,7 +527,7 @@ struct HomeView: View {
     // MARK: últimos movimientos
 
     private var recentCard: some View {
-        let recent = Array(store.state.txs.sorted { $0.sortKey > $1.sortKey }.prefix(6))
+        let recent = store.recientes(6)
         return VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "Últimos movimientos", action: "Ver todos") { go(.txs) }
             ForEach(recent) { t in

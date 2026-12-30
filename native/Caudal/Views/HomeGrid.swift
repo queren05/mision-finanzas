@@ -48,10 +48,14 @@ struct Mini {
     var bars: [Double] = []
     var rows: [(String, Double)] = []
     var bad = false
-    var signed = false
+    var movs: [Tx] = []
 }
 
 extension Store {
+    /// los últimos movimientos; de un gasto repartido sale solo tu parte
+    func recientes(_ n: Int) -> [Tx] {
+        Array(state.txs.filter { !$0.id.hasSuffix("_otros") }.sorted { $0.sortKey > $1.sortKey }.prefix(n))
+    }
     func mini(_ id: String) -> Mini {
         let info = HomeItem.info(id)
         let oculto = hideAmounts
@@ -93,11 +97,14 @@ extension Store {
             m.title = u.first?.r.name ?? "Próximos cargos"; m.value = u.first?.r.amount ?? 0; m.sub = u.first.map { Day.header($0.date) } ?? "Ninguno"
             m.rows = u.dropFirst().prefix(4).map { ("\(Day.shortLabel($0.date)) · \($0.r.name)", $0.r.amount) }
         case "recientes":
-            let l = Array(state.txs.sorted { $0.sortKey > $1.sortKey }.prefix(5))
-            func n(_ t: Tx) -> String { t.title.isEmpty ? (category(t.categoryId)?.name ?? t.type.label) : t.title }
-            func v(_ t: Tx) -> Double { t.type == .income ? t.amount : t.type == .adjust ? t.amount : -t.amount }
-            m.title = l.first.map(n) ?? "Movimientos"; m.value = l.first.map(v) ?? 0; m.sub = l.first.map { Day.header($0.date) } ?? ""; m.signed = true
-            m.rows = l.dropFirst().map { (n($0), v($0)) }
+            // lo gastado cada día de los últimos siete y los movimientos más recientes
+            m.title = "Movimientos"
+            m.bars = (0..<7).reversed().map { (n: Int) -> Double in
+                let d = Day.add(Day.today, days: -n)
+                return spent(in: d...d)
+            }
+            m.value = m.bars.reduce(0, +); m.sub = "gastado en 7 días"
+            m.movs = recientes(4)
         case "inversiones":
             let a = state.assets.filter { !$0.archived }.sorted { assetValue($0) > assetValue($1) }
             m.value = investValue; m.sub = investCost > 0 ? Money.pct((investValue / investCost - 1) * 100) : ""
@@ -126,8 +133,13 @@ struct MiniCard: View {
     var body: some View {
         let m = store.mini(id), t = HomeTint(item)
         HStack(spacing: 18) {
-            head(m, t).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            if item.size == .m && !m.rows.isEmpty {
+            head(m, t).frame(maxWidth: item.size == .m && !m.movs.isEmpty ? 118 : .infinity, maxHeight: .infinity, alignment: .leading)
+            if item.size == .m && !m.movs.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(m.movs) { x in mov(x, t).frame(maxHeight: .infinity) }
+                }
+                .frame(maxWidth: .infinity)
+            } else if item.size == .m && !m.rows.isEmpty {
                 VStack(alignment: .leading, spacing: 9) {
                     ForEach(Array(m.rows.prefix(4).enumerated()), id: \.offset) { _, r in
                         HStack(spacing: 6) {
@@ -143,6 +155,25 @@ struct MiniCard: View {
         .foregroundStyle(t.ink)
         .frame(height: MiniCard.height - 32)
         .modifier(HomeCardBackground(item: item, padding: 16))
+    }
+
+    /// un movimiento: el icono de su categoría, el nombre y el importe
+    private func mov(_ x: Tx, _ t: HomeTint) -> some View {
+        let c = store.category(x.categoryId), traspaso = x.type == .transfer
+        let name = !x.title.isEmpty ? x.title : traspaso ? "A " + (store.account(x.toAccountId)?.name ?? "otra cuenta") : c?.name ?? x.type.label
+        return HStack(spacing: 8) {
+            if item.icon {
+                if traspaso || x.type == .adjust {
+                    Image(systemName: traspaso ? "arrow.left.arrow.right" : "slider.horizontal.3").font(.system(size: 10, weight: .bold)).foregroundStyle(t.strong)
+                        .frame(width: 26, height: 26).background(t.strong.opacity(0.18), in: Circle())
+                } else { IconBubble(icon: c?.icon ?? "❔", color: c?.color ?? "#a9b3c2", size: 26) }
+            }
+            Text(name).font(.footnote.weight(.semibold)).lineLimit(1)
+            Spacer(minLength: 2)
+            AmountText(value: x.type == .expense ? -x.amount : x.amount, signed: x.type == .income,
+                       font: .footnote.weight(.bold), color: x.type == .income && !item.fill ? .income : t.ink).lineLimit(1).fixedSize()
+        }
+        .opacity(traspaso || x.excluded ? 0.6 : 1)
     }
 
     private func head(_ m: Mini, _ t: HomeTint) -> some View {
@@ -169,7 +200,7 @@ struct MiniCard: View {
                 }
                 .frame(height: 30)
             }
-            AmountText(value: m.value, signed: m.signed, font: .system(.title2, design: .rounded, weight: .bold), color: m.bad ? malo : t.ink)
+            AmountText(value: m.value, font: .system(.title2, design: .rounded, weight: .bold), color: m.bad ? malo : t.ink)
                 .lineLimit(1).minimumScaleFactor(0.5)
             Text(m.sub).font(.caption.weight(.medium)).opacity(0.7).lineLimit(1).minimumScaleFactor(0.7)
         }
