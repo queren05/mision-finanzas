@@ -15,6 +15,8 @@ global uniform float parpadeo;
 uniform int n_luces = 0;
 uniform vec4 lp[MAXL];   // posición, alcance
 uniform vec3 lc[MAXL];   // color por fuerza
+uniform vec4 charcos[8];   // agua bajo las goteras de dentro: x, z, radio, gotea
+uniform int n_charcos = 0;
 #endif
 varying vec3 pos_m;
 varying vec3 nor_m;
@@ -46,12 +48,22 @@ void fragment() {
 		c *= 0.78 + 0.44 * g3; roce = clamp(roce + (su - 0.3) * 0.22 + (g3 - 0.5) * 0.25 * ce + ox * 0.3, 0.06, 1.0);
 		nx += (gn.xy - 0.5) * 0.55;
 	}
-	vec3 l = texture(luz, UV2).rgb; l = pow(l, vec3(2.2)) * 4.0 * luz_mult; l = l + vec3(0.055, 0.072, 0.105) * (0.72 + 0.28 * nor_m.y) * mix(1.0, 0.8, m); float lum = dot(l, vec3(0.33));
-	if (mojado > 0.0) {
+#ifdef ULTRA
+	const vec3 base = vec3(0.055, 0.072, 0.105);
+#else
+	const vec3 base = vec3(0.080, 0.100, 0.138);   // sin luz rebotada en vivo hace falta algo más de fondo
+#endif
+	vec3 l = texture(luz, UV2).rgb; l = pow(l, vec3(2.2)) * 4.0 * luz_mult; l = l + base * (0.72 + 0.28 * nor_m.y) * mix(1.0, 0.8, m); float lum = dot(l, vec3(0.33));
+	float mj = mojado; float gotea = 1.0;
+#ifdef SUELO
+	if (n_charcos > 0) { gotea = 0.0; float ir = (texture(manchas, pos_m.xz * 0.21).r - 0.5) * 1.7; for (int i = 0; i < n_charcos; i++) { float d = distance(pos_m.xz, charcos[i].xy) + ir; float k = smoothstep(charcos[i].z, charcos[i].z * 0.62, d); mj = max(mj, k * 1.4); gotea = max(gotea, k * charcos[i].w); } }
+#endif
+	if (mj > 0.0) {
 #ifdef SUELO
 		float h = texture(manchas, pos_m.xz * 0.085).r * 0.65 + m * 0.35;
-		ch = smoothstep(0.57, 0.71, h + (1.0 - nt.b * orm.r) * 0.10 + mojado * 0.06) * step(0.9, nor_m.y);
-		c *= mix(mix(1.0, 0.62, mojado), 0.35, ch); roce = mix(roce * mix(1.0, 0.55, mojado), 0.06, ch); nx *= 1.0 - ch * 0.96;
+		ch = smoothstep(0.57, 0.71, h + (1.0 - nt.b * orm.r) * 0.10 + mj * 0.06 + max(mj - 0.85, 0.0) * 0.42) * step(0.9, nor_m.y);
+		if (n_charcos > 0) ch = smoothstep(0.66, 0.76, h + (1.0 - nt.b * orm.r) * 0.10 + mj * 0.06 + max(mj - 0.85, 0.0) * 0.36) * step(0.9, nor_m.y);   // dentro, charcos sueltos y no una lámina entera
+		c *= mix(mix(1.0, 0.62, min(mj, 1.0)), 0.35, ch); roce = mix(roce * mix(1.0, 0.50, min(mj, 1.0)), 0.05, ch); nx *= 1.0 - ch * 0.96;
 #else
 		float reg = texture(manchas, vec2(pos_m.x + pos_m.z, pos_m.y * 0.06) * 0.35).r;   // regueros por las paredes
 		c *= mix(1.0, 0.92 - 0.16 * reg, mojado); roce = mix(roce, roce * (0.42 + 0.35 * reg), mojado * step(-0.5, nor_m.y));
@@ -62,21 +74,32 @@ void fragment() {
 	SPECULAR = mix(0.5 * clamp(0.2 + lum * 2.0, 0.0, 1.0), 0.9, ch);
 #ifdef SUELO
 	vec3 v = normalize(CAMERA_POSITION_WORLD - pos_m); vec2 on = vec2(0.0);
-	if (mojado > 0.0) { float cerca = smoothstep(14.0, 4.0, distance(CAMERA_POSITION_WORLD, pos_m)); if (ch * cerca > 0.02) on = gotas(pos_m.xz, TIME) * 0.10 * ch * cerca; }
+	if (mj > 0.0) { float cerca = smoothstep(14.0, 4.0, distance(CAMERA_POSITION_WORLD, pos_m)); if (ch * cerca > 0.02) on = gotas(pos_m.xz, TIME) * 0.10 * ch * cerca * gotea; }
 	float fr = pow(1.0 - clamp(v.y, 0.0, 1.0), 4.0); vec3 n2 = normalize(vec3(nx.x * 0.16 * (1.0 - ch) + on.x, 1.0, nx.y * 0.16 * (1.0 - ch) + on.y)); vec3 r = reflect(-v, n2); vec3 bri = vec3(0.0);
 	float an = mix(0.016, 0.0030, ch); float al = mix(0.16, 0.020, ch);   // el asfalto estira el reflejo; el charco lo clava
 	for (int i = 0; i < n_luces; i++) {
 		vec3 d = lp[i].xyz - pos_m; float dd = length(d); d /= dd; vec2 rh = normalize(r.xz + 1e-5); vec2 dh = normalize(d.xz + 1e-5); float az = rh.x * dh.y - rh.y * dh.x; az *= min(length(r.xz), length(d.xz)) ; float el = r.y - d.y; float de = step(0.0, dot(rh, dh));
 		bri += lc[i] * exp(-az * az / an - el * el / al) * de / (1.0 + dd * dd * 0.006) * smoothstep(lp[i].w, lp[i].w * 0.5, dd);
 	}
-	float fza = mix(0.05 + 0.42 * fr, 0.5 + 0.5 * fr, ch) * max(mojado, 0.18) * mix(1.0, 0.75, roce) * clamp(lum * 2.2 + 0.05, 0.0, 1.0);
+	float fza = mix(0.05 + 0.42 * fr, 0.5 + 0.5 * fr, ch) * max(min(mj, 1.0), 0.18) * mix(1.0, 0.75, roce) * clamp(lum * 2.2 + 0.05, 0.0, 1.0);
+#ifdef ULTRA
+	EMISSION = bri * fza * 0.25; if (length(on) > 0.0) { NORMAL = normalize((VIEW_MATRIX * vec4(n2, 0.0)).xyz); NORMAL_MAP_DEPTH = 0.0; }
+	if (ch > 0.0) { ALBEDO = mix(c, vec3(0.80, 0.86, 0.92) * (0.045 + 0.80 * fr), ch); METALLIC = mix(METALLIC, 0.72 + 0.28 * fr, ch); ROUGHNESS = mix(ROUGHNESS, 0.03, ch); SPECULAR = mix(SPECULAR, 0.75, ch); }   // el agua hace de espejo, más cuanto más de lado
+#else
 	EMISSION = bri * fza;
-	if (ch > 0.0) { ALBEDO = mix(c, vec3(mix(0.05, 0.55, fr)), ch); METALLIC = mix(METALLIC, 1.0, ch); }
+	if (ch > 0.0) { float es = n_charcos > 0 ? ch * (0.45 + 0.4 * fr) : ch; ALBEDO = mix(c, vec3(mix(0.05, 0.55, fr)), es); METALLIC = mix(METALLIC, 1.0, es); }
+#endif
 #endif
 }
-void light() {   // luces en vivo: fogonazos, linterna
+void light() {   // luces en vivo: fogonazos, linterna y, en Ultra, las lámparas principales
+#ifdef ULTRA
+	float d = clamp(dot(NORMAL, LIGHT), 0.0, 1.0); DIFFUSE_LIGHT += d * ATTENUATION * LIGHT_COLOR / PI;
+	vec3 h = normalize(LIGHT + VIEW); float a = max(ROUGHNESS * ROUGHNESS, 0.006); float a2 = a * a; float nh = clamp(dot(NORMAL, h), 0.0, 1.0); float lh = clamp(dot(LIGHT, h), 0.0, 1.0); float q = nh * nh * (a2 - 1.0) + 1.0; vec3 f0 = mix(vec3(0.04), ALBEDO, METALLIC); vec3 F = f0 + (1.0 - f0) * pow(1.0 - lh, 5.0);
+	SPECULAR_LIGHT += F * min(a2 / (PI * q * q) * 0.25 / max(0.1, lh * lh * (ROUGHNESS + 0.5)), 24.0) * d * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT;
+#else
 	if (!LIGHT_IS_DIRECTIONAL) {
 		float d = clamp(dot(NORMAL, LIGHT), 0.0, 1.0); DIFFUSE_LIGHT += d * ATTENUATION * LIGHT_COLOR / PI;
 		vec3 h = normalize(LIGHT + VIEW); float a = max(ROUGHNESS * ROUGHNESS, 0.02); float nh = clamp(dot(NORMAL, h), 0.0, 1.0); float q = nh * nh * (a * a - 1.0) + 1.0; SPECULAR_LIGHT += min(a * a / (PI * q * q), 10.0) * 0.04 * d * ATTENUATION * LIGHT_COLOR;
 	}
+#endif
 }

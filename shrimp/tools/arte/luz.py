@@ -27,7 +27,15 @@ def luces():
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.13, .22, .40, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .22
 def motor(n):
     sc.render.engine = 'CYCLES'; sc.cycles.samples = n; sc.cycles.use_denoising = True; sc.cycles.denoiser = 'OPENIMAGEDENOISE'; sc.cycles.max_bounces = 5; sc.cycles.diffuse_bounces = 4; sc.cycles.sample_clamp_indirect = 6; sc.cycles.caustics_reflective = sc.cycles.caustics_refractive = False; sc.render.threads_mode = 'AUTO'; sc.cycles.use_light_tree = True
+CLAVE = bool(os.environ.get('CLAVE')); SUF = '_clave' if CLAVE else ''   # CLAVE=1: solo la luz directa de las lámparas principales (Ultra la resta y la pone en vivo)
 materiales(); luces()
+if CLAVE:
+    for i, l in enumerate(json.load(open(A + os.environ.get('MAPA', 'muelle') + '_luces.json'))['luces']):
+        if not l.get('clave'): bpy.data.objects.remove(bpy.data.objects[f'l{i}'])
+    bpy.data.objects.remove(bpy.data.objects['luna']); sc.world.node_tree.nodes['Background'].inputs[1].default_value = 0
+    for m in bpy.data.materials:
+        for q in m.node_tree.nodes if m.use_nodes else ():
+            if q.type == 'EMISSION': q.inputs[1].default_value = 0
 for o in list(sc.objects):
     if o.name.startswith('col_'): bpy.data.objects.remove(o)
 if ar[0] == 'vista':
@@ -49,7 +57,7 @@ if ar[0] == 'hornea':
         q = t.nodes.new('ShaderNodeTexImage'); q.image = im; t.nodes.active = q; w = t.nodes.new('ShaderNodeUVMap'); w.uv_map = 'UVMap'
         for a in t.nodes:
             if a.type == 'TEX_IMAGE' and a != q: t.links.new(w.outputs[0], a.inputs[0])
-    b = sc.render.bake; b.use_pass_direct = b.use_pass_indirect = True; b.use_pass_color = False; b.margin = 3; b.margin_type = 'EXTEND'; b.use_selected_to_active = False
+    b = sc.render.bake; b.use_pass_direct = True; b.use_pass_indirect = not CLAVE; b.use_pass_color = False; b.margin = 3; b.margin_type = 'EXTEND'; b.use_selected_to_active = False
     import time, numpy as np; t0 = time.time(); bpy.ops.object.bake(type='DIFFUSE', use_clear=False); print('HORNEADO', zona, round(time.time() - t0), 's')
     # limpiar el ruido con el compositor
     sc.use_nodes = True; t = sc.node_tree; t.nodes.clear(); i = t.nodes.new('CompositorNodeImage'); i.image = im; d = t.nodes.new('CompositorNodeDenoise'); d.use_hdr = True; v = t.nodes.new('CompositorNodeComposite'); t.links.new(i.outputs[0], d.inputs[0]); t.links.new(d.outputs[0], v.inputs[0])
@@ -57,10 +65,10 @@ if ar[0] == 'hornea':
         if o.type != 'CAMERA' and o not in ob: o.hide_render = True
     c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(c); sc.camera = c; os.makedirs(A + 'luz', exist_ok=True)
     for l in sc.view_layers: l.use = False
-    sc.render.resolution_x = sc.render.resolution_y = tam; sc.render.image_settings.file_format = 'OPEN_EXR'; sc.render.image_settings.color_depth = '32'; sc.render.filepath = A + f'luz/{zona}.exr'; im.pack()
-    a0 = np.empty(tam * tam * 4, 'f'); im.pixels.foreach_get(a0); np.save(A + f'luz/{zona}_bruto.npy', a0.reshape(tam, tam, 4)); bpy.ops.render.render(write_still=True)
-    e = bpy.data.images.load(sc.render.filepath); a = np.empty(tam * tam * 4, 'f'); e.pixels.foreach_get(a); a = a.reshape(tam, tam, 4); np.save(A + f'luz/{zona}.npy', a); print('cubierto', (a0[3::4] > 0).mean().round(2), 'media', a[..., :3][a0.reshape(tam, tam, 4)[..., 3] > 0].mean(0), 'p99', np.percentile(a[..., :3], 99.5))
+    sc.render.resolution_x = sc.render.resolution_y = tam; sc.render.image_settings.file_format = 'OPEN_EXR'; sc.render.image_settings.color_depth = '32'; sc.render.filepath = A + f'luz/{zona}{SUF}.exr'; im.pack()
+    a0 = np.empty(tam * tam * 4, 'f'); im.pixels.foreach_get(a0); np.save(A + f'luz/{zona}{SUF}_bruto.npy', a0.reshape(tam, tam, 4)); bpy.ops.render.render(write_still=True)
+    e = bpy.data.images.load(sc.render.filepath); a = np.empty(tam * tam * 4, 'f'); e.pixels.foreach_get(a); a = a.reshape(tam, tam, 4); np.save(A + f'luz/{zona}{SUF}.npy', a); print('cubierto', (a0[3::4] > 0).mean().round(2), 'media', a[..., :3][a0.reshape(tam, tam, 4)[..., 3] > 0].mean(0), 'p99', np.percentile(a[..., :3], 99.5))
     for o in list(sc.objects):
         if o not in ob: bpy.data.objects.remove(o)
         else: o.hide_render = False
-    bpy.ops.wm.save_as_mainfile(filepath=A + f'luz/{zona}.blend')
+    if not CLAVE: bpy.ops.wm.save_as_mainfile(filepath=A + f'luz/{zona}.blend')

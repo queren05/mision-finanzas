@@ -48,7 +48,7 @@ func _ready() -> void:
 	for b in sk.get_bone_count(): hu[String(sk.get_bone_name(b)).replace("mixamorig_", "").replace("mixamorig:", "").replace("mixamorig", "")] = b
 	re = Cuerpo.new(); re.hu = hu; re.prepara(sk); sk.add_child(re); vida_max = vida; grito = randf() > 0.4 or tipo == "bruto"
 	for n in m.find_children("*", "MeshInstance3D", true, false):
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.lod_bias = 1.0; n.layers = 1 | (1 << 11)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Ajustes.ultra() else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.lod_bias = 1.0; n.layers = 1 | (1 << 11)
 		for i in n.mesh.get_surface_count(): n.set_surface_override_material(i, _material(n.mesh.surface_get_material(i)))
 	var e = randf_range(0.95, 1.06) * (1.26 if tipo == "bruto" else 1.0); gordo = 1.35 if tipo == "bruto" else 1.0; scale = Vector3.ONE * e
 	sombra = MeshInstance3D.new(); var q = PlaneMesh.new(); q.size = Vector2(1.7, 1.7); sombra.mesh = q; sombra.material_override = _sombra(); sombra.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; sombra.position.y = 0.022; add_child(sombra); sombra.top_level = true
@@ -58,8 +58,12 @@ func _ready() -> void:
 static var _mats := {}
 static var _somb: StandardMaterial3D
 static func _material(m: StandardMaterial3D) -> StandardMaterial3D:
-	if not _mats.has(m): var n = m.duplicate(); n.roughness = 1.0; n.rim_enabled = true; n.rim = 0.16; n.rim_tint = 0.3; n.metallic_specular = 0.27; n.emission_enabled = n.albedo_texture != null; n.emission_texture = n.albedo_texture; n.emission = Color(0.56, 0.58, 0.62); n.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY; n.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX; _mats[m] = n
+	if not _mats.has(m): var n = m.duplicate(); n.roughness = 1.0; n.rim_enabled = true; n.rim = 0.16; n.rim_tint = 0.3; n.metallic_specular = _lustre(); n.emission_enabled = n.albedo_texture != null; n.emission_texture = n.albedo_texture; n.emission = _propia(); n.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY; n.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX; _mats[m] = n
 	return _mats[m]
+static func _propia() -> Color: return Color(0.36, 0.37, 0.41) if Ajustes.ultra() else Color(0.56, 0.58, 0.62)   # en Ultra los iluminan las lámparas
+static func _lustre() -> float: return 0.11 if Ajustes.ultra() else 0.27   # las lámparas de verdad ya sacan brillo de sobra
+static func pon_ultra() -> void:
+	for m in _mats: _mats[m].emission = _propia(); _mats[m].metallic_specular = _lustre()
 static func _sombra() -> StandardMaterial3D:
 	if _somb == null:
 		_somb = StandardMaterial3D.new(); _somb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _somb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; var g = GradientTexture2D.new(); var gr = Gradient.new(); gr.set_color(0, Color(0, 0, 0, 0.72)); gr.set_color(1, Color(0, 0, 0, 0)); gr.add_point(0.45, Color(0, 0, 0, 0.34)); g.gradient = gr; g.fill = GradientTexture2D.FILL_RADIAL; g.fill_from = Vector2(0.5, 0.5); g.fill_to = Vector2(1.0, 0.5); g.width = 64; g.height = 64; _somb.albedo_texture = g; _somb.render_priority = -1

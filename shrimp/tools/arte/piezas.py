@@ -2,7 +2,7 @@
 Cada cara lleva: zona (mapa de luz), material, tinte, UV en metros."""
 import bpy, math, random
 from mathutils import Vector as V, Matrix, noise
-ESC = {'muelle': 2.4, 'suelo': 3.2, 'hormigon': 3, 'azulejo': 1.5, 'chapa': 2, 'oxido': 1.8, 'pintura': 2.4, 'madera': 1.6, 'ladrillo': 2.6, 'yeso': 3.4, 'asfalto': 3.4, 'tablas': 2.0, 'red': 1.0, 'persiana': 2.4, 'panel': 2.4, 'papel': .6}
+ESC = {'muelle': 2.4, 'suelo': 3.2, 'hormigon': 3, 'azulejo': 1.5, 'chapa': 2, 'oxido': 1.8, 'pintura': 2.4, 'madera': 1.6, 'ladrillo': 2.6, 'yeso': 3.4, 'asfalto': 3.4, 'tablas': 2.0, 'red': 1.0, 'persiana': 2.4, 'panel': 2.4, 'papel': .6, 'tela': .8}
 class Obra:
     def __init__(s): s.g = {}; s.col = []; s.blanda = []; s.luces = []; s.rng = random.Random(7); s.zona = 'A'; s.puertas = {}; s.puerta = None
     def _b(s, mat):
@@ -102,9 +102,10 @@ class Obra:
         cu = bpy.data.curves.new('t', 'FONT'); cu.body = t; cu.size = alto * 1.4; cu.extrude = fondo / 2; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.resolution_u = 2
         if fuente: cu.font = bpy.data.fonts.load(fuente)
         o = bpy.data.objects.new('t', cu); me = o.to_mesh(); M = Matrix.Translation(V(c)) @ Matrix.Rotation(math.radians(giro), 4, 'Y') @ Matrix.Rotation(math.radians(inclina), 4, 'Z'); s.caras([tuple(v.co) for v in me.vertices], [tuple(p.vertices) for p in me.polygons], mat, tinte, M); o.to_mesh_clear(); bpy.data.objects.remove(o)
-    def luz(s, p, color, w, tipo='POINT', r=.15, godot=None, dirc=None, ang=110, area=None):
-        """w en vatios de Blender; godot=(alcance, energía) crea además una luz en vivo solo para personajes y armas"""
-        s.luces.append(dict(p=p, color=color, w=w, tipo=tipo, r=r, godot=godot, d=dirc, ang=ang, area=area))
+    def luz(s, p, color, w, tipo='POINT', r=.15, godot=None, dirc=None, ang=110, area=None, clave=None):
+        """w en vatios de Blender; godot=(alcance, energía) crea además una luz en vivo solo para personajes y armas
+        clave=(alcance, bruma): lámpara principal; en Ultra es una luz de verdad, con sombras"""
+        s.luces.append(dict(p=p, color=color, w=w, tipo=tipo, r=r, godot=godot, d=dirc, ang=ang, area=area, clave=clave))
     # ---- mallas de Blender
     def objetos(s, prefijo=''):
         out = {}

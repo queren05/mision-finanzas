@@ -60,11 +60,14 @@ func _fotos() -> void:
 	RenderingServer.render_loop_enabled = false
 	for i in cu: _pon(L[i][0], L[i][1], L[i][2]); await _n(12); await _foto("f%d" % i)
 func _pris() -> void:
-	juego.elegido = "prision"; await _n(20); _empieza(); await _n(30); var L = [[Vector3(-6, 0.05, 24), -24, 8], [Vector3(0, 0.05, 0.5), 0, 4], [Vector3(-10.5, 0.05, -3), 10, 0], [Vector3(-11, 0.05, -29), 80, 0], [Vector3(10.6, 0.05, -31.5), -70, -4], [Vector3(11.4, 0.05, 0.6), 0, 0], [Vector3(14.4, 0.05, -5), -40, 0], [Vector3(-14, 0.05, 4), 220, 4], [Vector3(-1, 0.05, 4.6), 0, 2], [Vector3(22.8, 0.05, -29.8), -90, -14], [Vector3(-9.6, 0.05, -5.1), 90, 0], [Vector3(-14.2, 0.05, -30.3), 90, -6]]
+	RenderingServer.render_loop_enabled = false; juego.elegido = "prision"; await _n(20); _empieza(); await _n(30); var L = [[Vector3(-6, 0.05, 24), -24, 8], [Vector3(0, 0.05, 0.5), 0, 4], [Vector3(-10.5, 0.05, -3), 10, 0], [Vector3(-11, 0.05, -29), 80, 0], [Vector3(10.6, 0.05, -31.5), -70, -4], [Vector3(11.4, 0.05, 0.6), 0, 0], [Vector3(14.4, 0.05, -5), -40, 0], [Vector3(-14, 0.05, 4), 220, 4], [Vector3(-1, 0.05, 4.6), 0, 2], [Vector3(22.8, 0.05, -29.8), -90, -14], [Vector3(-9.6, 0.05, -5.1), 90, 0], [Vector3(-14.2, 0.05, -30.3), 90, -6], [Vector3(-3.2, 0.05, -8.6), -28, 4], [Vector3(1.6, 0.05, -24.0), 172, 6], [Vector3(-2.2, 0.05, -2.2), -8, 0], [Vector3(-0.6, 0.05, -6.9), 18, -34]]
 	RenderingServer.render_loop_enabled = false
 	for i in (range(L.size()) if A.size() < 3 else Array(A[2].split(",")).map(func(x): return int(x))):
 		if i == 9: juego.mapa.abre("galeria")
-		_pon(L[i][0], L[i][1], L[i][2]); await _n(14); await _foto("p%02d" % i)
+		if i == 14 and juego.vivos.is_empty():
+			for k in 4: var z = Infectado.new(); z.juego = juego; z.tipo = ["recluso", "pescador", "marinero", "corredor"][k]; z.de_pie = true; z.position = [Vector3(-1.6, 0, -11.0), Vector3(0.7, 0, -10.0), Vector3(-2.6, 0, -11.6), Vector3(0.4, 0, -13.5)][k]; juego.add_child(z); juego.vivos.append(z)
+		_pon(L[i][0], L[i][1], L[i][2]); await _n(70 if i != 14 else 90); if Ajustes.ultra(): RenderingServer.render_loop_enabled = true; await _n(3); print("DIBUJA ", Time.get_ticks_msec()); RenderingServer.render_loop_enabled = false
+		await _foto("p%02d" % i)
 func _armas() -> void:
 	await _n(20); _empieza(); await _n(10); var j = juego.jugador; _pon(Vector3(-1.5, 0.05, 11.5), 6, 2); var k = 0; juego.invencible = true
 	for n in Arma.ORDEN:

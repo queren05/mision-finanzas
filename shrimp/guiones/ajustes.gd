@@ -3,7 +3,7 @@ extends Node
 signal cambia
 signal dispositivo(mando: bool)
 const RUTA := "user://ajustes.cfg"
-var v := { "sens": 1.0, "sens_mando": 1.0, "fov": 78.0, "volumen": 0.8, "musica": 0.6, "calidad": 1, "completa": true, "fps": 0, "vsync": true, "invertir": false, "ayuda_mando": true, "record": 0, "balanceo": 1.0, "sens_toque": 1.0, "ayuda_toque": true }
+var v := { "sens": 1.0, "sens_mando": 1.0, "fov": 78.0, "volumen": 0.8, "musica": 0.6, "calidad": -1, "completa": true, "fps": 0, "vsync": true, "invertir": false, "ayuda_mando": true, "record": 0, "balanceo": 1.0, "sens_toque": 1.0, "ayuda_toque": true, "tanda": 5 }
 var mando := false
 var pruebas := false
 var tactil := false
@@ -16,6 +16,9 @@ func _ready() -> void:
 	tactil = OS.has_feature("mobile") or "tactil" in OS.get_cmdline_user_args(); if tactil: v.fps = 60
 	var c = ConfigFile.new()
 	if not pruebas and c.load(RUTA) == OK: for k in v: v[k] = c.get_value("a", k, v[k])
+	if not pruebas and c.get_value("a", "tanda", 0) < 5: v.calidad = -1; v.tanda = 5
+	if v.calidad < 0: v.calidad = 1 if tactil or pruebas or RenderingServer.get_video_adapter_type() != RenderingDevice.DEVICE_TYPE_DISCRETE_GPU else 3
+	for q in OS.get_cmdline_user_args(): if q.begins_with("calidad="): v.calidad = int(q.get_slice("=", 1))
 	for a in TECLAS:
 		InputMap.add_action(a, 0.4)
 		for k in TECLAS[a]: var e = InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(a, e)
@@ -31,6 +34,8 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventScreenTouch or e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 3): m = false
 	if m != mando: mando = m; dispositivo.emit(m)
 
+## Ultra: luces, sombras y reflejos de verdad. Solo con el dibujado de PC
+func ultra() -> bool: return v.calidad == 3 and RenderingServer.get_current_rendering_method() == "forward_plus"
 func pon(k: String, x) -> void: v[k] = x; aplica(); guarda()
 func guarda() -> void:
 	if pruebas: return
@@ -43,7 +48,11 @@ func aplica() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v.vsync else DisplayServer.VSYNC_DISABLED); var w = DisplayServer.WINDOW_MODE_FULLSCREEN if v.completa else DisplayServer.WINDOW_MODE_WINDOWED
 		if OS.has_feature("pc") and DisplayServer.window_get_mode() != w: DisplayServer.window_set_mode(w)
 	var vp = get_viewport()
-	if vp: vp.scaling_3d_scale = ([0.7, 0.9, 1.0] if not tactil else [0.55, 0.72, 0.9])[v.calidad]; vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][v.calidad]; vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR; vp.mesh_lod_threshold = [2.5, 1.2, 1.0][v.calidad]
+	if vp: vp.scaling_3d_scale = ([0.7, 0.9, 1.0, 1.0] if not tactil else [0.55, 0.72, 0.9, 0.9])[v.calidad]; vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][v.calidad]; vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR; vp.mesh_lod_threshold = [2.5, 1.2, 1.0, 0.7][v.calidad]
+	if vp and ultra():
+		vp.positional_shadow_atlas_size = 8192; for i in 4: vp.set_positional_shadow_atlas_quadrant_subdiv(i, Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4)
+		RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+	if vp: vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if ultra() else Viewport.SCREEN_SPACE_AA_DISABLED
 	cambia.emit()
 func tecla(a: String) -> String:
 	if mando: return { "usar": "X", "recargar": "X", "saltar": "A" }.get(a, "")

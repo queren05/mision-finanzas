@@ -7,7 +7,7 @@ signal recargada
 ## cad: segundos entre tiros · auto · tam/res: cargador y reserva · dano · perd: perdigones · disp: dispersión sin apuntar · ret: retroceso · t: recarga · cer: recorrido del cerrojo
 ## alt: altura de la mira · ap: distancia al apuntar · zoom: campo de visión al apuntar · boca y eje: punta y altura del cañón · pasa: infectados que atraviesa
 const DATOS := {
-	"pistola": { "nom": "Percebe P-17", "cad": 0.13, "auto": false, "tam": 17, "res": 119, "dano": 36.0, "perd": 1, "disp": 0.75, "ret": 0.95, "t": 1.55, "t_v": 1.8, "cer": 0.030, "alt": 0.0445, "ap": 0.34, "zoom": 0.80, "boca": 0.133, "eje": 0.025, "pasa": 1, "cad_p": Vector3(0.085, -0.125, -0.36), "exp": Vector3(0.016, 0.034, -0.03), "son": "tiro_pistola", "fg": 0.62, "agil": 1.0, "pu": true, "precio": 0 },
+	"pistola": { "nom": "Percebe P-17", "cad": 0.13, "auto": false, "tam": 17, "res": 119, "dano": 36.0, "perd": 1, "disp": 0.75, "ret": 0.95, "t": 1.55, "t_v": 1.8, "cer": 0.030, "alt": 0.0445, "ap": 0.43, "zoom": 0.80, "boca": 0.133, "eje": 0.025, "pasa": 1, "cad_p": Vector3(0.080, -0.150, -0.56), "exp": Vector3(0.016, 0.034, -0.03), "son": "tiro_pistola", "fg": 0.62, "agil": 1.0, "pu": true, "precio": 0 },
 	"subfusil": { "nom": "Nécora N-9", "cad": 0.066, "auto": true, "tam": 32, "res": 224, "dano": 27.0, "perd": 1, "disp": 0.85, "ret": 0.62, "t": 1.85, "t_v": 2.2, "cer": 0.040, "alt": 0.0870, "ap": 0.19, "zoom": 0.78, "boca": 0.306, "eje": 0.036, "pasa": 1, "cad_p": Vector3(0.112, -0.150, -0.265), "exp": Vector3(0.022, 0.040, -0.058), "son": "tiro_subfusil", "fg": 0.34, "agil": 1.0, "pu": true, "precio": 1000 },
 	"sg4": { "nom": "Lonja SG-4", "cad": 0.082, "auto": true, "tam": 30, "res": 210, "dano": 38.0, "perd": 1, "disp": 1.0, "ret": 1.0, "t": 2.05, "t_v": 2.45, "cer": 0.055, "alt": 0.0905, "ap": 0.165, "zoom": 0.72, "boca": 0.51, "eje": 0.034, "pasa": 2, "cad_p": Vector3(0.118, -0.150, -0.275), "exp": Vector3(0.026, 0.040, -0.055), "son": "disparo", "fg": 1.0, "agil": 0.95, "precio": 1400 },
 	"escopeta": { "nom": "Cigala 12", "cad": 0.78, "auto": false, "tam": 6, "res": 48, "dano": 30.0, "perd": 9, "disp": 1.0, "ret": 3.3, "t": 0.52, "t_v": 0.52, "cer": 0.060, "alt": 0.0690, "ap": 0.17, "zoom": 0.80, "boca": 0.575, "eje": 0.036, "pasa": 1, "cad_p": Vector3(0.118, -0.140, -0.265), "exp": Vector3(0.026, 0.036, -0.052), "son": "tiro_escopeta", "fg": 1.45, "agil": 0.93, "cartucho": true, "precio": 1500 },
@@ -100,7 +100,7 @@ func _ready() -> void:
 		br.append(d)
 	luz = OmniLight3D.new(); luz.omni_range = 11; luz.light_color = Color(1, 0.66, 0.34); luz.light_energy = 0; luz.shadow_enabled = false; add_child(luz)
 	fogo = MeshInstance3D.new(); var q = QuadMesh.new(); q.size = Vector2(1, 1); fogo.mesh = q; var f = ShaderMaterial.new(); f.shader = _fogonazo(); fogo.material_override = f; fogo.visible = false; fogo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(fogo)
-	foco = SpotLight3D.new(); foco.spot_range = 24; foco.spot_angle = 27; foco.spot_angle_attenuation = 0.8; foco.spot_attenuation = 0.9; foco.light_color = Color(0.90, 0.96, 1); foco.light_energy = 3.2; foco.position = Vector3(-0.045, 0.02, -0.30); foco.shadow_enabled = false; foco.visible = false; add_child(foco)
+	foco = SpotLight3D.new(); foco.spot_range = 24; foco.spot_angle = 27; foco.spot_angle_attenuation = 0.8; foco.spot_attenuation = 0.9; foco.light_color = Color(0.90, 0.96, 1); foco.light_energy = 3.2; foco.position = Vector3(-0.045, 0.02, -0.30); foco.shadow_enabled = Ajustes.ultra(); foco.shadow_bias = 0.04; foco.visible = false; add_child(foco)
 	if mochila.is_empty(): mochila = [nueva("pistola")]
 	_monta()
 
@@ -252,14 +252,14 @@ func anima(dt: float, giro: Vector2, fase: float, an: float, vl: Vector3, t: flo
 		if c.t > 0.55: c.m.visible = false; _viejo = {}; Sonido.toca("load1", -21, 0.62)
 	# ---- brazos
 	var inv = transform.affine_inverse(); var D: Dictionary = ag.derecha; var I: Dictionary = ag.izquierda; var C: Dictionary = ag.cargador
-	_brazo(br[0], _t3(D.mano), D.dedos, D.dedos, 0.0, D.ejes, inv * Vector3(0.20, -0.27, 0.13), inv.basis * Vector3(0.75, -1, 0.15), false)
+	_brazo(br[0], _t3(D.mano), D.dedos, D.dedos, 0.0, D.ejes, inv * Vector3(0.20, -0.27, 0.13), inv.basis * (Vector3(0.40, -1, 0.1) if D.has("pul") else Vector3(0.75, -1, 0.15)), false, 0.0, D.get("pul", []))
 	var ma = _t3(I.mano); ma.origin.z += cor; var mb = _t3(C.mano); mb.origin += baja + Vector3(0, palma, 0); mb = Transform3D(Basis.from_euler(Vector3(0.5, 0, 0.2) * (baja.length() / 0.44)) * mb.basis, mb.origin)
 	if reten > 0: mb = mb.interpolate_with(Transform3D(mb.basis.rotated(Vector3.RIGHT, 0.5), Vector3(-0.075, -0.062, 0.02 + rz)), reten)
-	var mk = ma.interpolate_with(mb, bi); mk.origin += Vector3(-0.05, -0.035, 0) * sin(bi * PI); _brazo(br[1], mk, I.dedos, C.dedos, bi, I.ejes, inv * Vector3(-0.19, -0.29, 0.06), inv.basis * Vector3(-0.8, -1, 0.1), true, reten + 0.55 * sin(bi * PI))
+	var mk = ma.interpolate_with(mb, bi); mk.origin += Vector3(-0.05, -0.035, 0) * sin(bi * PI); _brazo(br[1], mk, I.dedos, C.dedos, bi, I.ejes, inv * Vector3(-0.19, -0.29, 0.06), inv.basis * (Vector3(-0.5, -1, 0.1) if I.has("pul") else Vector3(-0.8, -1, 0.1)), true, reten + 0.55 * sin(bi * PI), I.get("pul", []))
 
 func _t3(a) -> Transform3D: return Transform3D(Basis(Vector3(a[0][0], a[1][0], a[2][0]), Vector3(a[0][1], a[1][1], a[2][1]), Vector3(a[0][2], a[1][2], a[2][2])), Vector3(a[0][3], a[1][3], a[2][3]))
 
-func _brazo(b: Dictionary, m: Transform3D, da: Dictionary, dc: Dictionary, k: float, ejes: Dictionary, hombro: Vector3, polo: Vector3, _izq: bool, abre := 0.0) -> void:
+func _brazo(b: Dictionary, m: Transform3D, da: Dictionary, dc: Dictionary, k: float, ejes: Dictionary, hombro: Vector3, polo: Vector3, _izq: bool, abre := 0.0, pul := []) -> void:
 	var _giro_pul = -1.0 if not _izq else (1.0 * (1.0 - k) if _d.get("pu", false) else 0.0)
 	var s: Skeleton3D = b.sk; var L: Dictionary = b.L; var mu = m.origin; var l1 = 0.28; var l2 = 0.27; var d = mu - hombro; var di = d.length(); var u = d / di
 	if di > (l1 + l2) * 0.985: hombro = mu - u * (l1 + l2) * 0.985; di = (l1 + l2) * 0.985
@@ -275,6 +275,8 @@ func _brazo(b: Dictionary, m: Transform3D, da: Dictionary, dc: Dictionary, k: fl
 				q *= 1.0 - 0.55 * maxf(sprint, clampf(rec * 5.0, 0, 1) if rec >= 0 else 0.0)      # el dedo fuera del gatillo al correr y al recargar
 			elif f != "pulgar":   # las manos nunca están del todo quietas
 				var h_ = float(["indice", "corazon", "medio", "anular", "menique"].find(f)); q += sin(_tt * 1.3 + h_ * 0.8 + (2.0 if _izq else 0.0)) * 1.3 - (9.0 * maxf(0.0, sin(_ocio * 9.0 - h_ * 0.9)) if _izq and _ocio > 5.0 and _ocio < 6.6 else 0.0)
+			if f == "pulgar" and not pul.is_empty():   # pulgares apuntados falange a falange (agarre_pistola.py)
+				var g = Quaternion(pul[i][0], pul[i][1], pul[i][2], pul[i][3]).normalized().slerp(Quaternion(ej.normalized(), deg_to_rad(-dc[f][i])), k); s.set_bone_pose_rotation(ix, (s.get_bone_rest(ix).basis * (R.inverse() * Basis(g) * R)).get_rotation_quaternion()); continue
 			s.set_bone_pose_rotation(ix, (s.get_bone_rest(ix).basis * (R.inverse() * (Basis(Vector3.UP, _giro_pul) if f == "pulgar" and i == 0 else Basis()) * Basis(ej, deg_to_rad(-q)) * R)).get_rotation_quaternion())
 func _g(s: Skeleton3D, b: Dictionary, n: String, t: Transform3D) -> void:
 	var i: int = b.ix[n]; var p = s.get_bone_parent(i); var l = t if p < 0 else s.get_bone_global_pose(p).affine_inverse() * t; s.set_bone_pose_position(i, l.origin); s.set_bone_pose_rotation(i, l.basis.get_rotation_quaternion())

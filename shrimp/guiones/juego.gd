@@ -46,8 +46,8 @@ var _guarda := []
 func _mapa(n: String) -> void:
 	if mapa and mapa.cual == n: return
 	if mapa: remove_child(mapa); mapa.free()
-	mapa = Mapa.new(); mapa.cual = n; add_child(mapa); move_child(mapa, 0); Sonido.mapa = mapa; mapa.cantidad([0.45, 0.8, 1.0][Ajustes.v.calidad]); (mapa.get_meta("amb") as Environment).glow_enabled = Ajustes.v.calidad > 0
-func _ajustes() -> void: mapa.cantidad([0.45, 0.8, 1.0][Ajustes.v.calidad]); (mapa.get_meta("amb") as Environment).glow_enabled = Ajustes.v.calidad > 0; tope = ([14, 20, 24] if not Ajustes.tactil else [10, 14, 18])[Ajustes.v.calidad]
+	mapa = Mapa.new(); mapa.cual = n; add_child(mapa); move_child(mapa, 0); Sonido.mapa = mapa; mapa.cantidad([0.45, 0.8, 1.0, 1.0][Ajustes.v.calidad]); (mapa.get_meta("amb") as Environment).glow_enabled = Ajustes.v.calidad > 0
+func _ajustes() -> void: mapa.pon_ultra(Ajustes.ultra()); mapa.cantidad([0.45, 0.8, 1.0, 1.0][Ajustes.v.calidad]); (mapa.get_meta("amb") as Environment).glow_enabled = Ajustes.v.calidad > 0; tope = ([14, 20, 24, 24] if not Ajustes.tactil else [10, 14, 18, 18])[Ajustes.v.calidad]
 ## Un infectado de cada tipo y cada efecto se dibujan una vez antes de empezar, para que no haya tirones la primera vez
 func _precalienta() -> void:
 	for t in Infectado.MODELOS: load(Infectado.MODELOS[t])

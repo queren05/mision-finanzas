@@ -129,7 +129,7 @@ for bx, bz, bg in ((4.6, 12.6, 0), (3.2, 15.8, 20)):
 cajon(15.8, 25.9, 1.0, 12); cajon(16.6, 24.7, .8, -9); neumatico((-3.2, .12, 26.7)) ; silla(6.2, 11.2, 40, True)
 papeles(-17, 3, 17, 27, 40); boquete(10.5, 6.0, zona='patio'); boquete(-7.0, 18.8, zona='patio'); boquete(6.2, 23.6, zona='patio'); boquete(-15.2, 9.8, zona='patio')
 # ================================================================ Cg · galería de celdas
-O.zona = 'Cg'; AL = 8.4; Z0, Z1 = 1.8, -37.8
+O.zona = 'Cg'; R.seed(41); AL = 8.4; Z0, Z1 = 1.8, -37.8
 O.piso(-9, Z1, 9, Z0, 0, 'suelo', (.95, .97, .95), paso=1.5)
 O.piso(-1.2, 1.79, 1.2, 2.21, .002, 'suelo', (.9, .9, .9), paso=1, col=False)
 hue = {-1: [(-8.65, 2.44, 0, 2.66), (-30.25, 2.44, 0, 2.66)], 1: [(-30.25, 2.44, 0, 2.66)]}
@@ -156,6 +156,13 @@ def celda(s, y, zc, abierta, num):
     # retrete y lavabo de acero
     c = (s * 8.62, y, zc + .92); O.torno(c, [(.13, 0), (.12, .10), (.17, .32), (.21, .40), (.16, .41), (.12, .28), (0, .26)], 'oxido', H('#a9adae'), 14); O.caja((s * 8.88, y, zc + .92), (.14, .95, .40), 'oxido', H('#a9adae'), bisel=.02, col=False); O.caja((s * 8.72, y + .86, zc + .92), (.34, .12, .40), 'oxido', H('#a9adae'), bisel=.03, col=False); O.choca((s * 8.7, y, zc + .92), (.5, .9, .44))
     if R.random() < .7: [O.caja((s * 8.93, y + 1.55 + R.uniform(0, .5), zc - .9 + i * .42), (.012, .32, .24), 'papel', R.choice([BLANCO, CREMA_ := H('#c9bd9c'), H('#7a90a0'), H('#a86a50')]), (R.uniform(-5, 5), 0, 0), col=False) for i in range(R.randint(1, 4))]
+def columna(x, z, h=3.04):
+    for a in (-.085, .085): O.caja((x + a, 0, z), (.020, h, .20), 'pintura', VERP, bisel=.004, col=False)
+    O.caja((x, 0, z), (.16, h, .016), 'pintura', VERP, col=False); O.caja((x, 0, z), (.34, .022, .34), 'oxido', OX, bisel=.005, col=False); O.caja((x, h - .02, z), (.34, .022, .34), 'pintura', VERP, bisel=.005, col=False)
+    for a in (-.13, .13):
+        for b in (-.13, .13): O.cil((x + a, .02, z + b), .016, .022, 'oxido', GRIS, 6)
+    for b in (-1, 1): O.caras([(x - .008, h - .02, z + b * .10), (x + .008, h - .02, z + b * .10), (x + .008, h - .30, z + b * .10), (x - .008, h - .30, z + b * .10), (x - .008, h - .02, z + b * .30), (x + .008, h - .02, z + b * .30)], [(0, 3, 4), (1, 5, 2), (3, 2, 5, 4), (0, 4, 5, 1)] if b > 0 else [(0, 4, 3), (1, 2, 5), (3, 4, 5, 2), (0, 1, 5, 4)], 'pintura', VERP)
+    O.choca((x, 0, z), (.2, 3.1, .2))
 AB = {(-1, 1), (1, 3), (-1, 6), (1, 8), (1, 12), (-1, 12)}; k = 1
 for s in (-1, 1):
     for i in range(14):
@@ -167,9 +174,9 @@ for s in (-1, 1):
             ab = y == 0 and (s, i) in AB; celda(s, y, zc, ab, 100 + k if y == 0 else 200 + k); 
             if ab: O.bocas.append((s * 6.9, 0, zc + .35, 'galeria', 1))
         k += 1
-    O.caja((s * 6.5, 3.1, (Z0 + Z1) / 2), (5.0, .2, Z0 - Z1), 'hormigon', SUC, col=False, mundo=True); O.choca((s * 6.5, 3.1, (Z0 + Z1) / 2), (5.0, .2, Z0 - Z1)); O.caja((s * 4.02, 3.04, (Z0 + Z1) / 2), (.10, .30, Z0 - Z1), 'pintura', AMAR, col=False)
+    O.caja((s * 6.5, 3.1, (Z0 + Z1) / 2), (5.0, .2, Z0 - Z1), 'hormigon', SUC, col=False, mundo=True); O.choca((s * 6.5, 3.1, (Z0 + Z1) / 2), (5.0, .2, Z0 - Z1)); [O.caja((s * 4.03 + a, 3.03 + b, (Z0 + Z1) / 2), (w_, h_, Z0 - Z1), 'pintura', AMAR, col=False) for a, b, w_, h_ in ((0, 0, .018, .31), (0, 0, .13, .018), (0, .295, .13, .018))]; [O.caja((s * 4.0, 3.05, .6 - q * 1.35), (.05, .27, .014), 'pintura', AMAR, col=False) for q in range(29)]
     O.caja((s * 7.3, 6.4, (Z0 + Z1) / 2), (3.42, .2, Z0 - Z1), 'hormigon', SUC, col=False, mundo=True); O.caja((s * 5.62, 6.4, (Z0 + Z1) / 2), (.18, AL - 6.4, Z0 - Z1), 'yeso', CREM, col=False, mundo=True)
-    for i in range(8): z = .7 - i * 5.4; O.caja((s * 4.15, 0, z), (.20, 3.1, .20), 'pintura', VERP, bisel=.015, col=False); O.choca((s * 4.15, 0, z), (.2, 3.1, .2)) 
+    for i in range(8): z = .7 - i * 5.4; columna(s * 4.15, z)
 def baranda(p, q, y, col=True, pend=None):
     p, q = V((p[0], y if pend is None else pend[0], p[1])), V((q[0], y if pend is None else pend[1], q[1])); L = (q - p).length; n = max(1, round(L / 1.35))
     for h in (.35, .70, 1.05): O.tubo([p + V((0, h, 0)), q + V((0, h, 0))], .020, 'pintura', AMAR if h > 1 else VERP, 6)
@@ -190,16 +197,17 @@ escalera(2.0, 3.9, -5.0, -10.2); escalera(-3.9, -2.0, -32.0, -26.8)
 # techo con lucernario
 for s in (-1, 1): O.piso(*(sorted((s * 1.8, s * 9.4))[0], Z1 - .4, sorted((s * 1.8, s * 9.4))[1], Z0), AL, 'hormigon', (.6, .62, .62), paso=3, techo=True, col=False); O.caja((s * 1.85, AL - .02, (Z0 + Z1) / 2), (.12, .75, Z0 - Z1), 'pintura', VERP, col=False)
 for i in range(15): z = Z0 - .3 - i * 2.78; O.caja((0, AL + .55, z), (3.7, .12, .10), 'pintura', VERP, col=False)
-O.caja((0, AL + .55, (Z0 + Z1) / 2), (.08, .12, Z0 - Z1), 'pintura', VERP, col=False); O.piso(-1.9, Z1, 1.9, Z0, AL + .68, 'cristal', paso=4, techo=True, col=False)
-for i in range(5): O.luz((0, AL + .4, -3 - i * 7.8), (.50, .68, 1), 330, 'AREA', dirc=(0, -1, 0), area=(3.0, 5.2), godot=(11, 1.0) if i % 2 == 0 else None)
-for z in (-3.5, -16, -21, -34): fluor(0, 6.2, z, 90, z != -21, 230, FRIA, 10, 1.2, AL - 6.2 + .6)
+O.caja((0, AL + .55, (Z0 + Z1) / 2), (.08, .12, Z0 - Z1), 'pintura', VERP, col=False); [O.piso(-1.9, a_, 1.9, b_, AL + .68, 'cristal', paso=4, techo=True, col=False) for a_, b_ in ((Z1, -16.6), (-11.1, Z0))]
+for i in range(5): O.luz((0, AL + .4, -3 - i * 7.8), (.50, .68, 1), 150, 'AREA', dirc=(0, -1, 0), area=(3.0, 5.2), godot=(11, 1.0) if i % 2 == 0 else None)
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pabellon.py')).read())
 for s, i in ((-1, 1), (1, 3), (-1, 6), (1, 8), (1, 12), (-1, 12)): pass
-for s, i in ((-1, 0), (1, 5), (-1, 9), (1, 1)): fluor(s * 7.4, 2.98, -.55 - 2.7 * i, 0, True, 38, CAL, 4, .5)
-for z in (-5, -15, -20.5, -33): [fluor(s * 4.8, 2.95 + .06, z, 90, (z + s) % 2 != 0, 85, CAL, 5, .8) for s in (-1, 1)]
+for s, i in ((-1, 0), (1, 5), (-1, 9)): fluor(s * 7.4, 2.98, -.55 - 2.7 * i, 0, True, 24, CAL, 4, .5)
+for z in (-5, -15, -20.5, -33): [fluor(s * 4.8, 2.95 + .06, z, 90, (z + s) % 2 != 0 and z == -33, 60, CAL, 5, .8) for s in (-1, 1)]
 roja(0, 3.0, 1.63, 180); roja(0, 3.0, Z1 + .02, 0); O.texto('GALERIA A', (0, 4.6, Z1 + .012), .9, 'plastico', H('#3a4440'), 0, .02, ON); O.texto('SILENCIO', (0, 3.75, 1.632), .5, 'plastico', H('#3a4440'), 180, .01, ON)
 # mesa de guardia y desorden
 O.caja((0, 0, -19), (2.2, .78, .8), 'madera', tuple(k * .7 for k in MAD), (0, 8, 0), .02); O.caja((0, .78, -19), (2.3, .05, .9), 'madera', MAD, (0, 8, 0), .01, col=False); O.torno((.6, .83, -19.1), [(.08, 0), (.08, .02), (.012, .03), (.012, .30), (.09, .32), (.05, .42), (0, .42)], 'laton', (1, 1, 1), 14); [O.caja((-.5 + R.uniform(-.3, .3), .83 + i * .006, -19 + R.uniform(-.2, .2)), (.21, .006, .3), 'papel', (.8, .8, .75), (0, R.uniform(0, 90), 0), col=False) for i in range(7)]; silla(.9, -17.9, 170, True); silla(-1.9, -16.6, 60)
-papeles(-4, -37, 4, 1, 60); cascotes(-2.6, -14, 14); cascotes(2.8, -30.5, 18, 1.0); [O.caja((x, 0, z), (.74, .16, 1.88), 'papel', c, (0, g, 0), .05, col=False) for x, z, g, c in ((-2.4, -5.2, 24, (.55, .53, .46)), (2.6, -22.4, -50, (.5, .54, .56)))]; boquete(.6, -34.6, mat='suelo', zona='galeria'); boquete(-1.4, -9.0, mat='suelo', zona='galeria')
+papeles(-4, -37, 4, 1, 60); cascotes(-2.6, -14, 14); cascotes(2.8, -30.5, 18, 1.0); [colchon(x, 0, z, g, c) for x, z, g, c in ((-2.4, -5.2, 24, (.62, .60, .52)), (2.6, -22.4, -50, (.52, .56, .58)))]; boquete(.6, -34.6, mat='suelo', zona='galeria'); boquete(-1.4, -9.0, mat='suelo', zona='galeria')
+R.seed(42)
 # ================================================================ Cc · comedor y cocina
 O.zona = 'Cc'; X0, X1, za, zb, AC = -31, -9.4, -16, 1.8, 4.3
 O.piso(X0, za, X1, zb, 0, 'azulejo', (.62, .66, .60), paso=1.6); O.muro((X0 - .2, za - .2), (X0 - .2, zb + .2), AC, .4, 'yeso', (), CREM, zocalo=('azulejo', 1.7, (.86, .9, .86))); O.muro((X0, za - .2), (X1, za - .2), AC + .8, .4, 'yeso', ((-20, 2.44, 0, 2.66),), CREM, zocalo=ZOC); O.muro((X0, 1.72), (X1, 1.72), AC, .16, 'yeso', ((-13, 2.44, 0, 2.66),), CREM, zocalo=ZOC); O.muro((X1 - .06, za), (X1 - .06, zb), AC, .12, 'yeso', ((-8.65, 2.44, 0, 2.66),), CREM, zocalo=ZOC); O.muro((-31, 2), (-18.8, 2), AC, .4, 'ladrillo', (), (.8, .78, .75))
@@ -305,8 +313,9 @@ O.caja((24.6, 0, -11.8), (.42, .46, 6.0), 'madera', MAD, bisel=.02); [O.caja((24
 fluor(15.4, 3.23, -11.8, 90, True, 90, VERD, 7, 1.0); fluor(19.3, 3.23, -8.0, 0, False); fluor(23.0, 3.23, -14.6, 90, True, 110, (.6, 1, .85), 7, 1.0); roja(D0 + .06, 2.8, -16.2, 90); boquete(19.3, -17.9, mat='azulejo', zona='enfermeria'); boquete(23.0, -6.2, mat='azulejo', zona='enfermeria')
 # ================================================================ guardar
 P = lambda id, n, pr, x, z, g, zs, **k: dict(id=id, nombre=n, precio=pr, p=[x, 0, z], g=g, ancho=2.44, zonas=zs, **k)
-EX = dict(nombre='Penal del Percebe', zonas=['Cp', 'Cg', 'Cc', 'Cb', 'Ce', 'Cd'], suelos=['Cp', 'Cg', 'Ce'], secas=['Cg', 'Cc', 'Cb', 'Ce', 'Cd'], costa=True, agua=False, techos=[[-31.4, -38.4, 27.4, 2.2]], inicio=[1.0, 24.5, 6], limites=[-31, -38, 27, 33.8], alto=5.4, zonas0=['patio'],
+EX = dict(nombre='Penal del Percebe', zonas=['Cp', 'Cg', 'Cc', 'Cb', 'Ce', 'Cd'], suelos=['Cp', 'Cg', 'Ce'], secas=['Cg', 'Cc', 'Cb', 'Ce', 'Cd'], costa=True, agua=False, techos=[[-31.4, -38.4, 27.4, -16.6], [-31.4, -11.1, 27.4, 2.2], [-31.4, -16.6, -1.85, -11.1], [1.85, -16.6, 27.4, -11.1]], inicio=[1.0, 24.5, 6], limites=[-31, -38, 27, 33.8], alto=5.4, zonas0=['patio'],
     sondas=[[[0, 4, 15], [38, 12, 27], False], [[0, 4.2, -18], [18.4, 9.2, 40], True], [[-20.2, 2.1, -7.1], [21.8, 4.4, 18], True], [[-20.2, 2.5, -25.2], [21.8, 5.2, 17.8], True], [[18.2, 1.7, -29], [17.8, 3.6, 18.2], True], [[11.4, 1.7, -9], [4.2, 3.6, 22], True]],
+    charcos=[[-.3, -14.2, 3.1, 1], [-2.9, -7.6, 1.5, 0], [2.5, -26.0, 1.9, 0], [-1.2, -31.5, 1.7, 0], [1.6, -5.0, 1.2, 0], [-3.2, -20.2, 1.4, 0]], humo=[[[0, 4.2, -18], [18.4, 8.6, 40], .009]],
     municion=[[-2.6, 26.6, 0], [-3.3, -21.4, 90], [-22.6, -15.3, 0], [-24.0, -26.4, 90], [25.9, -27.6, -90]],
     armas=[['subfusil', 4.6, 1.42, 2.24, 0], ['sg4', -10.4 + .9, 1.42, -4.2, -90], ['escopeta', -9.55, 1.42, -13.4, -90], ['precision', 0, 1.42, -37.76, 0], ['ametralladora', -20.6, 1.42, -33.96, 0]],
     puertas=[P('galeria', 'Abrir la galería', 750, 0, 2.62, 0, ['galeria']), P('comedor', 'Abrir el comedor', 750, -13, 2.62, 0, ['comedor']), P('paso', 'Abrir el paso', 750, -9.64, -8.65, 90, ['comedor', 'galeria']), P('calderas', 'Abrir las calderas', 1000, -20, -15.66, 0, ['calderas', 'comedor']), P('tuneles', 'Abrir las calderas', 1000, -9.64, -30.25, 90, ['calderas', 'galeria']), P('enfermeria', 'Abrir la enfermería', 0, 9.72, -30.25, 90, ['enfermeria', 'galeria'], luz=True), P('pasillo', 'Abrir el pasillo', 0, 11.4, 2.62, 0, ['enfermeria'], luz=True), P('salida', '', -1, 0, 27.55, 0, [])],

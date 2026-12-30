@@ -111,7 +111,7 @@ def boquete(x, z, r=.50, y=0, mat='asfalto', zona=None):
     """hueco discreto: tierra removida que asoma, cuatro losas partidas y cascotes. Por aquí salen"""
     n = 22; an = [2 * math.pi * i / n for i in range(n)]; irr = [1 + .30 * noise.noise(V((math.cos(a) * 1.9 + x, math.sin(a) * 1.9 + z, 3))) for a in an]
     pr = [(x + math.cos(a) * r * f * q, y + h, z + math.sin(a) * r * f * q) for f, h in ((1.35, .003), (1.0, .040), (.62, .034), (.02, .012)) for a, q in zip(an, irr)]
-    O.caras(pr, [((k + 1) * n + i, k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n)[::-1] for k in range(3) for i in range(n)], 'tierra', (.40, .35, .30), None, True, mundo=True)
+    O.caras(pr, [((k + 1) * n + i, k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n)[::-1] for k in range(3) for i in range(n)], 'tierra', (.95, .84, .72), None, True, mundo=True)
     for i in range(7): a = 2 * math.pi * i / 7 + R.uniform(-.3, .3); q = r * R.uniform(1.0, 1.25); s = R.uniform(.18, .34); O.caja((x + math.cos(a) * q, y - .035, z + math.sin(a) * q), (s, .07, s * R.uniform(.6, .9)), mat, (.95, .95, .95), (R.uniform(5, 16), 90 - math.degrees(a) + R.uniform(-25, 25), R.uniform(-6, 6)), .01, col=False)
     for i in range(14): a = R.uniform(0, 6.28); q = r * R.uniform(.3, 2.0); s = R.uniform(.03, .08); O.caja((x + math.cos(a) * q, y - .004, z + math.sin(a) * q), (s, s * .7, s * R.uniform(.6, 1)), mat if i % 3 else 'tierra', (.9, .88, .85) if i % 3 else (.5, .42, .36), (R.uniform(-20, 20), R.uniform(0, 360), R.uniform(-20, 20)), .006, col=False)
     O.bocas = getattr(O, 'bocas', []); O.bocas.append((x, y, z, zona) if zona else (x, y, z))

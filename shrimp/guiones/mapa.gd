@@ -15,6 +15,11 @@ const LISO := { "cristal": [Color(0.02, 0.028, 0.034), 0.06, 0.0], "laton": [Col
 const MOJADO := { "asfalto": 1.0, "muelle": 1.0, "suelo": 0.0 }
 var bocas: Array = []        # [sitio, zona, de pie]
 var nav: NavigationRegion3D
+var _mapas: Array = []        # [material, zona, es suelo]
+var _piezas: Array[MeshInstance3D] = []
+var _claves: Array = []       # [foco de verdad, luz sencilla que lo sustituye]
+var _solo_ultra: Array[Node3D] = []
+var es_ultra := false
 var neon: Array[StandardMaterial3D] = []
 var luces_neon: Array[OmniLight3D] = []
 var contra: DirectionalLight3D
@@ -28,7 +33,7 @@ func _ready() -> void:
 	for z in D.get("zonas0", [""]): abiertas[z] = true
 	_escenario(D); _choques(D.col); _luces(D); _ambiente()
 	if D.get("costa", false): _costa(D); if D.get("agua", true): _agua(D)
-	_lluvia(); _municion(); _armeros(); _mision()
+	_lluvia(); _municion(); _armeros(); _mision(); if Ajustes.ultra(): pon_ultra(true)
 
 static func v3(a) -> Vector3: return Vector3(a[0], a[1], a[2])
 
@@ -59,9 +64,11 @@ func _escenario(D: Dictionary) -> void:
 				e.set_shader_parameter("luz", load("res://assets/mapa/luz/" + z + ".png")); e.set_shader_parameter("tex_c", load(T + ("_c.png" if t == "red" else "_c.jpg")))
 				if t != "red":
 					e.set_shader_parameter("tex_n", load(T + "_n.png")); e.set_shader_parameter("tex_orm", load(T + "_orm.jpg")); e.set_shader_parameter("manchas", man); e.set_shader_parameter("grano", load("res://assets/mapa/grano.png")); e.set_shader_parameter("mojado", 0.0 if z in D.secas else MOJADO.get(t, 0.85))
+					_mapas.append([e, z, suelo])
+					if suelo and D.has("charcos"): var pc = PackedVector4Array(); for w in D.charcos: pc.append(Vector4(w[0], w[1], w[2], w[3])); e.set_shader_parameter("n_charcos", pc.size()); pc.resize(8); e.set_shader_parameter("charcos", pc)
 					if suelo: var c = mi.get_aabb().get_center(); _pon_luces(e, _cerca(D, c, 10, 40.0).filter(func(q): return dentro(q[1]) == dentro(c)), 0.6 if z in D.secas else 1.0)
 			mats[k] = m; if t == "neon_rojo": neon.append(m)
-		mi.material_override = mats[k]
+		mi.material_override = mats[k]; if not EMI.has(t) and t != "cristal": _piezas.append(mi)
 	for s in D.sondas:
 		var q = ReflectionProbe.new(); q.position = v3(s[0]); q.size = v3(s[1]); q.box_projection = true; q.interior = s[2]; q.update_mode = ReflectionProbe.UPDATE_ONCE; q.max_distance = 120.0; q.cull_mask = CAPA; q.blend_distance = 1.5; q.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; add_child(q)
 
@@ -83,7 +90,7 @@ func _choques(L: Array) -> void:
 
 func _luces(D: Dictionary) -> void:
 	for l in D.luces:
-		var o = OmniLight3D.new(); o.position = v3(l.p) + Vector3(0, -0.2, 0); o.light_color = Color(l.c[0], l.c[1], l.c[2]); o.omni_range = float(l.r); o.light_energy = float(l.e); o.omni_attenuation = 0.8 if l.r > 15 else 1.1; o.light_cull_mask = 0xFFFFF & ~CAPA; o.shadow_enabled = false; o.distance_fade_enabled = true; o.distance_fade_begin = 34; o.distance_fade_length = 8; add_child(o)
+		var o = OmniLight3D.new(); o.position = v3(l.p) + Vector3(0, -0.2, 0); o.light_color = Color(l.c[0], l.c[1], l.c[2]); o.omni_range = float(l.r); o.light_energy = float(l.e); o.omni_attenuation = 0.8 if l.r > 15 else 1.1; o.light_cull_mask = 0xFFFFF & ~CAPA; o.shadow_enabled = false; o.distance_fade_enabled = true; o.distance_fade_begin = 34; o.distance_fade_length = 8; o.light_volumetric_fog_energy = 0.0; add_child(o); if l.has("clave"): _claves.append([l, o, null])
 		if l.c[1] < 0.2 and l.r > 10: luces_neon.append(o)
 	var luna = DirectionalLight3D.new(); luna.rotation_degrees = Vector3(-52, -140, 0); luna.light_color = Color(0.68, 0.78, 1); luna.light_energy = 0.34; luna.light_cull_mask = 0xFFFFF & ~CAPA; luna.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; add_child(luna)
 	# contraluz solo para los infectados: siempre les recorta la silueta, mire donde mire el jugador
@@ -100,6 +107,35 @@ func _ambiente() -> void:
 	e.glow_enabled = true; e.glow_intensity = 0.55; e.glow_strength = 0.95; e.glow_bloom = 0.02; e.glow_hdr_threshold = 1.0; e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN; for i in 7: e.set_glow_level(i, [0.0, 0.5, 0.8, 1.0, 0.6, 0.0, 0.0][i])
 	e.adjustment_enabled = true; e.adjustment_color_correction = _revelado(); add_child(w); set_meta("amb", e)
 	if RenderingServer.get_current_rendering_method() == "forward_plus": e.ssao_enabled = Ajustes.v.calidad > 0; e.ssao_radius = 0.9; e.ssao_intensity = 3.2; e.ssao_power = 1.7; e.ssao_light_affect = 0.25; RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 40, 90)
+
+## Ultra: las lámparas principales pasan a ser luces de verdad, con sombras, humo y reflejos; el resto de la luz sigue calculada
+func pon_ultra(si: bool) -> void:
+	if si == es_ultra: return
+	es_ultra = si; var e: Environment = get_meta("amb"); Infectado.pon_ultra()
+	for q in _mapas:
+		var n = "res://assets/mapa/luz/" + q[1]; var f = n + ("_viva" if si and ResourceLoader.exists(n + "_viva.png") else "") + ".png"
+		q[0].shader = load("res://sombreado/" + ("suelo" if q[2] else "mapa") + ("_ultra" if si else "") + ".gdshader"); q[0].set_shader_parameter("luz", load(f))
+	for m in _piezas: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if si else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for q in _claves:
+		if si and q[2] == null: q[2] = _foco(q[0])
+		q[1].visible = not si; if q[2]: q[2].visible = si
+	if si and _solo_ultra.is_empty(): _aire()
+	for n in _solo_ultra: n.visible = si
+	e.ssr_enabled = si; e.ssr_max_steps = 64; e.ssr_fade_in = 0.12; e.ssr_fade_out = 2.0; e.ssr_depth_tolerance = 0.25
+	e.ssil_enabled = si; e.ssil_radius = 3.0; e.ssil_intensity = 0.9; e.ssil_normal_rejection = 1.0
+	e.volumetric_fog_enabled = si; e.volumetric_fog_density = 0.0022; e.volumetric_fog_albedo = Color(0.80, 0.85, 0.92); e.volumetric_fog_anisotropy = 0.45; e.volumetric_fog_length = 46.0; e.volumetric_fog_detail_spread = 1.7; e.volumetric_fog_ambient_inject = 0.0; e.volumetric_fog_sky_affect = 0.0
+	e.ambient_light_energy = 0.44 if si else 0.62; contra.light_energy = 0.7 if si else 1.3
+	if si: RenderingServer.environment_set_volumetric_fog_volume_size(120, 96)
+func _foco(l: Dictionary) -> SpotLight3D:
+	var s = SpotLight3D.new(); var d = v3(l.d).normalized(); add_child(s); s.position = v3(l.p); s.basis = Basis.looking_at(d, Vector3.RIGHT if absf(d.y) > 0.9 else Vector3.UP)
+	s.light_color = Color(l.c[0], l.c[1], l.c[2]); s.light_energy = float(l.w) * 0.060; s.spot_range = float(l.clave[0]); s.spot_attenuation = 2.0; s.spot_angle = minf(float(l.ang) * 0.5, 74.0); s.spot_angle_attenuation = 0.55; s.light_size = 0.03; s.light_volumetric_fog_energy = float(l.clave[1])
+	s.shadow_enabled = true; s.shadow_bias = 0.03; s.shadow_normal_bias = 0.8; s.shadow_blur = 0.8; s.distance_fade_enabled = true; s.distance_fade_begin = 44; s.distance_fade_shadow = 40; s.distance_fade_length = 6; return s
+func _aire() -> void:
+	if not D.has("humo"): return
+	var f = FastNoiseLite.new(); f.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH; f.frequency = 0.045; f.fractal_octaves = 3; var n = NoiseTexture3D.new(); n.width = 48; n.height = 48; n.depth = 48; n.seamless = true; n.noise = f
+	for h in D.humo:
+		var v = FogVolume.new(); v.position = v3(h[0]); v.size = v3(h[1]); var m = ShaderMaterial.new(); m.shader = load("res://sombreado/humo.gdshader"); m.set_shader_parameter("ruido", n); m.set_shader_parameter("densidad", float(h[2])); v.material = m; add_child(v); _solo_ultra.append(v)
+	_solo_ultra.append(_multi(900, "polvo.gdshader", Vector2.ONE))
 
 ## revelado de película en una tabla de color (no cuesta rendimiento): negros con peso, sombras frías, luces cálidas y colores vivos domados
 func _revelado() -> ImageTexture3D:
