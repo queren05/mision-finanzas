@@ -4,6 +4,7 @@ config_version=5
 [application]
 config/name="Shrimp Zombies"
 config/version="3.0"
+config/icon="res://icon.png"
 run/main_scene="res://escenas/arranque.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 boot_splash/bg_color=Color(0.012, 0.016, 0.022, 1)

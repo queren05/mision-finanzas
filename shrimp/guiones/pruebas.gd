@@ -26,6 +26,7 @@ func _va() -> void:
 		"inf": await _inf()
 		"tactil": await _tactil()
 		"mini": await _mini()
+		"coste": await _coste()
 	get_tree().quit(1 if fallos else 0)
 func _empieza() -> void: juego.ui._fm = false; juego.empieza(); juego.ui.velo.color.a = 0; juego.jugador.bot = { "x": true }; juego._espera = 9999
 ## Corre y salta contra todo en todas direcciones, desde muchos sitios: no se puede salir del mapa ni caer
@@ -172,3 +173,11 @@ func _tactil() -> void:
 	_dedo(2, T._d_c * es, true); _dedo(2, T._d_c * es, false); await _n(40); ok.cambia = j.arma.nombre() == "escopeta"; juego.saca_uno("marinero"); juego.vivos[0].global_position = j.global_position + Vector3(sin(j.giro.y), 0, cos(j.giro.y)) * -3.5; await _n(12); await _foto("t7"); _dedo(2, B.pausa, true); _dedo(2, B.pausa, false); await _n(6); ok.pausa = juego.est == 2; await _foto("t8")
 	for k in ok: if not ok[k]: fallos += 1
 	print("RESULTADO tactil ", ok, " fallos ", fallos)
+
+## Milisegundos por imagen con muchos infectados alrededor (sin dibujar)
+func _coste() -> void:
+	await _n(20); _empieza(); juego.invencible = true; juego.jugador.salud = 1e9; await _n(30)
+	for q in [0, 6, 18]:
+		for z in juego.vivos.duplicate(): juego.quita(z)
+		for i in q: var z = Infectado.new(); z.juego = juego; z.tipo = ["pescador", "marinero", "corredor", "recluso"][i % 4]; z.de_pie = true; z.vida = 9999; z.position = juego.jugador.global_position + Vector3(sin(i * 0.35 - 3.1), 0, cos(i * 0.35 - 3.1)) * (3.0 + i * 0.6); juego.add_child(z); juego.vivos.append(z)
+		await _n(30); var a = Time.get_ticks_usec(); await _n(240); print("COSTE ", q, " infectados: ", snappedf((Time.get_ticks_usec() - a) / 240000.0, 0.01), " ms")

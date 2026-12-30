@@ -57,7 +57,7 @@ func _ready() -> void:
 static var _mats := {}
 static var _somb: StandardMaterial3D
 static func _material(m: StandardMaterial3D) -> StandardMaterial3D:
-	if not _mats.has(m): var n = m.duplicate(); n.roughness = 1.0; n.rim_enabled = true; n.rim = 0.16; n.rim_tint = 0.3; n.metallic_specular = 0.27; n.emission_enabled = n.albedo_texture != null; n.emission_texture = n.albedo_texture; n.emission = Color(0.42, 0.44, 0.48); n.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY; n.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX; _mats[m] = n
+	if not _mats.has(m): var n = m.duplicate(); n.roughness = 1.0; n.rim_enabled = true; n.rim = 0.16; n.rim_tint = 0.3; n.metallic_specular = 0.27; n.emission_enabled = n.albedo_texture != null; n.emission_texture = n.albedo_texture; n.emission = Color(0.56, 0.58, 0.62); n.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY; n.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX; _mats[m] = n
 	return _mats[m]
 static func _sombra() -> StandardMaterial3D:
 	if _somb == null:
@@ -98,10 +98,12 @@ func actualiza(dt: float) -> void:
 	var h = pos_hueso("Hips") if est != MUERE or re._pun.is_empty() else re._pun[0]; sombra.global_transform = Transform3D(Basis(Vector3.UP, rotation.y).scaled(Vector3.ONE * clampf(0.75 + (1.1 - h.y + global_position.y) * 0.5, 0.5, 1.2)), Vector3(h.x, maxf(global_position.y, 0.0) + 0.024, h.z)); sombra.visible = h.y - global_position.y > 0.12 and _hondo < 0.1
 
 var _dura := 0.6
+static var cine := false       # en el tráiler todos llevan todo el detalle
 var _se_ve := true
 ## todo lo que se mueve encima de la animación: mirada, boca, brazos y detalle según lo lejos que esté
 func _vida(dt: float, J: Jugador, lej: float) -> void:
-	_se_ve = J.cam.is_position_in_frustum(global_position + Vector3(0, 1.0, 0)) or lej < 3.0; re.detalle = 0.0 if not _se_ve else 1.0 if lej < 9 else 0.65 if lej < 14 else 0.4 if lej < 24 else 0.0; re.suelo = global_position.y; _gim = maxf(0, _gim - dt)
+	_se_ve = J.cam.is_position_in_frustum(global_position + Vector3(0, 1.0, 0)) or lej < 3.0; re.detalle = 0.0 if not _se_ve else 1.0 if lej < 9 else 0.65 if lej < 14 else 0.4 if lej < 24 else 0.0; re.suelo = global_position.y; if cine: _se_ve = true; re.detalle = 1.0
+	_gim = maxf(0, _gim - dt)
 	if est == MUERE: re.boca = 0.0; return
 	var f = clampf(1.0 - (lej - 1.5) / 6.0, 0, 1); re.furia = lerpf(re.furia, f if J.vivo else 0.0, 1 - exp(-dt * 2)); re.pies = est == VA and not repta and _t > 0.4
 	var bo = 0.55 * sin(clampf(_gim / 1.1, 0, 1) * PI); var al = 0.0
@@ -114,6 +116,7 @@ func _vida(dt: float, J: Jugador, lej: float) -> void:
 	else: re.mira = re.mira.lerp(Vector2.ZERO, 1 - exp(-dt * 8))
 	re.boca = bo; re.alcanza = al; re.blanco = J.cam.global_position + Vector3(0, -0.28, 0)
 
+func _esp_ya() -> void: re._t_esp = 0.0
 func _elige() -> void:
 	if repta: _t = 0; esc_vel = randf_range(1.5, 1.9); paso_an = "gatea"; _toca(paso_an, 0.3, esc_vel); return
 	if tipo == "bruto" and paso_an == "": paso_an = "anda_acecho"
