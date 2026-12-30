@@ -4,7 +4,7 @@ import Foundation
 
 struct Pide: Decodable { var state: AppState; var titulo: String?; var mensaje: String; var fecha: String; var hora: String }
 struct Recu: Encodable { var id: String; var next: String; var active: Bool }
-struct Da: Encodable { var dudas: [Duda]? = nil; var frase: String; var tx: Tx?; var recurrente: Recu? }
+struct Da: Encodable { var dudas: [Duda]? = nil; var frase: String; var tx: Tx?; var recurrente: Recu?; var pago: DebtMove? = nil }
 
 func eur(_ v: Double) -> String { String(format: "%.2f", abs(v)).replacingOccurrences(of: ".", with: ",") + " €" }
 /// `apuntador resumen`: del estado sale el resumen de los widgets, con las mismas cuentas que la app
@@ -44,11 +44,15 @@ do {
             let n = AppState.next(r, after: r.next)
             recu = Recu(id: r.id, next: n, active: r.until.map { n <= $0 } ?? true)
         }
+        // alguien te paga lo que te debía
+        let cobrado = st.cobro(t)
+        if let c = cobrado { t = c.tx; st.debts.append(c.pago) }
         st.txs.append(t)
         var f = t.type == .transfer ? "Traspaso de \(eur(t.amount))" : "\(t.title): \(t.type == .income ? "+" : "")\(eur(t.amount))"
         if t.type != .transfer, let w = st.week(of: t.date), let pl = st.plan, t.date >= pl.start, st.weekly(t, pl) != 0 {
             f += w.left >= 0 ? ". Te quedan \(eur(w.left)) esta semana" : ". Te has pasado \(eur(w.left)) esta semana"
         }
-        di(Da(dudas: cuadre(st, t.type == .transfer ? t.toAccountId : t.accountId), frase: f, tx: t, recurrente: recu))
+        if let c = cobrado { let q = st.saldo(con: c.pago.personId); f += q > 0.004 ? ". Aún te debe \(eur(q))" : ". Cuentas saldadas" }
+        di(Da(dudas: cuadre(st, t.type == .transfer ? t.toAccountId : t.accountId), frase: f, tx: t, recurrente: recu, pago: cobrado?.pago))
     }
 } catch { FileHandle.standardError.write("\(error)\n".data(using: .utf8)!); exit(1) }

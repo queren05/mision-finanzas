@@ -69,6 +69,22 @@ extension ServerCopy {
     }
 }
 
+/// lo que saca el servidor de una nómina en PDF (sin desglose si no la entiende)
+struct NominaLeida: Decodable { var nomina: Payslip?; var image: String }
+extension ServerCopy {
+    func nomina(_ pdf: Data) async throws -> NominaLeida {
+        guard let u = URL(string: "http://100.99.241.98:8790/\(app)/nomina") else { throw ServerCopyError("") }
+        var r = URLRequest(url: u)
+        r.httpMethod = "PUT"
+        r.setValue("application/pdf", forHTTPHeaderField: "Content-Type")
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 90
+        let (d, resp) = try await URLSession(configuration: c).upload(for: r, from: pdf)
+        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw ServerCopyError("Ese archivo no se puede leer.") }
+        return try JSONDecoder().decode(NominaLeida.self, from: d)
+    }
+}
+
 /// fotos de nóminas: se guardan en el iPhone (Documentos/nominas) y en el servidor
 enum PayslipFiles {
     static var dir: URL {

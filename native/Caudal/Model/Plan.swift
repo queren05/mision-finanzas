@@ -239,6 +239,63 @@ extension AppState {
         txs.removeAll { $0.id == ingreso }
     }
 
+    // MARK: gastos con cosas de otros
+
+    /// saldo con alguien: > 0 te debe
+    func saldo(con p: String) -> Double { (debts.filter { $0.personId == p }.reduce(0) { $0 + $1.amount } * 100).rounded() / 100 }
+    /// la parte de los demás de un gasto repartido
+    func deOtros(_ id: String) -> Double {
+        if let o = txs.first(where: { $0.id == id + "_otros" }) { return o.amount }
+        return repartido(id) ? txs.first { $0.id == id }?.amount ?? 0 : 0
+    }
+    func repartido(_ id: String) -> Bool { debts.contains { $0.group == id && $0.amount > 0 } }
+
+    /// lo que has pagado por otros no cuenta como gasto tuyo: queda aparte, excluido (el saldo de la cuenta no cambia), y te lo deben en Cuentas claras
+    @discardableResult
+    mutating func repartir(_ id: String, _ partes: [(persona: String, cuanto: Double)], kind: DebtKind = .owe) -> Bool {
+        guard let k = txs.firstIndex(where: { $0.id == id && $0.type == .expense }), !repartido(id) else { return false }
+        let partes = partes.filter { $0.cuanto > 0 }
+        let total = txs[k].amount, otros = (partes.reduce(0) { $0 + $1.cuanto } * 100).rounded() / 100
+        guard otros > 0, otros <= total + 0.005 else { return false }
+        let t = txs[k], nombres = partes.compactMap { x in people.first { $0.id == x.persona }?.name }.joined(separator: ", ")
+        if total - otros < 0.005 { txs[k].excluded = true }
+        else {
+            txs[k].amount = ((total - otros) * 100).rounded() / 100
+            var o = t
+            o.id = id + "_otros"; o.amount = otros; o.excluded = true; o.recurringId = nil; o.note = "Para " + nombres
+            txs.append(o)
+        }
+        for x in partes { debts.append(DebtMove(personId: x.persona, amount: (x.cuanto * 100).rounded() / 100, kind: kind, concept: t.title, date: t.date, group: id, total: total)) }
+        return true
+    }
+    /// deshace el reparto: el gasto vuelve a ser entero tuyo
+    mutating func juntar(_ id: String) {
+        guard repartido(id), let k = txs.firstIndex(where: { $0.id == id }) else { return }
+        if let o = txs.first(where: { $0.id == id + "_otros" }) {
+            txs[k].amount = ((txs[k].amount + o.amount) * 100).rounded() / 100
+            txs.removeAll { $0.id == o.id }
+        } else { txs[k].excluded = false }
+        debts.removeAll { $0.group == id }
+    }
+
+    /// quién te puede estar pagando con ese ingreso
+    func deudores(_ t: Tx) -> [Person] {
+        guard t.type == .income, !t.excluded, t.recurringId == nil, t.categoryId != "i_nomina" else { return [] }
+        return people.filter { saldo(con: $0.id) >= t.amount - 0.005 }.sorted { $0.name < $1.name }
+    }
+    /// ese ingreso es lo que te debía: ni cuenta como ingreso ni resta de otros gastos
+    func cobro(_ t: Tx, de p: Person) -> (tx: Tx, pago: DebtMove) {
+        var x = t
+        x.excluded = true; x.note = "Lo que te debía (en Cuentas claras)"
+        return (x, DebtMove(personId: p.id, amount: -t.amount, kind: .pay, date: t.date))
+    }
+    /// el Bizum de alguien que te debe dinero (por su nombre o su apodo); nil si no está claro
+    func cobro(_ t: Tx) -> (tx: Tx, pago: DebtMove)? {
+        let q = AppState.words(t.title)
+        let l = deudores(t).filter { p in [p.name, p.nick].map(AppState.words).contains { $0.count > 3 && q.hasPrefix($0) } }
+        return l.count == 1 ? cobro(t, de: l[0]) : nil
+    }
+
     // MARK: categoría automática
 
     /// palabras sueltas, sin acentos: «E.S. Repsol» → « e s repsol »
@@ -299,7 +356,7 @@ extension AppState {
 
         // ya está: lo mismo hace nada (Apple Pay y el aviso llegan a la vez) o un recibo fijo que se apunta solo
         let mins = AppState.minutes(hora)
-        for x in txs where x.type == t.type && x.accountId == t.accountId && abs(x.amount - importe) < 0.005 {
+        for x in txs where x.type == t.type && x.accountId == t.accountId && (abs(x.amount - importe) < 0.005 || (repartido(x.id) && abs(x.amount + deOtros(x.id) - importe) < 0.005)) {
             if x.date == fecha && abs(AppState.minutes(x.time) - mins) <= 5 { return .repetido }
             if x.recurringId != nil && abs(Day.cal.dateComponents([.day], from: Day.date(x.date), to: Day.date(fecha)).day ?? 99) <= 4 { return .repetido }
         }

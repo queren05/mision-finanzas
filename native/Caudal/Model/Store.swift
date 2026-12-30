@@ -85,8 +85,11 @@ final class Store {
     }
     func delete(_ t: Tx) {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+            // un gasto repartido se borra entero, con lo que te debían por él
+            state.juntar(t.id)
+            let entero = state.txs.first { $0.id == t.id } ?? t
             state.txs.removeAll { $0.id == t.id }
-            lastDeleted = t
+            lastDeleted = entero
         }
         Sound.play("pop")
     }
@@ -278,6 +281,7 @@ extension Store {
                 state.recurring[i].next = nextDate(state.recurring[i], after: state.recurring[i].next)
                 if let u = state.recurring[i].until, state.recurring[i].next > u { state.recurring[i].active = false }
             }
+            if let c = state.cobro(t) { t = c.tx; state.debts.append(c.pago) }
             save(t)
             tocada = t.type == .transfer ? t.toAccountId : t.accountId
             saveNow()

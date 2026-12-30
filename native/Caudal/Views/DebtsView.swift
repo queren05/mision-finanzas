@@ -582,12 +582,14 @@ struct DebtEditor: View {
         default:
             moves.append(DebtMove(personId: selected.first!, amount: kind == .owe ? amount : -amount, kind: kind, concept: c, date: d))
         }
-        store.add(moves)
         if alsoTx && (kind == .split || kind == .owe) && !accountId.isEmpty {
             let names = selected.compactMap { store.person($0)?.name }.joined(separator: ", ")
-            store.save(Tx(type: .expense, amount: amount, accountId: accountId, date: d, time: Day.time(Date()),
-                          title: c.isEmpty ? (kind == .split ? "Gasto a medias" : "Pagado por \(names)") : c, note: "Con \(names) (Cuentas)"))
-        }
+            let t = Tx(type: .expense, amount: amount, accountId: accountId, date: d, time: Day.time(Date()),
+                       title: c.isEmpty ? (kind == .split ? "Gasto a medias" : "Para \(names)") : c, note: "Con \(names) (Cuentas)")
+            store.save(t)
+            // en Movimientos solo cuenta tu parte
+            if !store.state.repartir(t.id, moves.map { ($0.personId, $0.amount) }, kind: kind) { store.add(moves) }
+        } else { store.add(moves) }
         Haptic.success()
         withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { saved = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { dismiss() }

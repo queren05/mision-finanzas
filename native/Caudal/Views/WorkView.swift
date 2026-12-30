@@ -39,9 +39,7 @@ struct WorkView: View {
                     ForEach(store.state.payslips.sorted { $0.month > $1.month }) { p in
                         PayslipRow(p: p).contentShape(Rectangle()).onTapGesture { Haptic.tap(); openPayslip = p }
                     }
-                    if !store.state.payslips.contains(where: { $0.month == month }) && month <= Day.monthKey(Day.today) {
-                        AddPayslipButton(month: month)
-                    }
+                    AddPayslipButton(month: month) { openPayslip = $0 }
                 } header: { Text("Nóminas") }
             }
             if !hourly.isEmpty {

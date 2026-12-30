@@ -130,6 +130,28 @@ do {
     let y = try! JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(x)); igual("dudas guardadas", y.dudas, x.dudas)
 }
 
+// cosas de otros en un gasto y lo que pagan después
+do {
+    var x = AppState(); x.accounts = [Account(id: "r", name: "Revolut", type: .corriente, initial: 200)]
+    x.people = [Person(id: "a", name: "Ana"), Person(id: "b", name: "Beatriz", nick: "Bea"), Person(id: "c", name: "Anabel")]
+    x.plan = SavingPlan(start: "2026-12-28", spendId: "r", saveId: "t", steps: [.init(from: "2026-12-28", weekly: 130, monthly: 0)])
+    x.txs = [Tx(id: "g", type: .expense, amount: 60, accountId: "r", date: "2026-12-30", time: "11:00", title: "Compra")]
+    func gastado() -> Double { x.week(of: "2026-12-30", today: "2026-12-30")!.spent }
+    func neto() -> Double { x.txs.reduce(0) { $0 + ($1.type == .income ? $1.amount : -$1.amount) } }
+    igual("no cabe el reparto", x.repartir("g", [("a", 61)]), false)
+    igual("reparte", x.repartir("g", [("a", 15.5), ("b", 24.5)]), true)
+    igual("solo lo tuyo", gastado(), 20); igual("sale todo de la cuenta", neto(), -60); igual("de otros", x.deOtros("g"), 40)
+    igual("te deben", [x.saldo(con: "a"), x.saldo(con: "b")], [15.5, 24.5]); igual("una sola vez", x.repartir("g", [("a", 1)]), false)
+    if case .repetido = x.movimiento(Aviso(tipo: .gasto, importe: 60, quien: "Compra"), cuenta: nil, fecha: "2026-12-30", hora: "11:02") {} else { igual("aviso repetido", false, true) }
+    func bizum(_ q: String, _ v: Double) -> Tx { Tx(type: .income, amount: v, accountId: "r", categoryId: "i_bizum", date: "2026-12-31", title: q) }
+    igual("Anabel no es Ana", x.cobro(bizum("Anabel", 5)) == nil, true); igual("más de lo que debe", x.cobro(bizum("Ana", 50)) == nil, true)
+    for (q, v) in [("Ana García", 15.5), ("Bea", 10.0)] { let c = x.cobro(bizum(q, v))!; x.txs.append(c.tx); x.debts.append(c.pago) }
+    igual("sigue lo tuyo", gastado(), 20); igual("saldos", [x.saldo(con: "a"), x.saldo(con: "b")], [0, 14.5]); igual("cuenta", neto(), -34.5)
+    var y = x; y.debts.removeAll { $0.kind == .pay }; y.juntar("g"); igual("juntar", y.txs[0].amount, 60); igual("sin deudas", y.debts.count, 0); igual("sin resto", y.txs.contains { $0.id == "g_otros" }, false)
+    x.txs.append(Tx(id: "h", type: .expense, amount: 9, accountId: "r", date: "2026-12-30")); x.repartir("h", [("c", 9)])
+    igual("todo de otro", gastado(), 20); igual("todo de otros", x.deOtros("h"), 9); x.juntar("h"); igual("vuelve", gastado(), 29)
+}
+
 // saldo del banco
 igual("saldo", Aviso.saldo("🛒 Has gastado 2,75\u{a0}€\nSaldo de EUR: 38,16\u{a0}€"), 38.16)
 igual("saldo mil", Aviso.saldo("Pagaste 3 €. Tu saldo es de 1.038,16 €"), 1038.16)

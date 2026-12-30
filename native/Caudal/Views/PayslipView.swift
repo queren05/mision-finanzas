@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
 /// fila de una nómina en Horas trabajadas
 struct PayslipRow: View {
@@ -20,21 +21,39 @@ struct PayslipRow: View {
     }
 }
 
-/// botón para guardar la foto de una nómina nueva
+/// botón para añadir una nómina: del PDF salen solos el mes y el desglose; de una foto, solo la foto
 struct AddPayslipButton: View {
     @Environment(Store.self) private var store
+    /// el mes que se está mirando (para las fotos)
     var month: String
+    var done: (Payslip) -> Void = { _ in }
     @State private var item: PhotosPickerItem? = nil
+    @State private var photos = false
+    @State private var files = false
     @State private var busy = false
     @State private var error: String? = nil
     var body: some View {
-        PhotosPicker(selection: $item, matching: .images) {
+        Menu {
+            Button { files = true } label: { Label("PDF", systemImage: "doc.fill") }
+            Button { photos = true } label: { Label("Foto", systemImage: "photo") }
+        } label: {
             HStack {
-                Label(busy ? "Guardando…" : "Añadir nómina de \(Day.month(month + "-01").lowercased())", systemImage: "plus.circle.fill")
-                if busy { Spacer(); ProgressView() }
+                Label(busy ? "Leyendo…" : "Añadir nómina", systemImage: "plus.circle.fill")
+                Spacer()
+                if busy { ProgressView() }
             }
+            .contentShape(Rectangle())
         }
         .disabled(busy)
+        .fileImporter(isPresented: $files, allowedContentTypes: [.pdf]) { r in
+            guard case .success(let url) = r else { return }
+            let ok = url.startAccessingSecurityScopedResource()
+            let d = try? Data(contentsOf: url)
+            if ok { url.stopAccessingSecurityScopedResource() }
+            guard let d else { error = "No se ha podido abrir el archivo."; return }
+            Task { await pdf(d) }
+        }
+        .photosPicker(isPresented: $photos, selection: $item, matching: .images)
         .onChange(of: item) { _, it in
             guard let it else { return }
             Task { await add(it) }
@@ -44,18 +63,40 @@ struct AddPayslipButton: View {
         } message: { Text(error ?? "") }
     }
     @MainActor
+    private func pdf(_ d: Data) async {
+        busy = true
+        defer { busy = false }
+        do {
+            let r = try await Store.server.nomina(d)
+            var p = r.nomina ?? Payslip(month: month)
+            p.image = r.image
+            if r.nomina == nil { p.net = store.jobTx(month)?.amount }
+            put(p)
+        } catch let e as ServerCopyError { error = e.localizedDescription }
+        catch { self.error = "Mira que Tailscale esté conectado." }
+    }
+    /// una por mes: la nueva sustituye a la que hubiera
+    @MainActor
+    private func put(_ n: Payslip) {
+        var p = n
+        if let c = store.state.job?.company, !c.isEmpty { p.company = c }
+        withAnimation(Motion.layout) { store.state.payslips.removeAll { $0.month == p.month || $0.id == p.id }; store.state.payslips.append(p) }
+        Haptic.success()
+        done(p)
+    }
+    @MainActor
     private func add(_ it: PhotosPickerItem) async {
         busy = true
         defer { busy = false; item = nil }
         guard let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d), let jpg = img.jpegData(compressionQuality: 0.85) else { return }
-        var p = Payslip(month: month, company: store.state.job?.company ?? "")
-        p.net = store.jobTx(month)?.amount
-        let name = "nomina-\(month)-\(p.id.prefix(6)).jpg"
+        // si ya estaba la de ese mes, solo se le cambia la foto
+        var p = store.state.payslips.first { $0.month == month } ?? Payslip(month: month)
+        if p.net == nil { p.net = store.jobTx(month)?.amount }
+        let name = "nomina-\(month)-\(UUID().uuidString.prefix(6)).jpg"
         do {
             try await PayslipFiles.save(name, jpg)
             p.image = name
-            withAnimation(Motion.layout) { store.state.payslips.append(p) }
-            Haptic.success()
+            put(p)
         } catch {
             self.error = "Mira que Tailscale esté conectado."
         }

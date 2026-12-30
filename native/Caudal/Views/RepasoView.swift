@@ -62,12 +62,22 @@ struct RepasoView: View {
             Button { Haptic.tap(); editing = t } label: { TxRow(tx: t) }.buttonStyle(.plain)
             HStack(spacing: 8) {
                 if t.type == .expense || t.type == .income { category(t) }
-                if t.type == .income, t.recurringId == nil, t.categoryId != "i_nomina", !store.state.devolubles(t).isEmpty {
+                let l = store.state.deudores(t)
+                if !l.isEmpty {
+                    Menu {
+                        ForEach(l) { p in Button("\(p.name) · te debe \(Money.eur(store.debtBalance(p.id)))") { cobra(t, p) } }
+                    } label: { chip("Me lo debían", "person.2.fill", .green) }
+                }
+                if !t.excluded, t.type == .income, t.recurringId == nil, t.categoryId != "i_nomina", !store.state.devolubles(t).isEmpty {
                     Button { Haptic.tap(); paid = t } label: { chip("Me devuelven un gasto", "arrow.uturn.backward", .green) }.buttonStyle(.plain)
                 }
             }
         }
         .padding(.vertical, 2)
+    }
+    private func cobra(_ t: Tx, _ p: Person) {
+        let c = store.state.cobro(t, de: p)
+        Haptic.success(); store.save(c.tx); store.add([c.pago])
     }
     private func category(_ t: Tx) -> some View {
         let c = store.category(t.categoryId)

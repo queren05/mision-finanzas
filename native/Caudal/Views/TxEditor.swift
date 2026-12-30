@@ -20,6 +20,12 @@ struct TxEditor: View {
     @State private var saved = false
     @State private var askDelete = false
     @State private var askSaving: String? = nil
+    /// lo que hay de otros en este gasto: persona → importe tecleado
+    @State private var repartir = false
+    @State private var partes: [String: String] = [:]
+    @State private var newPerson = false
+    @State private var askJoin = false
+    @FocusState private var parteFocus: String?
     @FocusState private var titleFocused: Bool
     @FocusState private var amountFocused: Bool
     @Namespace private var ns
@@ -34,6 +40,7 @@ struct TxEditor: View {
                     typePicker
                     amountDisplay
                     if type == .transfer { transferAccounts } else { categoryGrid; accountPicker }
+                    if type == .expense { reparto }
                     details
                 }
                 .padding(.horizontal, 16)
@@ -51,7 +58,7 @@ struct TxEditor: View {
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button { amountFocused = false; titleFocused = false } label: { Text("Listo").bold() }
+                    Button { amountFocused = false; titleFocused = false; parteFocus = nil } label: { Text("Listo").bold() }
                 }
                 if original != nil {
                     ToolbarItem(placement: .bottomBar) {
@@ -73,6 +80,16 @@ struct TxEditor: View {
                 Button("Sacarlo igualmente", role: .destructive) { save(sure: true) }
                 Button("Dejarlo guardado", role: .cancel) {}
             } message: { Text(askSaving ?? "") }
+            .confirmationDialog("¿Quitar el reparto?", isPresented: $askJoin, titleVisibility: .visible) {
+                Button("Quitar", role: .destructive) {
+                    guard let o = original else { return }
+                    Haptic.heavy()
+                    withAnimation { store.state.juntar(o.id) }
+                    dismiss()
+                }
+                Button("Cancelar", role: .cancel) {}
+            } message: { Text("El gasto volverá a ser entero tuyo y se borrará de Cuentas claras lo que te debían por él.") }
+            .sheet(isPresented: $newPerson) { PersonEditor(original: nil) { p in partes[p.id] = "" } }
             .overlay { if saved { SavedBadge().transition(.scale(scale: 0.6).combined(with: .opacity)) } }
         }
         .presentationDragIndicator(.visible)
@@ -224,6 +241,75 @@ struct TxEditor: View {
         .card(14)
     }
 
+    // MARK: cosas de otros
+
+    private var deOtros: Double { repartir ? partes.values.reduce(0) { $0 + (Money.parse($1) ?? 0) } : 0 }
+    private var elegidos: [Person] { store.peopleSorted.filter { partes[$0.id] != nil } }
+
+    private var reparto: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let o = original, store.state.repartido(o.id) {
+                HStack {
+                    Label("\(Money.eur(store.state.deOtros(o.id))) de otros", systemImage: "person.2.fill").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Quitar") { Haptic.warning(); askJoin = true }
+                }
+            } else {
+                Toggle(isOn: $repartir.animation(.spring(response: 0.4, dampingFraction: 0.82))) { Label("Hay cosas de otros", systemImage: "person.2.fill").foregroundStyle(.secondary) }
+                if repartir {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(store.peopleSorted) { p in persona(p) }
+                            Button { newPerson = true } label: {
+                                VStack(spacing: 6) {
+                                    Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 46, height: 46).background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                    Text("Nuevo").font(.caption)
+                                }
+                            }
+                            .buttonStyle(PressableStyle())
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    ForEach(elegidos) { p in
+                        HStack {
+                            Text(p.name).font(.body.weight(.semibold)).lineLimit(1)
+                            Spacer()
+                            TextField("0", text: Binding(get: { partes[p.id] ?? "" }, set: { partes[p.id] = clean($0) }))
+                                .keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($parteFocus, equals: p.id)
+                                .font(.body.weight(.semibold)).monospacedDigit().frame(width: 100)
+                            Text("€").foregroundStyle(.secondary)
+                        }
+                    }
+                    if deOtros > 0 {
+                        Divider()
+                        HStack {
+                            Text("Tu parte").foregroundStyle(.secondary)
+                            Spacer()
+                            Text(Money.eur(amount - deOtros)).font(.headline).monospacedDigit().foregroundStyle(deOtros > amount + 0.005 ? Color.negative : Color.primary)
+                        }
+                    }
+                }
+            }
+        }
+        .card(14)
+    }
+    private func persona(_ p: Person) -> some View {
+        let on = partes[p.id] != nil
+        return Button {
+            Haptic.select()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.65)) { partes[p.id] = on ? nil : "" }
+            if !on { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { parteFocus = p.id } }
+        } label: {
+            VStack(spacing: 6) {
+                Avatar(person: p, size: 46)
+                    .overlay(alignment: .bottomTrailing) { if on { Image(systemName: "checkmark.circle.fill").font(.body).foregroundStyle(.black, Color.appAccent) } }
+                Text(p.name).font(.caption.weight(on ? .bold : .regular)).lineLimit(1).frame(width: 60)
+            }
+            .opacity(partes.isEmpty || on ? 1 : 0.55)
+        }
+        .buttonStyle(PressableStyle())
+    }
+
     private var details: some View {
         VStack(spacing: 12) {
             HStack {
@@ -316,6 +402,7 @@ struct TxEditor: View {
     private func save(sure: Bool = false) {
         guard amount > 0 else { shakeIt(); return }
         if type == .transfer && accountId == toAccountId { shakeIt(); return }
+        if type == .expense && deOtros > amount + 0.005 { shakeIt(); return }
         var t = original ?? Tx(amount: 0, accountId: accountId, date: Day.today)
         t.type = type
         t.amount = type == .adjust ? (original.map { $0.amount < 0 ? -amount : amount } ?? amount) : amount
@@ -333,6 +420,7 @@ struct TxEditor: View {
             return
         }
         store.save(t)
+        if t.type == .expense && deOtros > 0 { withAnimation { _ = store.state.repartir(t.id, elegidos.map { ($0.id, Money.parse(partes[$0.id] ?? "") ?? 0) }) } }
         Sound.play("plop")
         Haptic.success()
         withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { saved = true }
