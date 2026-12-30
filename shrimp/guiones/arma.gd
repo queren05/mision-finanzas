@@ -54,6 +54,34 @@ var _seg := 0
 var calor := 0.0
 var _mats: Array[StandardMaterial3D] = []
 var _hechos := {}
+var cam_rot := Vector3.ZERO  # lo que la cabeza acompaña al arma
+var _tt := 0.0
+var _ocio := 0.0             # rato sin hacer nada: mira el arma
+var _estreno := -1.0         # la primera vez que la sacas, la montas
+var _lado := 1.0
+var _aire := false
+var _viejo := {}             # cargador vacío que cae: {m, v, w}
+var _caen := {}
+## posturas del arma: [momento, desplazamiento, giro]; entre una y otra pasa sin pararse
+const K_REC := [[0.0, Vector3.ZERO, Vector3.ZERO], [0.13, Vector3(0.002, -0.014, 0.008), Vector3(-0.06, -0.02, 0.07)], [0.34, Vector3(-0.030, 0.096, -0.015), Vector3(0.30, 0.08, -0.48)], [0.47, Vector3(-0.036, 0.072, -0.006), Vector3(0.22, 0.13, -0.62)], [0.80, Vector3(-0.036, 0.104, -0.020), Vector3(0.37, 0.05, -0.70)], [1.08, Vector3(-0.034, 0.108, -0.022), Vector3(0.34, 0.12, -0.58)], [1.24, Vector3(-0.032, 0.130, -0.028), Vector3(0.45, 0.10, -0.54)], [1.42, Vector3(-0.030, 0.098, -0.014), Vector3(0.29, 0.09, -0.47)], [1.66, Vector3(-0.010, 0.026, 0.006), Vector3(0.06, 0.01, -0.08)], [1.84, Vector3(0.002, -0.009, 0.003), Vector3(-0.035, 0.0, 0.045)], [2.05, Vector3.ZERO, Vector3.ZERO]]
+const K_VACIO := [[0.0, Vector3.ZERO, Vector3.ZERO], [0.14, Vector3(-0.010, 0.030, 0.004), Vector3(0.10, 0.06, -0.24)], [0.30, Vector3(-0.004, 0.078, -0.010), Vector3(0.26, -0.12, 0.30)], [0.40, Vector3(-0.010, 0.070, -0.004), Vector3(0.22, -0.08, 0.22)], [0.72, Vector3(-0.036, 0.100, -0.020), Vector3(0.36, 0.06, -0.68)], [1.08, Vector3(-0.034, 0.108, -0.022), Vector3(0.34, 0.12, -0.58)], [1.24, Vector3(-0.032, 0.130, -0.028), Vector3(0.45, 0.10, -0.52)], [1.44, Vector3(-0.026, 0.092, -0.004), Vector3(0.20, 0.17, -0.30)], [1.63, Vector3(-0.024, 0.088, 0.020), Vector3(0.25, 0.20, -0.34)], [1.73, Vector3(-0.022, 0.082, -0.016), Vector3(0.12, 0.13, -0.22)], [2.02, Vector3(-0.012, 0.034, 0.004), Vector3(0.07, 0.03, -0.06)], [2.24, Vector3(0.002, -0.010, 0.003), Vector3(-0.04, 0.0, 0.05)], [2.45, Vector3.ZERO, Vector3.ZERO]]
+const K_MIRA := [[0.0, Vector3.ZERO, Vector3.ZERO], [0.55, Vector3(-0.050, 0.060, -0.010), Vector3(0.20, 0.55, -0.50)], [1.25, Vector3(-0.056, 0.066, -0.014), Vector3(0.26, 0.62, -0.62)], [1.80, Vector3(-0.050, 0.040, 0.000), Vector3(0.12, -0.18, 0.46)], [2.50, Vector3(-0.054, 0.046, -0.004), Vector3(0.16, -0.24, 0.54)], [3.05, Vector3(0.002, -0.008, 0.002), Vector3(-0.03, 0.02, 0.04)], [3.30, Vector3.ZERO, Vector3.ZERO]]
+const K_GOLPE := [[0.0, Vector3.ZERO, Vector3.ZERO], [0.075, Vector3(0.040, -0.010, 0.075), Vector3(-0.10, -0.30, -0.22)], [0.145, Vector3(-0.100, 0.055, -0.215), Vector3(0.22, 1.10, 0.80)], [0.20, Vector3(-0.115, 0.050, -0.190), Vector3(0.18, 1.18, 0.92)], [0.36, Vector3(-0.060, -0.020, -0.020), Vector3(-0.10, 0.50, 0.40)], [0.50, Vector3(0.006, -0.012, 0.010), Vector3(-0.06, -0.05, -0.04)], [0.60, Vector3.ZERO, Vector3.ZERO]]
+const K_GOLPE2 := [[0.0, Vector3.ZERO, Vector3.ZERO], [0.08, Vector3(-0.045, 0.060, 0.060), Vector3(0.45, 0.35, 0.50)], [0.15, Vector3(-0.020, -0.030, -0.230), Vector3(-0.40, 0.30, -0.95)], [0.21, Vector3(0.000, -0.055, -0.205), Vector3(-0.50, 0.22, -1.05)], [0.38, Vector3(0.004, -0.050, -0.030), Vector3(-0.18, 0.05, -0.36)], [0.52, Vector3(0.0, 0.006, 0.006), Vector3(0.04, 0.0, 0.04)], [0.60, Vector3.ZERO, Vector3.ZERO]]
+static func _cur(K: Array, u: float) -> Array:
+	var n = K.size(); if u <= K[0][0]: return [K[0][1], K[0][2]]
+	if u >= K[n - 1][0]: return [K[n - 1][1], K[n - 1][2]]
+	var i = 0
+	while u > K[i + 1][0]: i += 1
+	var t0: float = K[i][0]; var t1: float = K[i + 1][0]; var h = t1 - t0; var x = (u - t0) / h; var o = []
+	for c in [1, 2]:
+		var a: Vector3 = K[i][c]; var b: Vector3 = K[i + 1][c]; var ma = Vector3.ZERO if i == 0 else (b - K[i - 1][c]) / (t1 - float(K[i - 1][0])); var mb = Vector3.ZERO if i + 2 >= n else ((K[i + 2][c] as Vector3) - a) / (float(K[i + 2][0]) - t0)
+		var x2 = x * x; var x3 = x2 * x; o.append(a * (2 * x3 - 3 * x2 + 1) + ma * h * (x3 - 2 * x2 + x) + b * (3 * x2 - 2 * x3) + mb * h * (x3 - x2))
+	return o
+func paso(fz: float) -> void: _lado = -_lado; v_pos += Vector3(0.10 * _lado, -0.42, 0.10) * fz * (1.0 - 0.8 * apunta); v_rot += Vector3(-0.75, 0.25 * _lado, 0.55 * _lado) * fz * (1.0 - 0.85 * apunta)
+func salta() -> void: v_pos += Vector3(0, -0.75, 0.15); v_rot += Vector3(1.3, 0, -0.7); _ocio = 0
+func aterriza(v: float) -> void: var f = clampf(v / 6.0, 0.15, 1.4); v_pos += Vector3(0.10, -2.1, 0.25) * f; v_rot += Vector3(-3.2, 0.5, 1.9) * f; _ocio = 0
+func duele(l: float) -> void: v_pos += Vector3(0.7 * l, -0.7, 0.8); v_rot += Vector3(2.4, 1.6 * l, 2.6 * l); _ocio = 0
 
 func _ready() -> void:
 	for n in ORDEN:
@@ -64,6 +92,7 @@ func _ready() -> void:
 			if p == "lente": var l = ShaderMaterial.new(); l.shader = _visor(); x.material_override = l; x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			else: _mat(x)
 		_mod[n] = M
+		if n != "escopeta": var cv = (M.m.cargador as MeshInstance3D).duplicate(); add_child(cv); cv.visible = false; _caen[n] = cv
 	for k in 2:
 		var g: Node3D = load("res://assets/armas/" + ["brazo_d", "brazo_i"][k] + ".glb").instantiate(); add_child(g); var s: Skeleton3D = g.find_children("*", "Skeleton3D", true, false)[0]; g.transform = Transform3D(); _mat(g.find_children("*", "MeshInstance3D", true, false)[0])
 		var d = { "sk": s, "ix": {}, "L": {} }
@@ -87,7 +116,8 @@ func coge(n: String, huecos := 2) -> void:
 	else: mochila[cual] = nueva(n); _monta()
 func _monta() -> void:
 	for n in _mod: _mod[n].nodo.visible = false
-	var M = _mod[nombre()]; _d = DATOS[nombre()]; M.nodo.visible = true; malla = M.m; ag = M.ag; rec = -1; golpe = -1; bomba = 9.0; _hechos = {}; _cad = 0.1; sacar = 0.42; _seg = 0; _cer = 0
+	var M = _mod[nombre()]; _d = DATOS[nombre()]; M.nodo.visible = true; malla = M.m; ag = M.ag; rec = -1; golpe = -1; bomba = 9.0; _hechos = {}; _cad = 0.1; sacar = 0.42; _seg = 0; _cer = 0; _ocio = 0; _estreno = -1.0
+	if not mochila[cual].has("vista"): mochila[cual].vista = true; _estreno = 0.0
 	var p = Vector3(0, _d.eje, -_d.boca); fogo.position = p + Vector3(0, 0, -0.035); luz.position = p + Vector3(0, 0, -0.10)
 func cambia(i: int) -> void:
 	if i == cual or i < 0 or i >= mochila.size(): return
@@ -103,16 +133,16 @@ func _visor() -> Shader:
 func _fogonazo() -> Shader:
 	var s = Shader.new(); s.code = "shader_type spatial;\nrender_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;\nuniform float sem = 0.0;\nuniform float tam = 1.0;\nuniform float fov = 58.0;\nfloat h(float n){ return fract(sin(n) * 43758.5453); }\nfloat no(float x){ float i = floor(x); float f = fract(x); return mix(h(i), h(i + 1.0), f * f * (3.0 - 2.0 * f)); }\nvoid vertex(){ mat4 p = PROJECTION_MATRIX; float f = 1.0 / tan(radians(fov) * 0.5); p[0][0] *= f / abs(p[1][1]); p[1][1] = f * sign(p[1][1]); vec4 c = MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0); c.xy += VERTEX.xy * 0.34 * tam * (0.8 + 0.5 * h(sem)); POSITION = p * c; POSITION.z = mix(POSITION.w, POSITION.z, 0.12); }\nvoid fragment(){ vec2 u = UV * 2.0 - 1.0; float r = length(u); float a = atan(u.y, u.x) + sem * 3.0; float pu = 0.0; for (int i = 0; i < 5; i++) { float c = float(i) * 1.2566 + (h(sem + float(i)) - 0.5) * 0.6; float d = abs(mod(a - c + 3.14159, 6.28318) - 3.14159); pu += smoothstep(0.30, 0.0, d) * smoothstep(0.55 + 0.45 * h(sem * 2.0 + float(i)), 0.0, r); } float n = smoothstep(0.34, 0.0, r); float k = pu * (0.6 + 0.5 * no(a * 9.0 + r * 14.0)) + n * 2.0; ALBEDO = mix(vec3(1.0, 0.34, 0.08), vec3(1.0, 0.88, 0.62), clamp(k, 0.0, 1.0)) * k * 3.5 * smoothstep(1.0, 0.7, r); ALPHA = 1.0; }"; return s
 
-func puede() -> bool: return rec < 0 and golpe < 0 and sacar <= 0.05 and sprint < 0.35 and _guarda < 0
+func puede() -> bool: return rec < 0 and golpe < 0 and sacar <= 0.05 and sprint < 0.35 and _guarda < 0 and not (_estreno >= 0 and _estreno < 0.62)
 func recarga() -> void:
 	if rec >= 0 or cargador >= _d.tam or reserva <= 0 or golpe >= 0 or _guarda >= 0 or bomba < 0.5: return
-	rec = 0; rec_vacio = cargador == 0; _hechos = {}
+	rec = 0; rec_vacio = cargador == 0; _hechos = {}; _estreno = -1.0
 func _una(k: String, u: float, t: float, son: String, db := -6.0, tono := 1.0) -> bool:
 	if u >= t and not _hechos.has(k): _hechos[k] = true; if son != "": Sonido.toca(son, db, tono); return true
 	return false
 func culatazo() -> bool:
 	if golpe >= 0 or sacar > 0.1 or _guarda >= 0: return false
-	golpe = 0; rec = -1; _hechos = {}; return true
+	golpe = 0; rec = -1; _hechos = {}; _estreno = -1.0; _lado = -_lado; return true
 
 func tira(dt: float, gatillo: bool, recien: bool) -> void:
 	_cad -= dt
@@ -131,13 +161,16 @@ func tira(dt: float, gatillo: bool, recien: bool) -> void:
 		else: _cer = _d.cer
 		(fogo.material_override as ShaderMaterial).set_shader_parameter("sem", randf() * 90.0); dispara.emit()
 var _pide := 0.0
+var _seca := false
 
 static func _s(a: float, b: float, x: float) -> float: var t = clampf((x - a) / (b - a), 0, 1); return t * t * t * (t * (t * 6 - 15) + 10)
 static func _pico(a: float, m: float, b: float, x: float) -> float: return _s(a, m, x) * (1.0 - _s(m, b, x))
 
 ## fase: media vuelta por paso · an: cuánto se nota el paso (0 quieto, 1 andando, 1,5 corriendo) · vl: velocidad en ejes de la mirada
 func anima(dt: float, giro: Vector2, fase: float, an: float, vl: Vector3, t: float, quiere_ap: bool, corre: bool, agach: float) -> void:
-	apunta = move_toward(apunta, 1.0 if quiere_ap and rec < 0 and golpe < 0 and sprint < 0.4 and _guarda < 0 and sacar < 0.2 else 0.0, dt / (0.19 if not _d.has("mira") else 0.27)); sprint = move_toward(sprint, 1.0 if corre and rec < 0 and golpe < 0 and _guarda < 0 else 0.0, dt / 0.26); calor = maxf(0, calor - dt * 0.8); bomba += dt
+	apunta = move_toward(apunta, 1.0 if quiere_ap and rec < 0 and golpe < 0 and sprint < 0.4 and _guarda < 0 and sacar < 0.2 else 0.0, dt / (0.19 if not _d.has("mira") else 0.27)); sprint = move_toward(sprint, 1.0 if corre and rec < 0 and golpe < 0 and _guarda < 0 else 0.0, dt / 0.26); calor = maxf(0, calor - dt * 0.8); bomba += dt; _tt = t
+	if an > 0.25 or quiere_ap or giro.length() > 0.02 or rec >= 0 or golpe >= 0 or _guarda >= 0 or sacar > 0 or _cad > -0.5 or agach > 0.05: _ocio = maxf(0.0, _ocio - dt * 9.0) if _ocio > 9.0 and _ocio < 12.4 else 0.0
+	else: _ocio += dt; if _ocio > 26.0: _ocio = 0.0
 	if _guarda >= 0:
 		_guarda += dt; if _guarda >= 0.20: _guarda = -1.0; cual = _sig; _monta()
 	else: sacar = maxf(0, sacar - dt)
@@ -150,6 +183,8 @@ func anima(dt: float, giro: Vector2, fase: float, an: float, vl: Vector3, t: flo
 	# paso: un ocho tumbado, el arma va un pelín por detrás del cuerpo
 	var f = fase - 0.35; var am = an * libre * Ajustes.v.balanceo; var mx = lerpf(0.0052, 0.0170, S); var my = lerpf(0.0034, 0.0085, S)
 	pos += Vector3(sin(f) * mx, -cos(f * 2.0) * my, 0) * am; rot += Vector3(cos(f * 2.0 - 0.5) * lerpf(0.0035, 0.011, S), sin(f) * lerpf(0.0045, 0.020, S), sin(f - 0.4) * lerpf(0.0070, 0.022, S)) * am
+	pos += Vector3(0.010, -0.013, 0.006) * sin(A * PI); rot += Vector3(-0.03, 0.05, -0.11) * sin(A * PI)   # al apuntar sube en arco, no en línea recta
+	if _ocio > 9.0 and _ocio < 12.3: var q = _cur(K_MIRA, _ocio - 9.0); pos += q[0]; rot += q[1]
 	# respiración
 	pos += Vector3(sin(t * 0.75) * 0.0010, sin(t * 1.5) * 0.0018, 0) * libre + Vector3(sin(t * 0.7), sin(t * 1.45), 0) * 0.00022 * A; rot += Vector3(sin(t * 1.5 - 0.6) * 0.0035, sin(t * 0.75) * 0.0025, 0) * libre
 	pos += Vector3(-ba.x * 0.34, ba.y * 0.28, 0) * libre + ine * libre + r_pos * 0.030; rot += Vector3(ba.y * 0.8, -ba.x * 1.0, ba.x * 1.1) * (1.0 - A * 0.75) + Vector3(ine.y * 1.6, 0, ine.x * 2.6) * libre + r_rot * Vector3(0.030, 0.022, 0.030)
@@ -158,7 +193,7 @@ func anima(dt: float, giro: Vector2, fase: float, an: float, vl: Vector3, t: flo
 	pos.y -= 0.012 * agach * (1 - A); rot.z += 0.10 * agach * (1 - A)
 	var e = _s(0, 0.42, sacar) if _guarda < 0 else _s(0, 0.20, _guarda); pos += Vector3(0.02, -0.24, 0.05) * e; rot += Vector3(-0.9, 0.35, 0.3) * e
 	# ---- recarga
-	var bi = 0.0; var baja = Vector3.ZERO; var suelta = false; var reten = 0.0; var cor = 0.0; var ver_c = not _d.has("cartucho")
+	var bi = 0.0; var baja = Vector3.ZERO; var suelta = false; var reten = 0.0; var rz = 0.0; var cor = 0.0; var ver_c = not _d.has("cartucho"); var palma = 0.0; var puesto = false
 	if rec >= 0 and _d.has("cartucho"):   # cartucho a cartucho
 		rec += dt; var c = rec - 0.30; var k = _s(0.0, 0.30, rec); var tc: float = _d.t
 		if c >= tc:
@@ -167,38 +202,59 @@ func anima(dt: float, giro: Vector2, fase: float, an: float, vl: Vector3, t: flo
 			pos += Vector3(-0.030, 0.085, -0.010) * k; rot += Vector3(0.24, 0.12, -0.70) * k; bi = _s(0.0, 0.26, rec); var c2 = maxf(0.0, c) / tc; var lejos = 1.0 - _s(0.30, 0.62, c2) if c2 < 0.72 else _s(0.72, 1.0, c2); baja = Vector3(-0.05, -0.20, 0.10) * lejos; ver_c = c2 > 0.1 and c2 < 0.70
 			if _una("mete", c2, 0.62, "cartucho", -5, 1.0): cargador += 1; reserva -= 1; v_pos += Vector3(0, 0.55, 0); v_rot += Vector3(1.0, 0, 0.6); recargada.emit()
 	elif rec >= 0:
-		rec += dt; var es: float = _d.t / 2.05; var u = rec / es; var fin = 2.45 if rec_vacio else 2.05; var k = _s(0.0, 0.30, u) * (1 - _s(fin - 0.42, fin, u)); var pi = nombre() == "pistola"
-		if pi: pos += Vector3(-0.030, 0.050, 0.03) * k; rot += Vector3(0.42, 0.28, -0.42) * k
-		else: pos += Vector3(-0.035, 0.105, -0.020) * k; rot += Vector3(0.34, 0.10, -0.62) * k
-		bi = _s(0.04, 0.34, u) * (1 - _s(fin - 0.62, fin - 0.14, u)); var fu = _s(0.40, 0.66, u) * (1 - _s(0.92, 1.24, u)); baja = (Vector3(-0.01, -0.34, 0.10) if pi else Vector3(-0.05, -0.42, 0.13)) * fu; suelta = fu > 0.985
-		if _una("saca", u, 0.36, "load1", -11, 1.05): v_pos += Vector3(0, -0.35, 0.1); v_rot.x -= 0.8
+		rec += dt; var es: float = _d.t / 2.05; var u = rec / es; var fin = 2.45 if rec_vacio else 2.05; var pi = nombre() == "pistola"; var kk = _cur(K_VACIO if rec_vacio else K_REC, u); var k = _s(0.0, 0.30, u) * (1 - _s(fin - 0.42, fin, u))
+		pos += (kk[0] as Vector3) * (Vector3(0.9, 0.85, 1.0) if pi else Vector3.ONE); rot += (kk[1] as Vector3) * (Vector3(1.15, 1.0, 0.72) if pi else Vector3.ONE); if pi: pos.z += 0.03 * k; rot.y += 0.16 * k
+		bi = _s(0.04, 0.34, u) * (1 - _s(fin - 0.62, fin - 0.14, u)); var fu = (_s(0.08, 0.40, u) if rec_vacio else _s(0.40, 0.66, u)) * (1 - _s(0.90, 1.23, u)); baja = (Vector3(-0.01, -0.34, 0.10) if pi else Vector3(-0.05, -0.42, 0.13)) * fu; suelta = fu > 0.985; palma = -0.040 * _pico(1.25, 1.34, 1.42, u)
+		if rec_vacio and u < 0.55:   # el vacío cae solo mientras la mano va a por otro
+			puesto = u < 0.29; suelta = not puesto
+			if u >= 0.29 and not _hechos.has("cae") and _caen.has(nombre()): _hechos.cae = true; var cv = _caen[nombre()]; _viejo = { "m": cv, "T": transform * _mod[nombre()].nodo.transform * Transform3D(Basis(), Vector3.ZERO), "v": Vector3(0.16, -0.55, 0.05), "w": Vector3(1.5, 0.6, 3.2), "t": 0.0 }; cv.visible = true; Sonido.toca("load1", -13, 1.25)
+		if _una("palma", u, 1.42, "load2", -19, 1.5): v_pos += Vector3(0, 0.45, 0); v_rot += Vector3(0.8, 0, 0.4)
+		if not rec_vacio and _una("saca", u, 0.36, "load1", -11, 1.05): v_pos += Vector3(0, -0.35, 0.1); v_rot.x -= 0.8
 		if _una("mete", u, 1.21, "load2", -10, 1.0): v_pos += Vector3(0, 0.75, 0); v_rot += Vector3(1.6, 0, 0.8)
 		if rec_vacio:
 			reten = _pico(1.36, 1.62, 1.95, u); _cer = _d.cer if u < 1.64 else _cer
 			if _una("cierra", u, 1.64, "load1", -11, 1.4): v_pos += Vector3(0.2, 0, -0.9); v_rot += Vector3(-0.8, 0, -1.0)
 		if u >= fin - 0.30 and not _hechos.has("ya"): _hechos.ya = true; var q = mini(_d.tam - cargador, reserva); cargador += q; reserva -= q; recargada.emit()
 		if u >= fin: rec = -1
+	if _estreno >= 0 and _guarda < 0 and rec < 0 and sacar < 0.16:   # la monta al estrenarla
+		_estreno += dt; var u = _estreno
+		if _d.has("cartucho"):
+			if _una("estr", u, 0.10, "", 0): bomba = 0.16; _seca = true
+		else:
+			var k = _s(0.0, 0.24, u) * (1 - _s(0.52, 0.82, u)); pos += Vector3(-0.026, 0.062, 0.004) * k; rot += Vector3(0.20, 0.17, -0.30) * k; bi = _s(0.0, 0.22, u) * (1 - _s(0.56, 0.82, u)); reten = _s(0.02, 0.24, u) * (1 - _s(0.44, 0.66, u)); var ti = _pico(0.24, 0.40, 0.47, u); _cer = maxf(_cer, _d.cer * ti); rz = 0.045 * ti
+			if _una("est1", u, 0.30, "load1", -12, 1.15): v_pos.z += 0.5
+			if _una("est2", u, 0.44, "load1", -11, 1.45): v_pos += Vector3(0.15, 0, -0.9); v_rot += Vector3(-0.9, 0, -0.9)
+		if u > 0.85: _estreno = -1.0
 	if _d.has("cartucho"):   # corredera
 		if bomba < 0.62:
 			cor = _pico(0.20, 0.34, 0.52, bomba) * 0.082; _cer = cor * 0.75; pos += Vector3(0, -0.006, 0.012) * (cor / 0.082); rot += Vector3(-0.05, 0.03, 0.05) * (cor / 0.082) * (1 - A * 0.6)
-			if _una("b1", bomba, 0.22, "bomba1", -5): v_pos.z += 0.5; if j.juego: j.juego.vaina()
-			if _una("b2", bomba, 0.40, "bomba2", -5): v_pos.z -= 0.7
+			if _una("b1", bomba, 0.22, "bomba1", -5): v_pos.z += 0.9; v_rot += Vector3(0.6, 0, -0.9); if j.juego and not _seca: j.juego.vaina()
+			if bomba > 0.4: _seca = false
+			if _una("b2", bomba, 0.40, "bomba2", -5): v_pos.z -= 1.1; v_rot += Vector3(-0.7, 0, 0.8)
 		malla.tirador.position = Vector3(0, 0, cor)
 	# ---- culatazo
 	if golpe >= 0:
-		golpe += dt; var g1 = _pico(0.0, 0.13, 0.52, golpe); var g0 = _pico(0, 0.05, 0.13, golpe); pos += Vector3(-0.09, 0.05, -0.20) * g1 + Vector3(0.03, 0, 0.07) * g0; rot += Vector3(0.22, 1.05, 0.75) * g1; if golpe > 0.52: golpe = -1
+		golpe += dt; var q = _cur(K_GOLPE if _lado > 0 else K_GOLPE2, golpe); pos += q[0]; rot += q[1]; if golpe > 0.60: golpe = -1
+	# la cabeza acompaña un poco a las manos
+	var cr = Vector3.ZERO
+	if rec >= 0 and not _d.has("cartucho"): cr = Vector3(-0.020, 0.016, 0.020) * _s(0.1, 0.5, rec) * (1 - _s(_d.t - 0.5, _d.t, rec))
+	if golpe >= 0: cr += Vector3(-0.02, 0.05 * _lado, -0.045 * _lado) * _pico(0.02, 0.15, 0.5, golpe)
+	cam_rot = cam_rot.lerp(cr + Vector3(r_rot.x * -0.0022, r_rot.y * 0.0015, r_rot.z * 0.0045) * (1 - 0.6 * A), 1 - exp(-dt * 18))
 	transform = Transform3D(Basis.from_euler(rot), pos)
 	var fv = lerpf(58.0, 44.0, A); for m in _mats: m.fov_override = fv
 	if malla.has("lente"): malla.lente.material_override.set_shader_parameter("fov", fv)
 	fogo.material_override.set_shader_parameter("fov", fv); fogo.material_override.set_shader_parameter("tam", _d.fg)
-	malla.cerrojo.position = Vector3(0, 0, _cer); malla.gatillo.rotation.x = 0.25 * float(_cad > 0 and _cad > _cad_r - 0.12); malla.cargador.position = baja; malla.cargador.rotation = Vector3(0.5, 0, 0.2) * (baja.length() / 0.44); malla.cargador.visible = ver_c and not suelta
+	malla.cerrojo.position = Vector3(0, 0, _cer); malla.gatillo.rotation.x = 0.25 * float(_cad > 0 and _cad > _cad_r - 0.12); malla.cargador.position = baja if not puesto else Vector3.ZERO; malla.cargador.rotation = Vector3(0.5, 0, 0.2) * (baja.length() / 0.44) if not puesto else Vector3.ZERO; malla.cargador.visible = ver_c and not suelta
 	_fg = maxf(0, _fg - dt / 0.045); fogo.visible = _fg > 0.25; luz.light_energy = 5.5 * minf(_fg, 1.0) * _d.fg
 	visible = not (_d.has("mira") and A > 0.93)
+	if not _viejo.is_empty():
+		var c = _viejo; c.t += dt; c.v.y -= 7.5 * dt; c.T = Transform3D(Basis.from_euler(c.w * dt) * c.T.basis, c.T.origin + c.v * dt); c.m.transform = transform.affine_inverse() * c.T
+		if c.t > 0.55: c.m.visible = false; _viejo = {}; Sonido.toca("load1", -21, 0.62)
 	# ---- brazos
 	var inv = transform.affine_inverse(); var D: Dictionary = ag.derecha; var I: Dictionary = ag.izquierda; var C: Dictionary = ag.cargador
 	_brazo(br[0], _t3(D.mano), D.dedos, D.dedos, 0.0, D.ejes, inv * Vector3(0.20, -0.27, 0.13), inv.basis * Vector3(0.75, -1, 0.15), false)
-	var ma = _t3(I.mano); ma.origin.z += cor; var mb = _t3(C.mano); mb.origin += baja; mb = Transform3D(Basis.from_euler(Vector3(0.5, 0, 0.2) * (baja.length() / 0.44)) * mb.basis, mb.origin)
-	if reten > 0: mb = mb.interpolate_with(Transform3D(mb.basis.rotated(Vector3.RIGHT, 0.5), Vector3(-0.075, -0.062, 0.02)), reten)
+	var ma = _t3(I.mano); ma.origin.z += cor; var mb = _t3(C.mano); mb.origin += baja + Vector3(0, palma, 0); mb = Transform3D(Basis.from_euler(Vector3(0.5, 0, 0.2) * (baja.length() / 0.44)) * mb.basis, mb.origin)
+	if reten > 0: mb = mb.interpolate_with(Transform3D(mb.basis.rotated(Vector3.RIGHT, 0.5), Vector3(-0.075, -0.062, 0.02 + rz)), reten)
 	var mk = ma.interpolate_with(mb, bi); mk.origin += Vector3(-0.05, -0.035, 0) * sin(bi * PI); _brazo(br[1], mk, I.dedos, C.dedos, bi, I.ejes, inv * Vector3(-0.19, -0.29, 0.06), inv.basis * Vector3(-0.8, -1, 0.1), true, reten + 0.55 * sin(bi * PI))
 
 func _t3(a) -> Transform3D: return Transform3D(Basis(Vector3(a[0][0], a[1][0], a[2][0]), Vector3(a[0][1], a[1][1], a[2][1]), Vector3(a[0][2], a[1][2], a[2][2])), Vector3(a[0][3], a[1][3], a[2][3]))
@@ -214,7 +270,11 @@ func _brazo(b: Dictionary, m: Transform3D, da: Dictionary, dc: Dictionary, k: fl
 	for f in da:
 		for i in 3:
 			var n = f + str(i + 1); var q = lerpf(da[f][i], dc[f][i], k) * (1.0 - 0.55 * clampf(abre, 0, 1)); var ej = Vector3(ejes[n][0], ejes[n][1], ejes[n][2]); var R: Basis = L[n].basis; var ix = b.ix[n]
-			if f == "indice" and not _izq and _cad > _cad_r - 0.12 and _cad > 0: q += [0, 7, 5][i]
+			if f == "indice" and not _izq:
+				if _cad > _cad_r - 0.12 and _cad > 0: q += [0, 7, 5][i]
+				q *= 1.0 - 0.55 * maxf(sprint, clampf(rec * 5.0, 0, 1) if rec >= 0 else 0.0)      # el dedo fuera del gatillo al correr y al recargar
+			elif f != "pulgar":   # las manos nunca están del todo quietas
+				var h_ = float(["indice", "corazon", "medio", "anular", "menique"].find(f)); q += sin(_tt * 1.3 + h_ * 0.8 + (2.0 if _izq else 0.0)) * 1.3 - (9.0 * maxf(0.0, sin(_ocio * 9.0 - h_ * 0.9)) if _izq and _ocio > 5.0 and _ocio < 6.6 else 0.0)
 			s.set_bone_pose_rotation(ix, (s.get_bone_rest(ix).basis * (R.inverse() * (Basis(Vector3.UP, _giro_pul) if f == "pulgar" and i == 0 else Basis()) * Basis(ej, deg_to_rad(-q)) * R)).get_rotation_quaternion())
 func _g(s: Skeleton3D, b: Dictionary, n: String, t: Transform3D) -> void:
 	var i: int = b.ix[n]; var p = s.get_bone_parent(i); var l = t if p < 0 else s.get_bone_global_pose(p).affine_inverse() * t; s.set_bone_pose_position(i, l.origin); s.set_bone_pose_rotation(i, l.basis.get_rotation_quaternion())

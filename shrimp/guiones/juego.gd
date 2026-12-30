@@ -20,6 +20,7 @@ var dados := 0
 var apuntado_a: Infectado = null
 var usa_cerca := false
 var tope := 20
+var _bruto := 0           # última oleada en la que salió uno
 var cam_menu: Camera3D
 var _t := 0.0
 var _t_fin := 0.0
@@ -46,7 +47,7 @@ func _mapa(n: String) -> void:
 	if mapa and mapa.cual == n: return
 	if mapa: remove_child(mapa); mapa.free()
 	mapa = Mapa.new(); mapa.cual = n; add_child(mapa); move_child(mapa, 0); Sonido.mapa = mapa; mapa.cantidad([0.45, 0.8, 1.0][Ajustes.v.calidad]); (mapa.get_meta("amb") as Environment).glow_enabled = Ajustes.v.calidad > 0
-func _ajustes() -> void: mapa.cantidad([0.45, 0.8, 1.0][Ajustes.v.calidad]); (mapa.get_meta("amb") as Environment).glow_enabled = Ajustes.v.calidad > 0; tope = [14, 20, 24][Ajustes.v.calidad]
+func _ajustes() -> void: mapa.cantidad([0.45, 0.8, 1.0][Ajustes.v.calidad]); (mapa.get_meta("amb") as Environment).glow_enabled = Ajustes.v.calidad > 0; tope = ([14, 20, 24] if not Ajustes.tactil else [10, 14, 18])[Ajustes.v.calidad]
 ## Un infectado de cada tipo y cada efecto se dibujan una vez antes de empezar, para que no haya tirones la primera vez
 func _precalienta() -> void:
 	for t in Infectado.MODELOS: load(Infectado.MODELOS[t])
@@ -54,7 +55,7 @@ func _precalienta() -> void:
 
 func empieza() -> void:
 	limpia(); _mapa_nuevo(); jugador = Jugador.new(); jugador.juego = self; add_child(jugador); var ini = mapa.D.inicio; jugador.global_position = Vector3(ini[0], 0.05, ini[1]); jugador._seguro = jugador.global_position; jugador.giro = Vector2(0, deg_to_rad(ini[2])); jugador.reset_physics_interpolation(); jugador.muerto.connect(_muerto); jugador.herido.connect(ui.herido)
-	oleada = 0; puntos = 500; mision = 0; _t_mision = 0; bajas = 0; cabezas = 0; tiros = 0; dados = 0; _espera = 3.0; quedan = 0; est = JUEGA; ha_salido = false; _raton(true); ui.partida(); _objetivo()
+	oleada = 0; _bruto = 0; puntos = 500; mision = 0; _t_mision = 0; bajas = 0; cabezas = 0; tiros = 0; dados = 0; _espera = 3.0; quedan = 0; est = JUEGA; ha_salido = false; _raton(true); ui.partida(); _objetivo()
 var _sucio := false        # el mapa ya se ha jugado: puertas abiertas
 func _mapa_nuevo() -> void:
 	if elegido != mapa.cual: _mapa(elegido)
@@ -67,8 +68,10 @@ func menu() -> void: get_tree().paused = false; limpia(); est = MENU; cam_menu.c
 func pausa(si: bool) -> void:
 	if si and est == JUEGA: est = PAUSA; get_tree().paused = true; _raton(false); ui.pausa()
 	elif not si and est == PAUSA: est = JUEGA; get_tree().paused = false; _raton(true); ui.sigue()
-func _raton(si: bool) -> void: if not Ajustes.pruebas: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if si else Input.MOUSE_MODE_VISIBLE
-func _notification(q: int) -> void: if q == NOTIFICATION_APPLICATION_FOCUS_OUT and est == JUEGA and not Ajustes.pruebas: pausa(true)
+func _raton(si: bool) -> void:
+	if Ajustes.tactil: Input.emulate_mouse_from_touch = not si; return
+	if not Ajustes.pruebas: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if si else Input.MOUSE_MODE_VISIBLE
+func _notification(q: int) -> void: if q in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and est == JUEGA and not Ajustes.pruebas: pausa(true)
 func _muerto() -> void: est = FIN; _t_fin = 0; Sonido.toca("s_game_over", -6, 1, 0); if puntos > Ajustes.v.record: Ajustes.v.record = puntos; Ajustes.guarda()
 
 func _process(dt: float) -> void:
@@ -82,7 +85,7 @@ func _process(dt: float) -> void:
 	_oleadas(dt)
 	if est != JUEGA: return
 	var c = jugador.cam; var o = c.global_position; var d = -c.global_basis.z; apuntado_a = null
-	if Ajustes.mando or Engine.get_process_frames() % 3 == 0:
+	if Ajustes.mando or Ajustes.tactil or Engine.get_process_frames() % 3 == 0:
 		for z in vivos: if z.est != Infectado.MUERE and not z.rayo(o, d, 0.10).is_empty(): apuntado_a = z; break
 	_usa(); if mapa.D.has("generador"): _va_mision(dt)
 
@@ -164,8 +167,9 @@ func saca_uno(tipo := "") -> bool:
 		if B[2] and d < 13 and jugador.cam.is_position_in_frustum(b + Vector3(0, 1, 0)) and not tapado(jugador.cam.global_position, b + Vector3(0, 1.4, 0)): libre = false   # los que entran andando, que no aparezcan a la vista
 		if libre: L.append([d + randf() * 16, b, B[2]])
 	if L.is_empty(): return false
-	L.sort_custom(func(x, y): return x[0] < y[0]); if tipo == "": tipo = "corredor" if oleada >= 3 and randf() < minf(0.3, (oleada - 2) * 0.07) else ["pescador", "marinero"].pick_random()
-	var z = Infectado.new(); z.juego = self; z.tipo = tipo; z.vida = (70 + oleada * 28) * (0.8 if tipo == "corredor" else 1.0); var p: Vector3 = L[0][1]; var q = jugador.global_position - p; z.rumbo = atan2(q.x, q.z) + randf_range(-0.5, 0.5); z.position = p; z.de_pie = L[0][2]; add_child(z); vivos.append(z); return true
+	L.sort_custom(func(x, y): return x[0] < y[0]); if tipo == "": tipo = "corredor" if oleada >= 3 and randf() < minf(0.3, (oleada - 2) * 0.07) else ["pescador", "marinero"].pick_random() if mapa.cual != "prision" else ["recluso", "recluso", "marinero", "pescador"].pick_random()
+	if oleada >= 5 and _bruto != oleada and tipo != "corredor": _bruto = oleada; tipo = "bruto"
+	var z = Infectado.new(); z.juego = self; z.tipo = tipo; z.vida = (70 + oleada * 28) * { "corredor": 0.8, "bruto": 7.0 }.get(tipo, 1.0); var p: Vector3 = L[0][1]; var q = jugador.global_position - p; z.rumbo = atan2(q.x, q.z) + randf_range(-0.5, 0.5); z.position = p; z.de_pie = L[0][2]; add_child(z); vivos.append(z); return true
 func quita(z: Infectado) -> void: vivos.erase(z); z.queue_free()
 func tapado(a: Vector3, b: Vector3) -> bool: var q = PhysicsRayQueryParameters3D.create(a, b, 1); return not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
@@ -180,8 +184,10 @@ func disparo() -> void:
 		g.sort_custom(func(x, y): return x[0] < y[0]); var n = 0; var dan = float(D.dano)
 		for e in g:   # atraviesa con menos fuerza cada vez
 			var m = [3.2, 1.0, 0.75, 0.7][e[2].zona] if npe == 1 else [1.7, 1.0, 0.8, 0.7][e[2].zona] * clampf(1.25 - e[0] / 26.0, 0.25, 1.0); var x = dan * m * randf_range(0.92, 1.08)
-			if suma.has(e[1]): suma[e[1]][0] += x; if e[2].zona == 0: suma[e[1]][1] = e[2]
-			else: suma[e[1]] = [x, e[2], d]
+			if not suma.has(e[1]): suma[e[1]] = [x, e[2], d]
+			else:
+				suma[e[1]][0] += x
+				if e[2].zona == 0: suma[e[1]][1] = e[2]
 			n += 1; dan *= 0.6; if n >= D.pasa: break
 		if n < D.pasa and not w.is_empty(): fx.impacto(w.position, w.normal, w.position.y > 0.05); if k == 0 and randf() < 0.4: Sonido.en(["rebote", "rebote1", "rebote2"].pick_random(), w.position, -10, 1.0, 0.15)
 		if randf() < (0.45 if npe == 1 else 0.2): fx.traza(jugador.arma.punta(), o + d * minf(fin, 90))

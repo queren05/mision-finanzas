@@ -47,6 +47,8 @@ jobs:
           grep -q "RESULTADO" prueba.log && ! grep -q "SCRIPT ERROR" prueba.log
           timeout 300 build/linux/ShrimpZombies.x86_64 --headless --fixed-fps 60 -- bot 2 3 prision 2>&1 | tee prueba2.log | tail -5
           grep -q "RESULTADO" prueba2.log && ! grep -q "SCRIPT ERROR" prueba2.log
+          timeout 200 build/linux/ShrimpZombies.x86_64 --headless --fixed-fps 30 -- tactil /tmp 2>&1 | tee prueba4.log | grep -E "RESULTADO"
+          grep -q "fallos 0" prueba4.log && ! grep -q "SCRIPT ERROR" prueba4.log
           timeout 600 build/linux/ShrimpZombies.x86_64 --headless --fixed-fps 60 -- mision 1 2>&1 | tee prueba3.log | grep -E "PASO|RESULTADO"
           grep -q "salido true" prueba3.log && ! grep -q "SCRIPT ERROR" prueba3.log
           (cd build/windows && zip -q -9 "$GITHUB_WORKSPACE/out/shrimp-windows.zip" ShrimpZombies.exe)
@@ -58,3 +60,55 @@ jobs:
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "Shrimp Zombies (nuevo)" --notes "Primer trozo del juego hecho de nuevo"
           gh release upload "$TAG" out/shrimp-windows.zip out/shrimp-linux.zip --clobber
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ~/godot-dl
+          key: godot-mac-${{ env.GODOT }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-dl && cd ~/godot-dl
+          curl -sL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT}-stable/Godot_v${GODOT}-stable_macos.universal.zip"
+          curl -sL -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT}-stable/Godot_v${GODOT}-stable_export_templates.tpz"
+      - name: Instalar
+        run: |
+          cd ~/godot-dl && unzip -qo godot.zip
+          T="$HOME/Library/Application Support/Godot/export_templates/${GODOT}.stable"
+          mkdir -p "$T" && unzip -qo tpl.tpz -d "$RUNNER_TEMP/tpl" && cp -R "$RUNNER_TEMP/tpl/templates/"* "$T/"
+          echo "GODOT_BIN=$HOME/godot-dl/Godot.app/Contents/MacOS/Godot" >> $GITHUB_ENV
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] || X=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"; xcodebuild -version
+      - name: Exportar el proyecto de Xcode
+        working-directory: shrimp
+        run: |
+          "$GODOT_BIN" --headless --import --path . || true
+          mkdir -p build/ios
+          "$GODOT_BIN" --headless --path . --export-release "iOS" build/ios/ShrimpZombies.ipa
+          ls -la build/ios
+      - name: Compilar sin firma
+        working-directory: shrimp/build/ios
+        run: |
+          set -o pipefail
+          PRJ=$(ls -d *.xcodeproj | head -1); SCHEME="${PRJ%.xcodeproj}"; PL="$SCHEME/$SCHEME-Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PL" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Shrimp Zombies" "$PL" || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Shrimp Zombies" "$PL"
+          xcodebuild -project "$PRJ" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            MARKETING_VERSION=3.0.${{ github.run_number }} CURRENT_PROJECT_VERSION=${{ github.run_number }} build | tail -30
+          APPDIR=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name '*.app' -type d | head -1)
+          test -d "$APPDIR" && test -f "$APPDIR/Info.plist" && test -x "$APPDIR/$SCHEME"
+          test "$(find "$APPDIR" -name '*.pck' -size +50M | wc -l)" -ge 1   # el juego entero va dentro
+          mkdir -p "$RUNNER_TEMP/pkg/Payload" "$GITHUB_WORKSPACE/out"; cp -R "$APPDIR" "$RUNNER_TEMP/pkg/Payload/"
+          (cd "$RUNNER_TEMP/pkg" && zip -qry "$GITHUB_WORKSPACE/out/shrimp-iphone.ipa" Payload); ls -la "$GITHUB_WORKSPACE/out"
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "Shrimp Zombies (nuevo)" --notes "Shrimp Zombies hecho de nuevo"
+          gh release upload "$TAG" out/shrimp-iphone.ipa --clobber

@@ -14,7 +14,7 @@ func _initialize() -> void:
 		var Q = []
 		for b in sk.get_bone_count():
 			var k = String(sk.get_bone_name(b)).replace("mixamorig_", "").replace("mixamorig:", "").replace("mixamorig", "")
-			if not ix.has(k): if nom == "quieto_1": print("sin datos ", sk.get_bone_name(b)); Q.append(-1); continue
+			if not ix.has(k): Q.append(-1); continue
 			Q.append(ix[k])
 		var tr = []; var hp = -1
 		for b in sk.get_bone_count():

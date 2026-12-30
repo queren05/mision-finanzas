@@ -18,9 +18,13 @@ var mira: Control
 var dano: ColorRect
 var gotas: ColorRect
 var _vol: Callable
+var tac: Control             # mandos de pantalla
+var _uso_t := ""; var _uso_si := false
+var M := false              # interfaz de móvil: grande y con cuerpo
+var _mg := 0.0
 
 func _ready() -> void:
-	process_mode = PROCESS_MODE_ALWAYS; layer = 5; var o = load("res://assets/fuentes/Oswald.ttf")
+	process_mode = PROCESS_MODE_ALWAYS; layer = 5; M = Ajustes.tactil; var o = load("res://assets/fuentes/Oswald.ttf")
 	f_l = _f(o, 300, 0); f_n = _f(o, 400, 1); f_f = _f(o, 600, 1)
 	raiz = Control.new(); raiz.set_anchors_preset(Control.PRESET_FULL_RECT); raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(raiz)
 	gotas = _capa("shader_type canvas_item;\nuniform sampler2D pant : hint_screen_texture, filter_linear;\nuniform float f = 0.0;\nfloat h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 45758.5); }\nvoid fragment(){ vec2 a = vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.0); vec2 o = vec2(0.0); for (int k = 0; k < 2; k++) { vec2 p = SCREEN_UV * a * (k == 0 ? 7.0 : 12.0) + float(k) * 3.7; vec2 c = floor(p); float r = h(c); float t = TIME * 0.18 + r * 9.0; float e = floor(t); float v = fract(t); float hay = step(0.90, h(c + e * 1.7)); vec2 q = fract(p) - vec2(0.3 + 0.4 * h(c + e), 0.35 + 0.4 * h(c + e + 5.0) + v * v * 0.25); float d = length(q * vec2(1.0, 0.8)); float ra = 0.085 + 0.05 * r; o += q * smoothstep(ra, ra * 0.4, d) * hay * (1.0 - v) * 0.9; } vec2 u = SCREEN_UV + o * f / a * 0.35; COLOR = vec4(textureLod(pant, u, 0.0).rgb * (1.0 + clamp(-o.y * 1.6, 0.0, 0.12) * f), step(0.0004, length(o) * f)); }")
@@ -31,6 +35,9 @@ func _ready() -> void:
 	_amm = _texto(hud, "30", 58, f_n, Control.PRESET_BOTTOM_RIGHT, Rect2(-250, -122, 130, 70), HORIZONTAL_ALIGNMENT_RIGHT); _res = _texto(hud, "210", 24, f_l, Control.PRESET_BOTTOM_RIGHT, Rect2(-110, -88, 60, 32), HORIZONTAL_ALIGNMENT_LEFT)
 	_pts = _texto(hud, "0", 30, f_n, Control.PRESET_BOTTOM_LEFT, Rect2(64, -96, 300, 40), HORIZONTAL_ALIGNMENT_LEFT); _ole = _texto(hud, "", 40, f_l, Control.PRESET_CENTER_TOP, Rect2(-300, 150, 600, 60), HORIZONTAL_ALIGNMENT_CENTER); _uso = _texto(hud, "", 24, f_n, Control.PRESET_CENTER, Rect2(-300, 130, 600, 34), HORIZONTAL_ALIGNMENT_CENTER)
 	_nom = _texto(hud, "", 24, f_l, Control.PRESET_BOTTOM_RIGHT, Rect2(-460, -160, 410, 34), HORIZONTAL_ALIGNMENT_RIGHT); _obj = _texto(hud, "", 25, f_n, Control.PRESET_TOP_LEFT, Rect2(64, 54, 900, 36), HORIZONTAL_ALIGNMENT_LEFT)
+	if M:
+		tac = load("res://guiones/tactil.gd").new(); tac.juego = juego; tac.ui = self; tac.f_n = f_n; tac.f_f = f_f; tac.f_l = f_l; hud.add_child(tac); _mg = tac._in.x
+		if _obj: _obj.offset_left = _mg + 24; _obj.offset_top = 176; _obj.offset_bottom = 216
 	velo = ColorRect.new(); velo.color = Color(0, 0, 0, 1); velo.set_anchors_preset(Control.PRESET_FULL_RECT); velo.mouse_filter = Control.MOUSE_FILTER_IGNORE; raiz.add_child(velo)
 	Ajustes.dispositivo.connect(func(m): if hoja and m and get_viewport().gui_get_focus_owner() == null: _primero(hoja)); menu()
 
@@ -43,31 +50,43 @@ func _texto(p: Control, s: String, t: int, f: Font, an: int, r: Rect2, al: int) 
 func _limpia() -> void: if hoja: hoja.queue_free(); hoja = null
 func _hoja(oscuro: float) -> VBoxContainer:
 	_limpia(); hoja = Control.new(); hoja.set_anchors_preset(Control.PRESET_FULL_RECT); raiz.add_child(hoja); var g = GradientTexture2D.new(); var c = Gradient.new(); c.set_color(0, Color(0.008, 0.012, 0.018, minf(1, oscuro + 0.45))); c.set_color(1, Color(0.008, 0.012, 0.018, oscuro)); c.set_offset(1, 0.62); g.gradient = c; g.fill_to = Vector2(1, 0); var t = TextureRect.new(); t.texture = g; t.stretch_mode = TextureRect.STRETCH_SCALE; t.set_anchors_preset(Control.PRESET_FULL_RECT); t.mouse_filter = Control.MOUSE_FILTER_IGNORE; hoja.add_child(t)
-	var v = VBoxContainer.new(); v.add_theme_constant_override("separation", 6); hoja.add_child(v); v.set_anchors_preset(Control.PRESET_LEFT_WIDE); v.offset_left = 132; v.offset_right = 900; v.offset_top = 90; v.offset_bottom = -96; v.alignment = BoxContainer.ALIGNMENT_END; return v
+	var v = VBoxContainer.new(); v.add_theme_constant_override("separation", 6); hoja.add_child(v); v.set_anchors_preset(Control.PRESET_LEFT_WIDE); v.offset_left = 132 if not M else _mg + 90; v.offset_right = 900 if not M else 1500; v.offset_top = 90 if not M else 30; v.offset_bottom = -96 if not M else -44; if M: v.add_theme_constant_override("separation", 10)
+	v.alignment = BoxContainer.ALIGNMENT_END; return v
 func _primero(n: Node) -> void:
 	for c in n.find_children("*", "Control", true, false): if c.focus_mode == Control.FOCUS_ALL and c.is_visible_in_tree(): c.grab_focus.call_deferred(); return
 func _boton(p: Control, s: String, f: Callable, t := 38) -> Button:
 	var b = Button.new(); b.text = s; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.focus_mode = Control.FOCUS_ALL; b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; b.add_theme_font_override("font", f_n); b.add_theme_font_size_override("font_size", t)
 	for k in ["normal", "hover", "pressed", "focus", "hover_pressed"]: var e = StyleBoxEmpty.new(); e.content_margin_left = 0; e.content_margin_right = 30; e.content_margin_top = 2; e.content_margin_bottom = 2; b.add_theme_stylebox_override(k, e)
-	b.add_theme_color_override("font_color", Color(TXT, 0.58)); for k in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(k, Color.WHITE)
-	var m = ColorRect.new(); m.color = ROJO; m.position = Vector2(-24, 0); m.size = Vector2(3, 0); m.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(m)
+	if M:
+		b.custom_minimum_size = Vector2(560, 108); b.add_theme_font_size_override("font_size", 46); b.add_theme_font_override("font", f_f)
+		for k in ["normal", "hover", "pressed", "focus", "hover_pressed"]: var e = StyleBoxTexture.new(); e.texture = tac._tx["placa_on" if k in ["pressed", "hover_pressed"] else "placa"]; e.set_texture_margin_all(28); e.content_margin_left = 52; e.content_margin_right = 40; b.add_theme_stylebox_override(k, e)
+	b.add_theme_color_override("font_color", Color(TXT, 0.58 if not M else 0.92)); for k in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(k, Color.WHITE)
+	var m = ColorRect.new(); m.color = ROJO; m.visible = not M; m.position = Vector2(-24, 0); m.size = Vector2(3, 0); m.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(m)
 	b.focus_entered.connect(func(): var h = b.size.y * 0.52; m.position.y = b.size.y * 0.27; create_tween().tween_property(m, "size:y", h, 0.09).from(0.0); Sonido.toca("dryfire", -26, 2.2, 0)); b.focus_exited.connect(func(): m.size.y = 0); b.mouse_entered.connect(func(): b.grab_focus()); b.pressed.connect(func(): Sonido.toca("load1", -26, 1.5, 0); f.call()); p.add_child(b); return b
 func _hueco(p: Control, h: int) -> void: var c = Control.new(); c.custom_minimum_size.y = h; p.add_child(c)
 func _titulo(p: Control, s: String, t: int, col := Color.WHITE) -> Label: var l = Label.new(); l.text = s; l.add_theme_font_override("font", f_f); l.add_theme_font_size_override("font_size", t); l.add_theme_color_override("font_color", col); p.add_child(l); return l
 
 func menu() -> void:
 	en_fin = false; hud.visible = false; dano.material.set_shader_parameter("f", 0.0); gotas.material.set_shader_parameter("f", 0.0); var v = _hoja(0.0); var t = _titulo(v, "SHRIMP ZOMBIES", 84); t.add_theme_font_override("font", f_f); var m = _titulo(v, LUGAR[juego.mapa.cual], 26, Color(TXT, 0.6)); m.add_theme_font_override("font", f_l); _hueco(v, 44)
-	_boton(v, "Jugar", mapas); _boton(v, "Ajustes", func(): ajustes(menu)); _boton(v, "Créditos", creditos); _boton(v, "Salir", func(): get_tree().quit())
+	_boton(v, "Jugar", mapas); _boton(v, "Ajustes", func(): ajustes(menu)); _boton(v, "Créditos", creditos); if not M: _boton(v, "Salir", func(): get_tree().quit())
 	if Ajustes.v.record > 0: _texto(hoja, "Récord  %d" % Ajustes.v.record, 22, f_l, Control.PRESET_BOTTOM_RIGHT, Rect2(-420, -128, 320, 34), HORIZONTAL_ALIGNMENT_RIGHT)
 	_primero(hoja)
 const LUGAR := { "muelle": "Muelle 17", "prision": "Penal del Percebe" }
 const QUE := { "muelle": "Aguanta todas las oleadas que puedas", "prision": "Entra, coge el suero y sal con vida" }
 func mapas() -> void:
 	var v = _hoja(0.0); _vol = menu; _titulo(v, "Dónde", 56); _hueco(v, 20)
+	if M: _cartas(v); _hueco(v, 14); _boton(v, "Volver", menu); return
 	for k in LUGAR:
 		if not ResourceLoader.exists("res://assets/mapa/" + k + ".glb"): continue
 		_boton(v, LUGAR[k], func(): juego.elegido = k; _jugar(), 40); var l = _titulo(v, QUE[k], 22, Color(TXT, 0.5)); l.add_theme_font_override("font", f_l); _hueco(v, 14)
 	_hueco(v, 14); _boton(v, "Volver", menu); _primero(hoja)
+## En el móvil los sitios se eligen por la foto
+func _cartas(v: Control) -> void:
+	var h = HBoxContainer.new(); h.add_theme_constant_override("separation", 34); v.add_child(h)
+	for k in LUGAR:
+		if not ResourceLoader.exists("res://assets/mapa/" + k + ".glb"): continue
+		var b = _boton(h, "", func(): juego.elegido = k; _jugar()); b.custom_minimum_size = Vector2(760, 560); var t = TextureRect.new(); t.texture = load("res://assets/ui/movil/mapa_" + k + ".jpg"); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; t.mouse_filter = Control.MOUSE_FILTER_IGNORE; t.position = Vector2(26, 26); t.size = Vector2(708, 398); t.clip_contents = true; b.add_child(t)
+		_texto(b, LUGAR[k], 46, f_f, Control.PRESET_TOP_LEFT, Rect2(40, 428, 680, 60), HORIZONTAL_ALIGNMENT_LEFT); _texto(b, QUE[k], 27, f_l, Control.PRESET_TOP_LEFT, Rect2(40, 488, 680, 40), HORIZONTAL_ALIGNMENT_LEFT).modulate.a = 0.75
 func _jugar() -> void: velo.color.a = 0; var t = create_tween(); t.tween_property(velo, "color:a", 1.0, 0.45); t.tween_callback(_carga)
 func _carga() -> void:
 	if juego.elegido != juego.mapa.cual:
@@ -93,19 +112,23 @@ func creditos() -> void:
 
 func ajustes(vuelve: Callable) -> void:
 	var v = _hoja(0.45); _vol = vuelve; _titulo(v, "Ajustes", 56); _hueco(v, 18); var A = Ajustes.v
+	if M:
+		_barra(v, "Sensibilidad al mirar", "sens_toque", 0.3, 2.5, 0.05, "%.2f"); _barra(v, "Campo de visión", "fov", 60, 100, 1, "%d°"); _barra(v, "Balanceo al andar", "balanceo", 0, 1.5, 0.1, "", 100); _barra(v, "Volumen", "volumen", 0, 1, 0.05, "", 100)
+		_elige(v, "Calidad", "calidad", [[0, "Rendimiento"], [1, "Equilibrada"], [2, "Alta"]]); _elige(v, "Imágenes por segundo", "fps", [[30, "30"], [60, "60"], [120, "120"]]); _elige(v, "Invertir vertical", "invertir", [[false, "No"], [true, "Sí"]]); _elige(v, "Ayuda al apuntar", "ayuda_toque", [[true, "Sí"], [false, "No"]]); _hueco(v, 8); _boton(v, "Volver", vuelve); return
 	_barra(v, "Sensibilidad del ratón", "sens", 0.2, 3.0, 0.05, "%.2f"); _barra(v, "Sensibilidad del mando", "sens_mando", 0.3, 2.5, 0.05, "%.2f"); _barra(v, "Campo de visión", "fov", 60, 100, 1, "%d°"); _barra(v, "Balanceo al andar", "balanceo", 0, 1.5, 0.1, "", 100); _barra(v, "Volumen", "volumen", 0, 1, 0.05, "", 100)
 	_elige(v, "Calidad", "calidad", [[0, "Rendimiento"], [1, "Equilibrada"], [2, "Alta"]]); _elige(v, "Límite de imágenes", "fps", [[0, "Sin límite"], [30, "30"], [60, "60"], [120, "120"], [144, "144"]]); _elige(v, "Sincronización vertical", "vsync", [[true, "Sí"], [false, "No"]]); _elige(v, "Pantalla completa", "completa", [[true, "Sí"], [false, "No"]]); _elige(v, "Invertir vertical", "invertir", [[false, "No"], [true, "Sí"]]); _elige(v, "Ayuda al apuntar con mando", "ayuda_mando", [[true, "Sí"], [false, "No"]])
 	_hueco(v, 26); _boton(v, "Volver", vuelve); _primero(hoja)
 func _fila(p: Control, s: String) -> Array:
-	var b = _boton(p, "", func(): pass, 25); b.custom_minimum_size = Vector2(860, 44); var l = Label.new(); l.text = s; l.add_theme_font_override("font", f_l); l.add_theme_font_size_override("font_size", 25); l.add_theme_color_override("font_color", Color(TXT, 0.75)); l.set_anchors_preset(Control.PRESET_FULL_RECT); l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(l); var r = Label.new(); r.add_theme_font_override("font", f_n); r.add_theme_font_size_override("font_size", 25); r.set_anchors_preset(Control.PRESET_FULL_RECT); r.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; r.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(r); return [b, r]
+	var b = _boton(p, "", func(): pass, 25); b.custom_minimum_size = Vector2(860, 44) if not M else Vector2(1240, 84); var T = 25 if not M else 34; var l = Label.new(); l.text = s; l.add_theme_font_override("font", f_l); l.add_theme_font_size_override("font_size", T); l.add_theme_color_override("font_color", Color(TXT, 0.75 if not M else 0.95)); l.set_anchors_preset(Control.PRESET_FULL_RECT); l.offset_left = 0 if not M else 48; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(l); var r = Label.new(); r.add_theme_font_override("font", f_n); r.add_theme_font_size_override("font_size", T); r.set_anchors_preset(Control.PRESET_FULL_RECT); r.offset_right = 0 if not M else -48; r.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; r.mouse_filter = Control.MOUSE_FILTER_IGNORE; b.add_child(r); return [b, r]
 func _barra(p: Control, s: String, k: String, a: float, z: float, paso: float, fmt: String, por := 1) -> void:
-	var f = _fila(p, s); var b: Button = f[0]; var r: Label = f[1]; r.offset_right = 0; var c = ColorRect.new(); c.color = Color(TXT, 0.22); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; c.position = Vector2(430, 21); c.size = Vector2(320, 2); b.add_child(c); var d = ColorRect.new(); d.color = Color.WHITE; d.mouse_filter = Control.MOUSE_FILTER_IGNORE; d.position = Vector2(430, 21); b.add_child(d)
-	var pinta = func(): var x = float(Ajustes.v[k]); d.size = Vector2(320 * (x - a) / (z - a), 2); r.text = (fmt % x) if fmt != "" else "%d %%" % roundi(x * por)
+	var f = _fila(p, s); var b: Button = f[0]; var r: Label = f[1]; var X = 430.0 if not M else 520.0; var AN = 320.0 if not M else 500.0; var Y = 21.0 if not M else 37.0; var AL = 2.0 if not M else 10.0; var c = ColorRect.new(); c.color = Color(TXT, 0.22); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; c.position = Vector2(X, Y); c.size = Vector2(AN, AL); b.add_child(c); var d = ColorRect.new(); d.color = Color.WHITE; d.mouse_filter = Control.MOUSE_FILTER_IGNORE; d.position = Vector2(X, Y); b.add_child(d)
+	if M: d.color = Color(1, 0.62, 0.28)
+	var pinta = func(): var x = float(Ajustes.v[k]); d.size = Vector2(AN * (x - a) / (z - a), AL); r.text = (fmt % x) if fmt != "" else "%d %%" % roundi(x * por)
 	pinta.call(); b.gui_input.connect(func(e):
 		var x = float(Ajustes.v[k]); var n = x
 		if e.is_action_pressed("ui_left", true): n = x - paso; b.accept_event()
 		elif e.is_action_pressed("ui_right", true): n = x + paso; b.accept_event()
-		elif (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT): n = a + (z - a) * clampf((e.position.x - 430) / 320.0, 0, 1)
+		elif (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT): n = a + (z - a) * clampf((e.position.x - X) / AN, 0, 1)
 		n = clampf(snappedf(n, paso), a, z); if n != x: Ajustes.pon(k, n); pinta.call())
 func _elige(p: Control, s: String, k: String, op: Array) -> void:
 	var f = _fila(p, s); var b: Button = f[0]; var r: Label = f[1]
@@ -131,7 +154,7 @@ func oleada(n: int) -> void:
 	_ole.text = "Oleada %d" % n; _t_ole = 4.0; if juego.objetivo() != "": objetivo(juego.objetivo())
 func objetivo(s: String) -> void: _obj.text = s; _t_obj = 7.0
 func usa(s: String, precio: int, si: bool) -> void:
-	_uso.visible = s != ""; if s != "": var k = Ajustes.tecla("usar"); _uso.text = "%s   %s   %d" % [k, s, precio] if precio > 0 else "%s   %s" % [k, s] if si else s; _uso.modulate.a = 1.0 if si else 0.45
+	_uso_t = s if precio <= 0 else "%s   %d" % [s, precio]; _uso_si = si; _uso.visible = s != "" and not (tac and tac.visible); if s != "": var k = Ajustes.tecla("usar"); _uso.text = "%s   %s   %d" % [k, s, precio] if precio > 0 else "%s   %s" % [k, s] if si else s; _uso.modulate.a = 1.0 if si else 0.45
 func acierto(m: bool, c: bool) -> void: _hit = 1.0; _hit_m = m; _hit_c = c; Sonido.toca("killmark" if m else "hitmark", -13 if m else -17, 1.0, 0.02)
 func herido(de: Vector3) -> void: _dir.append([de, 1.4])
 func _mira() -> void:
@@ -147,6 +170,7 @@ func _mira() -> void:
 		var l = Basis(Vector3.UP, J.giro.y).inverse() * (q[0] - J.global_position); var an = atan2(l.x, -l.z); var R = 190 * e; mira.draw_arc(c, R, an - PI / 2 - 0.22, an - PI / 2 + 0.22, 14, Color(ROJO, minf(1, q[1]) * 0.85), 5 * e, true)
 func _process(dt: float) -> void:
 	var J: Jugador = juego.jugador; if not hud.visible or not is_instance_valid(J): return
+	if tac: tac.visible = not Ajustes.mando; for l in [_amm, _res, _pts, _nom]: l.visible = not tac.visible
 	_hit = maxf(0, _hit - dt * 4.2); for q in _dir: q[1] -= dt
 	_dir = _dir.filter(func(q): return q[1] > 0); mira.queue_redraw(); var A = J.arma; _amm.text = str(A.cargador); _res.text = str(A.reserva); visor.visible = not A.visible and J.vivo; if visor.visible: visor.material.set_shader_parameter("a", 1.0)
 	if A.nombre() != _ult: _ult = A.nombre(); _nom.text = A._d.nom; _t_nom = 2.4; _t_amm = 3.0

@@ -19,6 +19,7 @@ var agach := 0.0
 var _agacha := false
 var t_herida := 99.0
 var _raton := Vector2.ZERO
+var toque := Vector2.ZERO           # lo que arrastra el dedo
 var _suelo := true
 var _vy := 0.0
 var caida := 0.0
@@ -60,10 +61,11 @@ func _physics_process(dt: float) -> void:
 	(forma.shape as CapsuleShape3D).height = lerpf(1.72, 1.15, agach); forma.position.y = lerpf(0.87, 0.585, agach)
 	var v = ANDA * (1.52 if correr else 1.0) * lerpf(1.0, 0.5, agach) * lerpf(1.0, 0.55, arma.apunta) * (0.86 if m.y > 0.3 else 1.0) * float(arma._d.agil); var b = Basis(Vector3.UP, giro.y); var q = b * Vector3(m.x, 0, m.y) * v; var h = Vector3(velocity.x, 0, velocity.z); h = h.lerp(q, 1 - exp(-dt * ((10.0 if q.length() > 0.1 else 13.0) if is_on_floor() else 2.2))); velocity.x = h.x; velocity.z = h.z
 	if is_on_floor():
-		if not _suelo: v_caida -= clampf(-_vy, 0, 9) * 0.16; if _vy < -2.5: Sonido.toca("land", -10)
+		if not _suelo: v_caida -= clampf(-_vy, 0, 9) * 0.16; if _vy < -1.5: arma.aterriza(-_vy)
+		if not _suelo and _vy < -2.5: Sonido.toca("land", -10)
 		if vivo and recien("saltar"):
 			if _agacha: _agacha = false
-			else: velocity.y = 4.6
+			else: velocity.y = 4.6; arma.salta()
 	else: velocity.y -= 13.5 * dt
 	_suelo = is_on_floor(); _vy = velocity.y; var ant = global_position; move_and_slide()
 	if is_on_floor() and global_position.y > -0.4 and Engine.get_physics_frames() % 20 == 0: _seguro = global_position
@@ -73,6 +75,7 @@ func _physics_process(dt: float) -> void:
 		var vr = d / maxf(dt, 0.001); an = lerpf(an, clampf(vr / ANDA, 0, 1.5), 1 - exp(-dt * 8))
 		if vr > 0.4:   # cadencia de persona: 1,2 pasos por segundo despacio, 1,8 andando, 2,6 corriendo
 			var f0 = floorf(fase / PI); fase += PI * dt * clampf(0.75 + vr * 0.29, 1.0, 2.65); dist += d
+			if floorf(fase / PI) > f0: arma.paso(an * Ajustes.v.balanceo * (1.0 if correr else 0.62))
 			if floorf(fase / PI) > f0 and agach < 0.5: Sonido.toca("step_" + str(randi() % 8), -10 if correr else -15, 1.0, 0.1); if juego and juego.mapa.moja(global_position): Sonido.toca("chof", -24 if correr else -29, 1.0, 0.2)
 	else: an = lerpf(an, 0.0, 1 - exp(-dt * 8))
 	if vivo:
@@ -86,15 +89,17 @@ func _process(dt: float) -> void:
 			var c = p * pow(p.length(), 0.7); var fr = 1.0
 			if Ajustes.v.ayuda_mando and juego and juego.apuntado_a: fr = 0.55
 			mir += Vector2(c.x * 3.1, c.y * 2.1) * dt * Ajustes.v.sens_mando * s * fr
+	if toque != Vector2.ZERO: mir += toque * 0.0040 * Ajustes.v.sens_toque * s * (0.62 if Ajustes.v.ayuda_toque and juego and juego.apuntado_a else 1.0); toque = Vector2.ZERO
 	_raton = Vector2.ZERO
 	if bot.has("mira"): mir = bot.mira * dt
 	if vivo: giro.y = wrapf(giro.y - mir.x, -PI, PI); giro.x = clampf(giro.x - mir.y * (-1 if Ajustes.v.invertir else 1), -1.5, 1.5)
+	if Ajustes.tactil and not Ajustes.mando and Ajustes.v.ayuda_toque and vivo and juego and (ordena("disparar") or ap > 0.1): _iman(dt)
 	var rr = retro * minf(1.0, dt * 9.0); retro -= rr; giro.x = clampf(giro.x + rr.x, -1.5, 1.5); giro.y += rr.y
 	v_caida += (-caida * 170.0 - v_caida * 19.0) * minf(dt, 0.02); caida += v_caida * minf(dt, 0.02); sacude = maxf(0, sacude - dt * 2.6)
 	var g = get_global_transform_interpolated().origin; var vel = Vector2(velocity.x, velocity.z).length(); var bl = Ajustes.v.balanceo * an * (1 - ap * 0.75); var lat = Vector2(velocity.x, velocity.z).dot(Vector2(cos(giro.y), -sin(giro.y))); ladeo = lerpf(ladeo, -lat * 0.0022, 1 - exp(-dt * 7))
 	var alto = lerpf(ALTO, 1.02, agach) + caida * 0.35 - cos(fase * 2.0) * lerpf(0.0085, 0.0170, clampf(an * 2.0 - 2.0, 0, 1)) * bl; var rot = Vector3(giro.x + caida * 0.12 + cos(fase * 2.0 - 0.6) * 0.0007 * bl, giro.y, ladeo + sin(fase) * 0.0012 * bl)
 	if not vivo: _mt = minf(1, _mt + dt / 0.9); var k = _mt * _mt; alto = lerpf(alto, 0.24, k); rot.z += 1.15 * k; rot.x = lerpf(rot.x, 0.12, k)
-	var sc = sacude * sacude * 0.03; rot += Vector3(sin(t * 53), sin(t * 47 + 1), sin(t * 61 + 2)) * sc
+	var sc = sacude * sacude * 0.03; rot += Vector3(sin(t * 53), sin(t * 47 + 1), sin(t * 61 + 2)) * sc + arma.cam_rot
 	cam.global_transform = Transform3D(Basis.from_euler(rot), g + Vector3(0, alto, 0) + Basis(Vector3.UP, giro.y) * Vector3(sin(fase) * 0.0065 * bl, 0, 0)); cam.fov = lerpf(Ajustes.v.fov, Ajustes.v.fov * float(arma._d.zoom), Arma._s(0, 1, ap)) + 3.0 * Arma._s(0, 1, arma.sprint)
 	arma.visible = vivo or _mt < 0.5
 	if vivo:
@@ -108,6 +113,14 @@ func _process(dt: float) -> void:
 		if objetivo_t > 0: objetivo_t -= dt; if objetivo_t <= 0 and juego: juego.culatazo()
 	arma.anima(dt, mir, fase, an, Basis(Vector3.UP, giro.y).inverse() * velocity, t, ordena("apuntar"), correr and vel > 3.0, agach)
 var _mt := 0.0
+## con el dedo cuesta afinar: si el infectado está casi en el centro, la mirada se le va un poco
+func _iman(dt: float) -> void:
+	var o = cam.global_position; var me = null; var ma = 0.095
+	for z in juego.vivos:
+		if z.est == Infectado.MUERE: continue
+		var p = z.pos_hueso("Spine2"); var d = p - o; var l = d.length(); if l > 32 or l < 0.6: continue
+		var a = Vector2(asin(clampf(d.y / l, -1, 1)) - giro.x, wrapf(atan2(-d.x, -d.z) - giro.y, -PI, PI)); if a.length() < ma: ma = a.length(); me = a
+	if me != null and not juego.tapado(o, o + Basis.from_euler(Vector3(giro.x + me.x, giro.y + me.y, 0)) * Vector3(0, 0, -1.0)): var k = 1 - exp(-dt * 3.2); giro.y += me.y * k; giro.x += me.x * k * 0.6
 
 func _dispara() -> void:
 	Sonido.toca(arma._d.son, -7, 1.0, 0.03); retro += Vector2(randf_range(0.0085, 0.0125), randf_range(-0.0045, 0.0045)) * lerpf(1.0, 0.72, arma.apunta) * (1.25 if arma._seg > 4 else 1.0) * float(arma._d.ret); sacude = minf(0.7, sacude + 0.12 * float(arma._d.ret)); if Ajustes.mando: Input.start_joy_vibration(0, 0.15, 0.32, 0.06)
@@ -115,6 +128,7 @@ func _dispara() -> void:
 func dispersion() -> float: return float(arma._d.disp) * lerpf(0.018 + 0.016 * clampf(Vector2(velocity.x, velocity.z).length() / ANDA, 0, 1.4) + 0.016 * arma.calor + (0.03 if not _suelo else 0.0), 0.0012 + 0.003 * arma.calor, arma.apunta) * lerpf(1.0, 0.75, agach)
 func dano(n: float, de: Vector3) -> void:
 	if not vivo: return
-	salud -= n; t_herida = 0; sacude = 1.0; var l = Basis(Vector3.UP, giro.y).inverse() * (de - global_position); retro += Vector2(-0.03, 0.05 * signf(l.x)); Sonido.toca(["pain1", "pain2"].pick_random(), -8); if Ajustes.mando: Input.start_joy_vibration(0, 0.5, 0.8, 0.25)
+	salud -= n; t_herida = 0; sacude = 1.0; arma.duele(signf((Basis(Vector3.UP, giro.y).inverse() * (de - global_position)).x)); var l = Basis(Vector3.UP, giro.y).inverse() * (de - global_position); retro += Vector2(-0.03, 0.05 * signf(l.x)); Sonido.toca(["pain1", "pain2"].pick_random(), -8); if Ajustes.mando: Input.start_joy_vibration(0, 0.5, 0.8, 0.25)
+	elif Ajustes.tactil: Input.vibrate_handheld(60)
 	if salud <= 0: salud = 0; vivo = false; muerto.emit()
 	herido.emit(de)

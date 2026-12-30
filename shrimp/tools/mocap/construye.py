@@ -93,4 +93,30 @@ def cae(c, T):
 mete('muere_1', sube(cae(b1.corta(1.0, 4.6), 1.25))); mete('muere_2', sube(cae(b3.corta(1.0, 5.9), 1.4))); mete('muere_3', manos(cae(b4.corta(1.0, 5.6), 1.35).espejo())); c = carga('cmu/90_18').corta(.45, 1.9); c.h -= c.h[0] * [1, 0, 1]; f = c.D[0, 0] @ np.array([0, 0, 1.]); c.gira(-np.arctan2(f[0], f[2])); mete('muere_4', sube(c))
 c = cae(b2.corta(1.2, 4.0), 1.1); mete('muere_5', sube(c))
 c = carga('cmu/105_59'); print('tropiezo', len(c.D) / 30); a = c.corta(.3, len(c.D) / 30 - .1); 
+# ---- gateo, cojeras, tropiezos, gritos y más golpes
+def otro(n, f):
+    try: f()
+    except Exception as e: print('SIN', n, repr(e)[:160])
+def g1():
+    c, v = bucle(carga('cmu/133_01'), .8, 2.4, 4.8, 7.9); mete('gatea', sube(c), True, v)
+def g2():
+    c, v = paso(S + 'LimpRight_FW', .9, 1.8, 14, 24); mete('anda_cojo', capa(inclina(c, TR, (1, 0, 0), 12), z, ['LeftArm', 'LeftForeArm', 'LeftHand', 'LeftHandMiddle1'], .7), True, v)
+def g3():
+    c, v = bucle(carga('cmu/77_33'), 1.0, 3.0, 6, 22); mete('anda_agachado', inclina(c, ['Neck', 'Head'], (1, 0, 0), -14), True, v)
+otro('gatea', g1); otro('cojo', g2); otro('agachado', g3)
+st = carga('cmu/104_13')
+for i, (a, b) in enumerate(((.55, 1.65), (2.55, 3.6), (3.35, 4.45))):
+    def t_(a=a, b=b, i=i): c = st.corta(a, b); d = c.h[-1] - c.h[0]; c.gira(-np.arctan2(d[0], d[2])); c.h -= c.h[0] * [1, 0, 1]; v = np.linalg.norm(c.h[-1, [0, 2]]) / (b - a); c.h[:, 2] -= np.linspace(0, 1, len(c.h)) * c.h[-1, 2]; c.h[:, 0] *= .3; mete(f'tropieza_{i + 1}', c, False, v)
+    otro('tropieza', t_)
+def gr(f, a, b, n, fl):
+    c = carga(S + f, (a, b)); rumbo(c); c.h -= c.h.mean(0) * [1, 0, 1]; T = len(c.D); t = np.linspace(0, 1, T); e = np.clip(t / .22, 0, 1) * np.clip((1 - t) / .25, 0, 1); e = e * e * (3 - 2 * e)
+    for h, k in (('Spine', .5), ('Spine1', .8), ('Spine2', 1), ('Neck', 1.5), ('Head', 2.0)): c.D[:, IX[h]] = ejeang((1, 0, 0), np.radians(fl * k * e + 8 * (1 - e))) @ c.D[:, IX[h]]
+    mete(n, c)
+otro('grita1', lambda: gr('WildArms_ID', 6, 7.9, 'grita_1', -16)); otro('grita2', lambda: gr('Angry_ID', 6, 7.7, 'grita_2', -14))
+def golpe_(f, a, b, n, incl, esp=False):
+    c = carga(f, (a, b)); rumbo(c); c.h[:, [0, 2]] -= c.h[:1, [0, 2]]; c.h[:, [0, 2]] *= .35; c = inclina(c, TR, (1, 0, 0), incl); c = c.espejo() if esp else c; P = c.fk(); fz = [(P[:, IX[L + 'Hand'], 2] - P[:, 0, 2]) for L in ('Left', 'Right')]; L = int(max(fz[1]) > max(fz[0])); mete(n, c, golpe=round((int(np.argmax(fz[L][11:])) + 11) / c.fps, 2))
+for k, a in enumerate(((S + 'Punch_FW', 14.0, 15.3, 'ataca_5', 10), (S + 'Swat_FW', 14.0, 15.3, 'ataca_6', 12), ('cmu/02_05', 6.1, 7.5, 'ataca_7', 12), ('cmu/02_05', 11.9, 13.6, 'ataca_8', 8))): otro(a[3], lambda a=a, k=k: golpe_(*a, esp=k % 2 == 1))
+# muertes nuevas: de bruces y rodillas
+def m6(): c = carga('cmu/113_08').corta(1.2, 4.2); mete('muere_6', sube(cae(Clip(c.D[::-1].copy(), c.h[::-1].copy(), c.fps), 1.5)))
+otro('muere_6', m6)
 json.dump(dict(huesos=H, clips=OUT), open(A + 'clips.json', 'w')); print(os.path.getsize(A + 'clips.json') // 1024, 'KB')

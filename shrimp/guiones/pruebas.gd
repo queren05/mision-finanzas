@@ -6,7 +6,11 @@ var fallos := 0
 func _ready() -> void: A = OS.get_cmdline_user_args(); process_mode = PROCESS_MODE_ALWAYS; _va.call_deferred()
 func _esp(s: float) -> void: await get_tree().create_timer(s, true, false, true).timeout
 func _n(k: int) -> void: for i in k: await get_tree().process_frame
-func _foto(n: String) -> void: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg(A[1] + "/" + n + ".jpg", 0.92)
+func _foto(n: String) -> void:
+	if DisplayServer.get_name() == "headless": return
+	var ap = not RenderingServer.render_loop_enabled; if ap: RenderingServer.render_loop_enabled = true; await _n(1)
+	await RenderingServer.frame_post_draw; if ap: RenderingServer.render_loop_enabled = false
+	get_viewport().get_texture().get_image().save_jpg(A[1] + "/" + n + ".jpg", 0.92)
 func _pon(p: Vector3, yaw: float, pit := 0.0) -> void: var j = juego.jugador; j.global_position = p; j.giro = Vector2(deg_to_rad(pit), deg_to_rad(yaw)); j.reset_physics_interpolation()
 func _va() -> void:
 	match A[0]:
@@ -20,6 +24,8 @@ func _va() -> void:
 		"elige": await _elige()
 		"ui": await _ui()
 		"inf": await _inf()
+		"tactil": await _tactil()
+		"mini": await _mini()
 	get_tree().quit(1 if fallos else 0)
 func _empieza() -> void: juego.ui._fm = false; juego.empieza(); juego.ui.velo.color.a = 0; juego.jugador.bot = { "x": true }; juego._espera = 9999
 ## Corre y salta contra todo en todas direcciones, desde muchos sitios: no se puede salir del mapa ni caer
@@ -63,7 +69,7 @@ func _inf() -> void:
 	await _n(20); _empieza(); await _n(8); juego.invencible = true; var j = juego.jugador; var c = Camera3D.new(); juego.add_child(c); c.fov = 50; var k = 0
 	for v in [Vector3(0, 0, 6), Vector3(-7, 0, -27)]:
 		_pon(v + Vector3(0, 0.05, 6.5), 0, 0); c.global_position = v + Vector3(0.9, 1.45, 3.9); c.look_at(v + Vector3(0, 0.85, 0)); c.current = true; juego.jugador.arma.visible = false; var L = []
-		for i in 3: var z = Infectado.new(); z.juego = juego; z.tipo = ["pescador", "marinero", "corredor"][i]; z.position = v + Vector3(-1.7 + i * 1.5, 0, 0); juego.add_child(z); juego.vivos.append(z); L.append(z)
+		for i in 4: var z = Infectado.new(); z.juego = juego; z.tipo = ["pescador", "marinero", "recluso", "corredor"][i]; z.position = v + Vector3(-2.0 + i * 1.3, 0, 0); juego.add_child(z); juego.vivos.append(z); L.append(z)
 		for t in [0.35, 0.6, 0.6, 0.7, 0.9]: await _esp(t); await _foto("i%02d" % k); k += 1
 		c.global_position = j.global_position + Vector3(3.2, 0.9, -1.0); c.look_at(j.global_position + Vector3(0, 0.9, -0.9))
 		await _esp(1.6); await _foto("i%02d" % k); k += 1; await _esp(0.45); await _foto("i%02d" % k); k += 1
@@ -107,9 +113,9 @@ func _mision(sem: int) -> void:
 ## Un jugador que recorre todo, dispara y recarga; vigila que nada se salga, se atasque o dé error
 func _bot(sem: int, mins: float) -> void:
 	seed(sem); if A.size() > 3: juego.elegido = A[3]
-	await _n(5); juego.empieza(); juego.ui.velo.color.a = 0; var j: Jugador = juego.jugador; var t = 0.0; var meta = Vector3.ZERO; var quieto = 0.0; var ant = j.global_position; var visitas = {}; var mapa = j.get_world_3d().navigation_map; var peor = 0.0; var muertes = 0; var min_d = 9.0; var ultimo = 0.0; var atascos = 0; await _n(4)
+	await _n(5); juego.empieza(); juego.ui.velo.color.a = 0; var j: Jugador = juego.jugador; var t = 0.0; var meta = Vector3.ZERO; var quieto = 0.0; var ant = j.global_position; var visitas = {}; var mapa = j.get_world_3d().navigation_map; var peor = 0.0; var muertes = 0; var min_d = 9.0; var ultimo = 0.0; var atascos = 0; var matados = 0; var bj = 0; var dis = 0; var tj = 0; await _n(4)
 	while t < mins * 60.0:
-		await get_tree().process_frame; var dt = get_process_delta_time(); t += dt; j = juego.jugador
+		await get_tree().process_frame; var dt = get_process_delta_time(); t += dt; j = juego.jugador; matados += maxi(0, juego.bajas - bj); bj = juego.bajas; dis += maxi(0, juego.tiros - tj); tj = juego.tiros
 		if juego.est == 3: muertes += 1; juego.empieza(); juego.ui.velo.color.a = 0; juego.oleada = randi_range(0, 7); juego._espera = 0.5; j = juego.jugador; await _n(3); ant = j.global_position; continue
 		if randf() < 0.0007 and not juego.mapa.puertas.is_empty(): var pu = juego.mapa.puertas.keys().pick_random(); if pu != "salida": juego.mapa.abre(pu)
 		var p = j.global_position; visitas[Vector2i(int(floor(p.x / 3)), int(floor(p.z / 3)))] = 1
@@ -140,4 +146,29 @@ func _bot(sem: int, mins: float) -> void:
 		j.bot = b; if p.distance_to(ant) < 0.35: quieto += dt
 		else: quieto = 0; ant = p
 		if t - ultimo > 20: ultimo = t; print("t %d oleada %d vivos %d bajas %d fps %d" % [t, juego.oleada, juego.vivos.size(), juego.bajas, Engine.get_frames_per_second()])
-	print("RESULTADO semilla %d  casillas %d  muertes %d  atascos %d  fallos %d  mínima distancia %.2f  nodos %d" % [sem, visitas.size(), muertes, atascos, fallos, min_d, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+	if dis > 150 and matados == 0: fallos += 1; print("LOS TIROS NO MATAN")
+	print("RESULTADO bajas %d de %d tiros  semilla %d  casillas %d  muertes %d  atascos %d  fallos %d  mínima distancia %.2f  nodos %d" % [matados, dis, sem, visitas.size(), muertes, atascos, fallos, min_d, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+
+## Miniaturas de los mapas para el móvil
+func _mini() -> void:
+	juego.ui.visible = false
+	for q in [["muelle", 3.0], ["prision", 3.0]]:
+		juego.elegido = q[0]; juego._mapa(q[0]); juego._t = q[1]; await _n(30); await RenderingServer.frame_post_draw; var im = get_viewport().get_texture().get_image(); im.resize(960, 540, Image.INTERPOLATE_LANCZOS); im.save_jpg("res://assets/ui/movil/mapa_" + q[0] + ".jpg", 0.9)
+func _dedo(i: int, p: Vector2, si: bool) -> void: var e = InputEventScreenTouch.new(); e.index = i; e.position = p; e.pressed = si; Input.parse_input_event(e)
+func _arrastra(i: int, a: Vector2, b: Vector2, n: int) -> void:
+	for k in n: var e = InputEventScreenDrag.new(); e.index = i; e.position = a.lerp(b, (k + 1.0) / n); Input.parse_input_event(e); await _n(1)
+## Juega con dedos de mentira y comprueba que cada mando hace lo suyo
+func _tactil() -> void:
+	RenderingServer.render_loop_enabled = false
+	if DisplayServer.get_name() == "headless": get_window().content_scale_size = Vector2i(1920, 1080); get_window().size = Vector2i(1560, 720)
+	await _n(30); juego.ui.velo.color.a = 0; juego.ui._fm = false; await _n(4); await _foto("t0"); juego.ui.mapas(); await _n(6); await _foto("t1"); juego.ui.ajustes(juego.ui.menu); await _n(6); await _foto("t2")
+	juego.empieza(); juego.ui.velo.color.a = 0; juego._espera = 9999; juego.invencible = true; var j = juego.jugador; j.arma.mochila = [Arma.nueva("sg4"), Arma.nueva("escopeta")]; j.arma._monta(); await _n(60); var T = juego.ui.tac; var B = {}; for b in T.bot: B[b.n] = b.c * get_viewport().get_screen_transform().get_scale()
+	var es = get_viewport().get_screen_transform().get_scale(); var ok = {}; var p0 = j.global_position; var c = Vector2(280, 780) * es; _dedo(0, c, true); await _n(1); await _arrastra(0, c, c + Vector2(0, -120) * es, 6); await _n(40); ok.anda = j.global_position.distance_to(p0) > 0.8; await _arrastra(0, c + Vector2(0, -120) * es, c + Vector2(0, -190) * es, 4); await _n(25); ok.corre = j.correr; await _foto("t3")
+	var g0 = j.giro.y; var m = Vector2(1300, 420) * es; _dedo(1, m, true); await _arrastra(1, m, m + Vector2(260, 0) * es, 10); _dedo(1, m, false); ok.mira = absf(wrapf(j.giro.y - g0, -PI, PI)) > 0.4; _dedo(0, c, false); await _n(20); ok.para = Vector2(j.velocity.x, j.velocity.z).length() < 0.3
+	var b0 = j.arma.cargador; _dedo(2, B.disparar, true); await _n(30); ok.dispara = j.arma.cargador < b0 - 2; await _foto("t4"); _dedo(2, B.disparar, false); await _n(10); var b1 = j.arma.cargador; await _n(15); ok.deja = j.arma.cargador == b1
+	_dedo(2, B.apuntar, true); _dedo(2, B.apuntar, false); await _n(25); ok.apunta = j.arma.apunta > 0.9; await _foto("t5"); _dedo(2, B.apuntar, true); _dedo(2, B.apuntar, false); await _n(25); ok.desapunta = j.arma.apunta < 0.1
+	_dedo(2, B.recargar, true); await _n(3); _dedo(2, B.recargar, false); await _n(20); ok.recarga = j.arma.rec > 0; await _foto("t6"); await _n(120)
+	_dedo(2, B.agachar, true); await _n(3); _dedo(2, B.agachar, false); await _n(20); ok.agacha = j.agach > 0.9; _dedo(2, B.agachar, true); await _n(3); _dedo(2, B.agachar, false); await _n(20); _dedo(2, B.saltar, true); await _n(6); ok.salta = j.velocity.y > 1.0; _dedo(2, B.saltar, false); await _n(50)
+	_dedo(2, T._d_c * es, true); _dedo(2, T._d_c * es, false); await _n(40); ok.cambia = j.arma.nombre() == "escopeta"; juego.saca_uno("marinero"); juego.vivos[0].global_position = j.global_position + Vector3(sin(j.giro.y), 0, cos(j.giro.y)) * -3.5; await _n(12); await _foto("t7"); _dedo(2, B.pausa, true); _dedo(2, B.pausa, false); await _n(6); ok.pausa = juego.est == 2; await _foto("t8")
+	for k in ok: if not ok[k]: fallos += 1
+	print("RESULTADO tactil ", ok, " fallos ", fallos)

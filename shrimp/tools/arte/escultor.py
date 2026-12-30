@@ -107,12 +107,24 @@ class Escultura:
         """cuánto es de cada material cada vértice (según la pieza más cercana)"""
         W = {m: np.full(len(v), 9.0, F) for m in mats}
         for q in s.p:
-            if q.op != '+': continue
+            if q.op != '+':
+                i = np.where(((v > q.lo - .01) & (v < q.hi + .01)).all(1))[0]
+                if len(i) and q.mat in W: z = i[np.abs(q.f(v[i])) < .0016]; W[q.mat][z] = -.2
+                continue
             e = q.k + 0.05; i = np.where(((v > q.lo - e) & (v < q.hi + e)).all(1))[0]
             if len(i): W[q.mat][i] = np.minimum(W[q.mat][i], q.f(v[i]))
         A = np.stack([W[m] for m in mats], 1); A = np.exp(-(A - A.min(1, keepdims=True)) / suave); A /= A.sum(1, keepdims=True)
         return {m: A[:, i] for i, m in enumerate(mats)}
 
+def _huesos_de(s, v):
+    """a qué hueso de más pertenece cada vértice (-1: ninguno)"""
+    N = sorted({q.hueso for q in s.p if q.hueso}); d = np.full(len(v), 9.0, F); h = np.full(len(v), -1, np.int32)
+    for q in s.p:
+        if q.op != '+': continue
+        i = np.where(((v > q.lo - .03) & (v < q.hi + .03)).all(1))[0]
+        if len(i): e = q.f(v[i]); m = e < d[i]; d[i[m]] = e[m]; h[i[m]] = N.index(q.hueso) if q.hueso else -1
+    return h, N
+Escultura.huesos_de = _huesos_de
 def normales(v, f):
     n = np.zeros_like(v); a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]; t = np.cross(b - a, c - a)
     for i in range(3): np.add.at(n, f[:, i], t)
