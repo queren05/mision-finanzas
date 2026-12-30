@@ -217,7 +217,7 @@ struct HomeView: View {
             ForEach(people.prefix(4)) { p in
                 let b = store.debtBalance(p.id)
                 HStack {
-                    Text(p.emoji); Text(p.name).font(.subheadline.weight(.semibold))
+                    Avatar(person: p, size: 28); Text(p.name).font(.subheadline.weight(.semibold))
                     Spacer()
                     AmountText(value: b, signed: true, font: .subheadline.weight(.semibold), color: b >= 0 ? .income : .negative)
                 }

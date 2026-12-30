@@ -46,7 +46,7 @@ extension Store {
             .sorted { $0.date < $1.date }.suffix(8)
             .map { "• \($0.concept.isEmpty ? $0.kind.label : $0.concept) (\(Day.shortLabel($0.date))): \(Money.eur($0.amount))" }
             .joined(separator: "\n")
-        return "¡Hola \(p.name)! 👋 Te paso las cuentas: me debes \(Money.eur(b)).\n\(items)\n¿Me lo pasas por Bizum cuando puedas? 🙏"
+        return "Hola, \(p.name). Te paso las cuentas: me debes \(Money.eur(b)).\n\(items)\n¿Me lo pasas por Bizum cuando puedas?"
     }
     func whatsappURL(for p: Person) -> URL? {
         let digits = p.phone.filter { $0.isNumber }

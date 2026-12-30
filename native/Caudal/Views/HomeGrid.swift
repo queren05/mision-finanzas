@@ -105,7 +105,7 @@ extension Store {
         case "deudas":
             let b = owedToMe - iOwe
             m.title = b >= 0 ? "Te deben" : "Debes"; m.value = abs(b); m.bad = b < -0.005; m.sub = "Cuentas claras"
-            m.rows = peopleSorted.filter { abs(debtBalance($0.id)) > 0.004 }.prefix(4).map { ("\($0.emoji) \($0.name)", debtBalance($0.id)) }
+            m.rows = peopleSorted.filter { abs(debtBalance($0.id)) > 0.004 }.prefix(4).map { ($0.name, debtBalance($0.id)) }
         case "disponible":
             let a = allowance()
             m.value = a.perDay; m.sub = a.base > 0 ? "\(a.daysLeft) días" : "Sin presupuesto"; m.level = a.base > 0 ? a.left / a.base : nil; m.bad = a.left < 0

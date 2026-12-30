@@ -14,33 +14,28 @@ struct DebtsView: View {
     @State private var toast: String? = nil
     @State private var importing = false
     @State private var importText = ""
+    @State private var showSettled = false
 
     var body: some View {
         NavigationStack {
-            List {
-                if store.state.people.isEmpty {
-                    empty.listRowBackground(Color.clear)
-                } else {
-                    Section { hero.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
-                    Section { actions.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
-                    Section("Personas") {
-                        ForEach(store.peopleSorted) { p in personRow(p) }
-                    }
-                    let recent = store.state.debts.sorted { ($0.date, $0.created) > ($1.date, $1.created) }.prefix(8)
-                    if !recent.isEmpty {
-                        Section("Últimos movimientos") {
-                            ForEach(Array(recent)) { m in
-                                DebtRow(move: m)
-                                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                        Button { Haptic.warning(); pendingDelete = m; askDelete = true } label: { Label("Borrar", systemImage: "trash.fill") }.tint(.red)
-                                    }
+            ScrollView {
+                VStack(spacing: 18) {
+                    if store.state.people.isEmpty { empty.appear(0) } else {
+                        hero.appear(0)
+                        actions.appear(0.04)
+                        if !pending.isEmpty {
+                            VStack(spacing: 10) {
+                                ForEach(Array(pending.enumerated()), id: \.element.id) { i, p in personRow(p).appear(0.08 + Double(i) * 0.04) }
                             }
                         }
+                        if !settled.isEmpty { peace.appear(0.12) }
+                        if !recent.isEmpty { history.appear(0.16) }
                     }
+                    Color.clear.frame(height: 60)
                 }
-                Color.clear.frame(height: 60).listRowBackground(Color.clear)
+                .padding(.horizontal, 16)
             }
-            .appList()
+            .appBackground()
             .navigationTitle("Cuentas")
             .navigationDestination(for: Person.self) { PersonDetail(personId: $0.id) }
             .toolbar {
@@ -48,14 +43,14 @@ struct DebtsView: View {
                     Menu {
                         Button { newPerson = true } label: { Label("Añadir persona", systemImage: "person.badge.plus") }
                         Button { importing = true } label: { Label("Importar de Cuentas Claras", systemImage: "square.and.arrow.down") }
-                    } label: { Image(systemName: "person.crop.circle.badge.plus") }
+                    } label: { Image(systemName: "plus") }
                 }
             }
             .sheet(item: $adding) { k in DebtEditor(kind: k) }
             .sheet(isPresented: $newPerson) { PersonEditor(original: nil) }
             .confirmationDialog(settleTitle, isPresented: $askSettle, titleVisibility: .visible, presenting: settling) { p in
                 Button(store.debtBalance(p.id) > 0 ? "Sí, me lo ha pagado todo" : "Sí, ya le he pagado todo") {
-                    Haptic.success(); store.settle(p.id); show("¡Cuentas saldadas con \(p.name)! 🎉")
+                    Haptic.success(); store.settle(p.id); show("Cuentas saldadas con \(p.name)")
                 }
                 Button("Cancelar", role: .cancel) {}
             } message: { p in Text("Se apuntará un pago de \(Money.eur(abs(store.debtBalance(p.id)))) y la cuenta quedará a cero.") }
@@ -93,98 +88,130 @@ struct DebtsView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { withAnimation(.spring) { if toast == t { toast = nil } } }
     }
 
+    private var pending: [Person] { store.peopleSorted.filter { abs(store.debtBalance($0.id)) > 0.004 } }
+    private var settled: [Person] { store.peopleSorted.filter { abs(store.debtBalance($0.id)) <= 0.004 } }
+    private var recent: [DebtMove] { Array(store.state.debts.sorted { ($0.date, $0.created) > ($1.date, $1.created) }.prefix(6)) }
+
     private var empty: some View {
-        VStack(spacing: 14) {
-            Text("🤝").font(.system(size: 64))
-            Text("Que no se te olvide nadie").font(.title2.weight(.bold))
-            Button { newPerson = true } label: { Label("Añadir a alguien", systemImage: "person.badge.plus").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+        ContentUnavailableView {
+            Label("Sin cuentas", systemImage: "person.2")
+        } actions: {
+            Button("Añadir a alguien") { newPerson = true }.buttonStyle(.borderedProminent)
             Button("Importar de Cuentas Claras") { importing = true }
         }
-        .padding(24).frame(maxWidth: .infinity)
     }
 
     private var hero: some View {
         let them = store.owedToMe, me = store.iOwe, net = them - me
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Balance total").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-            AmountText(value: net, signed: net != 0, font: .system(size: 42, weight: .bold, design: .rounded),
-                       color: net > 0 ? .income : net < 0 ? .negative : .primary)
-            Text(net > 0 ? "A tu favor: te deben más de lo que debes" : net < 0 ? "En contra: debes más de lo que te deben" : "Todo en paz 🙌")
-                .font(.subheadline).foregroundStyle(.secondary)
-            if them + me > 0 {
-                GeometryReader { g in
-                    HStack(spacing: 3) {
-                        Capsule().fill(Color.income.gradient).frame(width: max(4, (g.size.width - 3) * them / (them + me)))
-                        Capsule().fill(Color.negative.gradient)
+            Text("Cuentas claras").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            if them + me < 0.005 {
+                Text("Todo saldado").font(.system(size: 34, weight: .bold, design: .rounded))
+            } else {
+                AmountText(value: net, signed: true, font: .system(size: 42, weight: .bold, design: .rounded))
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text("Te deben").font(.caption).foregroundStyle(.secondary)
+                        AmountText(value: them, font: .headline, color: them > 0 ? .income : nil)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing) {
+                        Text("Debes").font(.caption).foregroundStyle(.secondary)
+                        AmountText(value: me, font: .headline, color: me > 0 ? .negative : nil)
                     }
                 }
-                .frame(height: 10)
-                HStack {
-                    HStack(spacing: 4) { Circle().fill(Color.income).frame(width: 8, height: 8); Text("Te deben").foregroundStyle(.secondary); AmountText(value: them, font: .footnote.weight(.semibold)) }
-                    Spacer()
-                    HStack(spacing: 4) { Circle().fill(Color.negative).frame(width: 8, height: 8); Text("Debes").foregroundStyle(.secondary); AmountText(value: me, font: .footnote.weight(.semibold)) }
-                }
-                .font(.footnote)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .card(20)
     }
 
     private var actions: some View {
-        HStack(spacing: 10) {
-            action("Me debe", "arrow.down.left.circle.fill", .income, .owe)
-            action("Le debo", "arrow.up.right.circle.fill", .negative, .debt)
-            action("A medias", "person.2.circle.fill", .appAccent, .split)
-            action("Pagó otro", "creditcard.circle.fill", .orange, .theypaid)
+        HStack(spacing: 0) {
+            action("Me debe", "arrow.down.left", .owe)
+            action("Le debo", "arrow.up.right", .debt)
+            action("A medias", "person.2.fill", .split)
+            action("Pagó otro", "creditcard.fill", .theypaid)
         }
+        .card(14)
     }
-    private func action(_ t: String, _ icon: String, _ c: Color, _ k: DebtKind) -> some View {
+    private func action(_ t: String, _ icon: String, _ k: DebtKind) -> some View {
         Button { Haptic.tap(); adding = k } label: {
-            VStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 28)).foregroundStyle(c)
-                Text(t).font(.caption.weight(.semibold)).foregroundStyle(.primary)
+            VStack(spacing: 8) {
+                Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(Color.appAccent)
+                    .frame(width: 44, height: 44).background(Color.appAccent.opacity(0.14), in: Circle())
+                Text(t).font(.caption.weight(.semibold)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .frame(maxWidth: .infinity).padding(.vertical, 14)
-            .background(Color.cardBG, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .frame(maxWidth: .infinity).contentShape(Rectangle())
         }
-        .buttonStyle(PressableStyle(scale: 0.9))
+        .buttonStyle(PressableStyle(scale: 0.92))
     }
 
     private func personRow(_ p: Person) -> some View {
         let b = store.debtBalance(p.id)
         return NavigationLink(value: p) {
-            HStack(spacing: 12) {
-                Avatar(person: p, size: 46)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(p.name).font(.body.weight(.semibold))
-                        if !p.nick.isEmpty { Text("· \(p.nick)").foregroundStyle(.secondary) }
-                    }
-                    Text(store.lastDebt(p.id).map { "Último movimiento: \(Day.header($0.date).lowercased())" } ?? "Sin movimientos")
-                        .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 14) {
+                Avatar(person: p, size: 48)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(p.name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                    if let m = store.lastDebt(p.id) { Text(Day.header(m.date)).font(.caption).foregroundStyle(.secondary) }
                 }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 0) {
-                    if b == 0 { Text("En paz").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary) }
-                    else {
-                        AmountText(value: abs(b), font: .body.weight(.bold), color: b > 0 ? .income : .negative)
-                        Text(b > 0 ? "te debe" : "le debes").font(.caption2).foregroundStyle(.secondary)
+                VStack(alignment: .trailing, spacing: 3) {
+                    AmountText(value: abs(b), font: .body.weight(.bold), color: b > 0 ? .income : .negative)
+                    Text(b > 0 ? "te debe" : "le debes").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(14)
+            .background(Color.cardBG, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(PressableStyle(scale: 0.97))
+        .contextMenu {
+            Button { settling = p; askSettle = true } label: { Label(b > 0 ? "Me ha pagado" : "Ya le he pagado", systemImage: "checkmark.circle") }
+            if b > 0 { Button { remind(p) } label: { Label("Recordar", systemImage: "message") } }
+        }
+    }
+
+    /// los que no tienen nada pendiente, plegados
+    private var peace: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { Haptic.tap(); withAnimation(Motion.layout) { showSettled.toggle() } } label: {
+                HStack {
+                    Text("En paz").font(.headline)
+                    Spacer()
+                    Text("\(settled.count)").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
+                    Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(.tertiary).rotationEffect(.degrees(showSettled ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if showSettled {
+                ForEach(settled) { p in
+                    NavigationLink(value: p) {
+                        HStack(spacing: 12) {
+                            Avatar(person: p, size: 36)
+                            Text(p.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(.tertiary)
+                        }
+                        .padding(.top, 12).contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
-        .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            if b != 0 {
-                Button { settling = p; askSettle = true } label: { Label(b > 0 ? "Me ha pagado" : "Ya le pagué", systemImage: "checkmark.circle.fill") }
-                    .tint(b > 0 ? .green : .orange)
+        .card()
+    }
+
+    private var history: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Últimos movimientos").font(.headline)
+            ForEach(recent) { m in
+                DebtRow(move: m).contentShape(Rectangle())
+                    .contextMenu { Button(role: .destructive) { Haptic.warning(); pendingDelete = m; askDelete = true } label: { Label("Borrar", systemImage: "trash") } }
             }
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if b > 0 {
-                Button { remind(p) } label: { Label("Recordar", systemImage: "message.fill") }.tint(Color(hex: "#25b562"))
-            }
-        }
+        .card()
     }
 
     private func remind(_ p: Person) {
@@ -196,21 +223,24 @@ struct DebtsView: View {
     }
 }
 
-/// foto o emoji de la persona con su color
+/// foto de la persona o sus iniciales, con la misma forma que las fichas de Inversiones
 struct Avatar: View {
     var person: Person
     var size: CGFloat = 44
+    private var initials: String {
+        let w = person.name.split(separator: " ").prefix(2).compactMap(\.first)
+        return w.isEmpty ? "?" : String(w).uppercased()
+    }
     var body: some View {
-        ZStack {
-            Circle().fill(RadialGradient(colors: [Color(hex: person.color).opacity(0.55), Color(hex: person.color).opacity(0.15)], center: .init(x: 0.35, y: 0.3), startRadius: 0, endRadius: size))
-            if let d = person.photo, let img = UIImage(data: d) {
-                Image(uiImage: img).resizable().scaledToFill().frame(width: size, height: size).clipShape(Circle())
-            } else {
-                Text(person.emoji).font(.system(size: size * 0.5))
+        let shape = RoundedRectangle(cornerRadius: size * 0.29, style: .continuous)
+        Group {
+            if let d = person.photo, let img = UIImage(data: d) { Image(uiImage: img).resizable().scaledToFill() }
+            else {
+                Text(initials).font(.system(size: size * 0.36, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: person.color))
+                    .frame(width: size, height: size).background(Color(hex: person.color).opacity(0.22))
             }
         }
-        .frame(width: size, height: size)
-        .overlay(Circle().strokeBorder(Color(hex: person.color), lineWidth: 2))
+        .frame(width: size, height: size).clipShape(shape)
     }
 }
 
@@ -221,7 +251,7 @@ struct DebtRow: View {
     var body: some View {
         let p = store.person(move.personId)
         HStack(spacing: 12) {
-            if let p { Avatar(person: p, size: 40) }
+            if let p, showName { Avatar(person: p, size: 40) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title(p)).font(.body.weight(.semibold)).lineLimit(1)
                 Text([showName && !isPay ? p?.name : nil, move.kind.label, Day.shortLabel(move.date)].compactMap { $0 }.joined(separator: " · "))
@@ -270,25 +300,27 @@ struct PersonDetail: View {
                         Avatar(person: p, size: 92)
                         Text(p.name).font(.title2.weight(.bold))
                         if !p.nick.isEmpty { Text(p.nick).foregroundStyle(.secondary) }
-                        if b == 0 { Text("En paz").font(.system(size: 36, weight: .bold, design: .rounded)) }
-                        else { AmountText(value: abs(b), font: .system(size: 40, weight: .bold, design: .rounded), color: b > 0 ? .income : .negative) }
-                        Text(b > 0 ? "te debe" : b < 0 ? "le debes" : "no os debéis nada 🙌").foregroundStyle(.secondary)
+                        if abs(b) < 0.005 { Text("En paz").font(.system(size: 34, weight: .bold, design: .rounded)) }
+                        else {
+                            AmountText(value: abs(b), font: .system(size: 42, weight: .bold, design: .rounded), color: b > 0 ? .income : .negative)
+                            Text(b > 0 ? "te debe" : "le debes").foregroundStyle(.secondary)
+                        }
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 8)
                     .listRowBackground(Color.clear)
                 }
-                if b != 0 {
+                if abs(b) > 0.004 {
                     Section {
                         Button { Haptic.tap(); askSettle = true } label: {
                             Label(b > 0 ? "Me lo ha pagado todo" : "Ya le he pagado todo", systemImage: "checkmark.circle.fill")
                                 .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                         }
-                        .buttonStyle(.borderedProminent).tint(b > 0 ? .green : .orange)
+                        .buttonStyle(.borderedProminent).tint(Color.appAccent)
                         .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                         HStack(spacing: 10) {
                             Button { partialText = ""; partial = true } label: { Label("Pago parcial", systemImage: "circle.lefthalf.filled").frame(maxWidth: .infinity) }
                             if b > 0 {
-                                Button { remind(p) } label: { Label("Recordar", systemImage: "message.fill").frame(maxWidth: .infinity) }.tint(Color(hex: "#25b562"))
+                                Button { remind(p) } label: { Label("Recordar", systemImage: "message.fill").frame(maxWidth: .infinity) }
                             }
                         }
                         .buttonStyle(.bordered).controlSize(.large)
@@ -297,9 +329,9 @@ struct PersonDetail: View {
                 }
                 Section {
                     HStack(spacing: 10) {
-                        small("Me debe", .owe, .income)
-                        small("Le debo", .debt, .negative)
-                        small("A medias", .split, .appAccent)
+                        small("Me debe", .owe)
+                        small("Le debo", .debt)
+                        small("A medias", .split)
                     }
                     .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 }
@@ -313,6 +345,7 @@ struct PersonDetail: View {
                     if moves.isEmpty { Text("Sin movimientos").foregroundStyle(.secondary) }
                 }
             }
+            .appList()
             .navigationTitle(p.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Editar") { editing = true } } }
@@ -337,11 +370,11 @@ struct PersonDetail: View {
         }
     }
 
-    private func small(_ t: String, _ k: DebtKind, _ c: Color) -> some View {
+    private func small(_ t: String, _ k: DebtKind) -> some View {
         Button { Haptic.tap(); adding = k } label: {
             Text(t).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
-                .background(c.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .foregroundStyle(c)
+                .background(Color.cardBG, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .foregroundStyle(Color.primary)
         }
         .buttonStyle(PressableStyle())
     }
@@ -418,7 +451,7 @@ struct DebtEditor: View {
                             Divider()
                             Toggle(isOn: $alsoTx.animation(.spring)) { Label("Apuntar lo que pagué en Movimientos", systemImage: "arrow.triangle.branch").foregroundStyle(.secondary) }
                             if alsoTx {
-                                Picker("Cuenta", selection: $accountId) { ForEach(store.accounts) { Text("\($0.icon) \($0.name)").tag($0.id) } }
+                                Picker("Cuenta", selection: $accountId) { ForEach(store.accounts) { Text($0.name).tag($0.id) } }
                             }
                         }
                     }
@@ -611,14 +644,6 @@ struct PersonEditor: View {
     @State private var photoItem: PhotosPickerItem? = nil
     @State private var askDelete = false
 
-    private let emojis: [(String, [String])] = [
-        ("Caras", ["😎", "🤠", "🥸", "🤓", "😏", "🥳", "😴", "🤑", "😇", "🤪", "😈", "👻", "💀", "🤡", "👽", "🤖", "🙃", "😬", "🫠", "🥹", "😤", "🤯", "🧐", "😵‍💫"]),
-        ("Gente", ["🧔", "👨", "👩", "🧑", "👱", "👨‍🦱", "👩‍🦰", "🧑‍🎤", "👸", "🤴", "🧙", "🧛", "🥷", "💃", "🕺", "🧑‍🍳", "🧑‍🚀", "🦸", "🦹", "🧜", "👮", "🧑‍🎓", "🧑‍💻", "🧑‍🎨"]),
-        ("Animales", ["🐻", "🦊", "🐸", "🐱", "🐶", "🦁", "🐼", "🐵", "🐙", "🦄", "🐯", "🐨", "🐷", "🐔", "🐧", "🦉", "🐢", "🦖", "🐬", "🦈", "🐝", "🦋", "🐘", "🦒"]),
-        ("Comida", ["🍕", "🍔", "🌮", "🍣", "🍜", "🍩", "🍰", "🍦", "🍺", "🍷", "🍹", "☕", "🧋", "🍓", "🍉", "🥑", "🌶️", "🍟", "🥐", "🍪", "🧀", "🥓", "🍿", "🥨"]),
-        ("Aficiones", ["⚽", "🏀", "🎾", "🏐", "🥊", "🏋️", "🚴", "🏄", "⛷️", "🎮", "🎧", "🎸", "🎤", "🎨", "📸", "🎬", "📚", "✈️", "🚗", "🏍️", "🛹", "🎲", "♟️", "🎯"]),
-        ("Símbolos", ["⭐", "🔥", "💎", "🌈", "⚡", "🌙", "☀️", "🍀", "💖", "💜", "🖤", "👑", "💯", "🚀", "🎉", "🧿", "🪩", "🌸", "🌵", "🐾", "💸", "💰", "🎁", "🏆"]),
-    ]
     private let colors = ["#b9a4ff", "#8f7bff", "#5fe0a0", "#2ecc9a", "#ff8a7a", "#ff5f6d", "#ffcc66", "#ffa94d", "#7cc8ff", "#4d9dff", "#ff9ecf", "#ff6fb5", "#8fe3e0", "#c9d36a", "#e0c3a0", "#f4f2fa", "#9aa3b5", "#c792ea"]
 
     var body: some View {
@@ -654,18 +679,6 @@ struct PersonEditor: View {
                         .padding(4)
                     }
                 }
-                ForEach(emojis, id: \.0) { cat, list in
-                    Section(cat) {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 8) {
-                            ForEach(list, id: \.self) { e in
-                                Text(e).font(.title2)
-                                    .frame(width: 38, height: 38)
-                                    .background(p.emoji == e ? Color(hex: p.color).opacity(0.35) : .clear, in: Circle())
-                                    .onTapGesture { Haptic.select(); withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { p.emoji = e; p.photo = nil } }
-                            }
-                        }
-                    }
-                }
                 if original != nil {
                     Section { Button("Borrar persona y sus movimientos", role: .destructive) { askDelete = true } }
                 }
@@ -698,7 +711,7 @@ struct PersonEditor: View {
                 }
             }
             .onAppear {
-                if let original { p = original } else { p.color = colors[store.state.people.count % colors.count]; p.emoji = emojis[0].1.randomElement() ?? "😎" }
+                if let original { p = original } else { p.color = colors[store.state.people.count % colors.count] }
             }
         }
     }
