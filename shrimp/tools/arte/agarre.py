@@ -22,6 +22,11 @@ if NOM == 'subfusil': AG['izquierda'] = (1, T_(0, .172, .026) @ F4 @ T_(0, -.030
 if NOM == 'escopeta': AG['izquierda'] = (1, T_(0, .125, -.0235) @ Li, {}); AG['cargador'] = (1, T_(.012, -.010, .085) @ Lc, {})
 if NOM == 'precision': AG['izquierda'] = (1, T_(-.002, .050, -.0010) @ Li, {}); AG['cargador'] = (1, T_(-.001, .012, .050) @ Lc, {})
 if NOM == 'ametralladora': AG['izquierda'] = (1, T_(0, .080, -.0215) @ Li, {}); AG['cargador'] = (1, T_(-.042, .022, .035) @ Lc, {})
+if NOM == 'asalto': AG['izquierda'] = (1, T_(0, .045, -.0060) @ Li, {}); AG['cargador'] = (1, T_(0, .034, .010) @ Lc, {})
+if NOM == 'tambor': AG['izquierda'] = (1, T_(-.002, .110, -.0030) @ Li, {}); AG['cargador'] = (1, T_(-.018, .016, .060) @ Lc, {})
+if NOM == 'buey': AG['izquierda'] = (1, T_(0, .008, -.0080) @ Li, {}); AG['cargador'] = (1, T_(-.002, .010, -.020) @ Lc, {})
+if NOM == 'cachalote': AG['izquierda'] = (1, T_(-.002, .140, -.0010) @ Li, {}); AG['cargador'] = (1, T_(-.005, .030, .045) @ Lc, {})
+if NOM == 'medusa': AG['izquierda'] = (1, T_(0, .050, -.0060) @ Li, {}); AG['cargador'] = (1, T_(-.004, .012, .060) @ Lc, {})
 if NOM == 'pistola': R1 = T_(0, -.019, -.002) @ R0; AG['derecha'] = (0, R1, dict(D_, indice=(8, 44, 26), medio=(26, 80, 46), anular=(26, 82, 46), menique=(28, 82, 44))); AG['izquierda'] = (1, T_(-.012, .034, -.010) @ M.Rotation(gr(-16), 4, 'Z') @ F4 @ R1 @ F4, {'indice': (34, 74, 34), 'medio': (36, 78, 36), 'anular': (38, 80, 36), 'menique': (40, 80, 36), 'pulgar': (4, 10, 10)}); AG['cargador'] = (1, T_(0, -.098, -.020) @ Lc, {})
 if NOM == 'pistola':   # a dos manos: índice en el disparador y pulgares tumbados a la izquierda
     d = AG['derecha'][2]; z = AG['izquierda']; d.update(indice=(4, 42, 26), medio=(38, 78, 44), anular=(36, 76, 44), menique=(36, 74, 40), pulgar=(38, -35, -30)); AG['derecha'] = (0, T_(.012, .029, .011) @ AG['derecha'][1], d); AG['izquierda'] = (1, T_(-.022, .030, .004) @ z[1], dict(z[2], pulgar=(34, -30, -20)))

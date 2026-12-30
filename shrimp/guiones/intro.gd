@@ -12,13 +12,18 @@ const PLANOS := [
 	[4.8, "prision", Vector3(-1.2, 1.5, 0.2), Vector3(-0.9, 1.6, -2.2), Vector3(0.4, 1.7, -30), Vector3(0.2, 1.6, -30), "Nadie de los que entraron a buscarlo ha vuelto.", "celdas"],
 	[1.7, "prision", Vector3(0.30, 1.42, -8.25), Vector3(0.16, 1.50, -8.60), Vector3(0, 1.52, -10), Vector3(0, 1.55, -10), "", "grito:recluso"],
 	[1.0, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "tiros:escopeta"],
-	[1.0, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "tiros:ametralladora"],
-	[1.0, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "tiros:subfusil"],
+	[1.2, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "tiros:tambor"],
+	[1.9, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "granada"],
+	[2.0, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "bebe"],
+	[3.0, "prision", Vector3(-5.05, 1.30, -34.7), Vector3(-4.90, 1.12, -35.5), Vector3(-4.6, 0.85, -37.7), Vector3(-4.6, 0.95, -37.7), "Allí dentro, todo se paga.", "caja"],
+	[1.7, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "tiros:medusa"],
+	[1.3, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "tiros:ametralladora:forja"],
 	[1.9, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "recarga"],
 	[1.3, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "encima"],
 	[5.4, "prision", Vector3(0, 60, 0), Vector3(0, 60, 0), Vector3(0, 90, 0), Vector3(0, 90, 0), "SHRIMP ZOMBIES", "titulo"],
 ]
-const PRIMERA := ["tiros", "recarga", "encima"]
+const PRIMERA := ["tiros", "recarga", "encima", "granada", "bebe"]
+const SITIO := { 8: -3.0, 9: -21.0, 10: -5.0, 11: -9.0, 13: -21.5, 14: -3.0, 15: -6.0, 16: -12.0 }
 func _es1(q: String) -> bool: return q.split(":")[0] in PRIMERA
 var _luces := []
 func _luz(p: Vector3, col: Color, en: float, r := 5.0) -> void: var o = OmniLight3D.new(); o.position = p; o.light_color = col; o.light_energy = en; o.omni_range = r; o.shadow_enabled = false; add_child(o); _luces.append(o)
@@ -35,7 +40,7 @@ func _ready() -> void:
 	_pon(ini)
 func _z(p: Vector3, tipo: String, pie := true) -> Infectado: var z = Infectado.new(); z.juego = juego; z.tipo = tipo; z.vida = 9999; z.de_pie = pie; z.position = p; var q = juego.jugador.global_position - p; z.rumbo = atan2(q.x, q.z); juego.add_child(z); juego.vivos.append(z); return z
 func _pon(n: int) -> void:
-	pl = n; t = 0; if n >= mini(PLANOS.size(), fin): pl = 99; get_tree().quit(); return
+	seed(40 + n); pl = n; t = 0; if n >= mini(PLANOS.size(), fin): pl = 99; get_tree().quit(); return
 	var P = PLANOS[n]; if juego.elegido != P[1] or juego.jugador == null or juego.mapa.cual != P[1]: juego.elegido = P[1]; juego.empieza()
 	for z in juego.vivos: z.queue_free()
 	for o in _luces: o.queue_free()
@@ -46,31 +51,36 @@ func _pon(n: int) -> void:
 	if P[7] == "espalda":
 		_posa(_z(Vector3(-3.6, 0, -18.2), "pescador"), PI + 0.35); _posa(_z(Vector3(-1.9, 0, -19.6), "marinero"), PI - 0.4, "quieto_2"); _posa(_z(Vector3(-5.6, 0, -20.4), "pescador"), PI + 0.1, "quieto_2"); at.dof_blur_far_enabled = true; at.dof_blur_far_distance = 7.0; _luz(Vector3(-3.4, 2.7, -21.5), Color(0.55, 0.78, 1), 5.0, 8); _luz(Vector3(-5.0, 1.8, -15.5), Color(1, 0.65, 0.35), 3.4, 7)
 	if P[7].begins_with("cara") or P[7].begins_with("grito"):
-		var pz = Vector3(0, 0, -14.0) if P[7].begins_with("cara") else Vector3(0, 0, -10.0); var z = _z(pz, P[7].split(":")[1]); _posa(z, atan2(P[2].x - pz.x, P[2].z - pz.z) * 0.5, "quieto_1"); z.scale = Vector3.ONE; c.fov = 40; at.dof_blur_far_enabled = true; at.dof_blur_far_distance = 1.7; at.dof_blur_far_transition = 2.2; _luz(pz + Vector3(1.0, 1.75, 1.3), Color(1, 0.80, 0.60), 5.5, 4); _luz(pz + Vector3(-0.9, 1.3, 1.2), Color(0.6, 0.8, 1), 1.6, 4); _luz(pz + Vector3(-1.2, 2.0, -0.9), Color(0.4, 0.68, 1), 5.0, 4); J.global_position = P[3] * Vector3(1, 0, 1) + Vector3(0, 0, 1.2)
+		var pz = Vector3(0, 0, -14.0) if P[7].begins_with("cara") else Vector3(0, 0, -10.0); var z = _z(pz, P[7].split(":")[1]); _posa(z, atan2(P[2].x - pz.x, P[2].z - pz.z) * 0.5, "quieto_1"); z.scale = Vector3.ONE; c.fov = 40; at.dof_blur_far_enabled = true; at.dof_blur_far_distance = 1.7; at.dof_blur_far_transition = 2.2; _luz(pz + Vector3(1.0, 1.75, 1.3), Color(1, 0.80, 0.60), 3.0, 4); _luz(pz + Vector3(-0.9, 1.3, 1.2), Color(0.6, 0.8, 1), 1.6, 4); _luz(pz + Vector3(-1.2, 2.0, -0.9), Color(0.4, 0.68, 1), 5.0, 4); J.global_position = P[3] * Vector3(1, 0, 1) + Vector3(0, 0, 1.2)
 	if P[7] == "andan":
 		for k in 8: _z(Vector3([-6.2, -4.8, -3.2, -1.7, -0.4, -4.0, -2.4, -3.1][k], 0, [-16.2, -14.6, -15.6, -14.2, -16.4, -18.4, -18.0, -17.2][k]), ["pescador", "marinero", "corredor", "marinero", "pescador", "corredor", "marinero", "bruto"][k])
 		for z in juego.vivos: z.grito = true; if z.tipo == "corredor": z.paso_an = "anda_5"; z._toca("anda_5", 0.0, 1.0)
 		_luz(Vector3(-3.0, 3.2, -21.0), Color(0.5, 0.75, 1), 7.0, 12); _luz(Vector3(0.5, 2.6, -9.5), Color(1, 0.78, 0.55), 6.0, 11); _luz(Vector3(-6.5, 1.6, -10.5), Color(1, 0.55, 0.3), 3.0, 9); J.global_position = Vector3(-3.2, 0, -4.5)
 	if P[7] == "celdas":
 		for q in [[-3.8, -4.4], [3.9, -8.4], [-3.6, -13.2], [1.2, -20.0], [-1.6, -22.5], [3.0, -24.6]]: var z = _z(Vector3(q[0], 0, q[1]), ["recluso", "recluso", "recluso", "marinero", "bruto", "recluso"][juego.vivos.size()]); z.grito = true
-		J.global_position = Vector3(0, 0, 0.6); _luz(Vector3(0.6, 2.4, -1.5), Color(1, 0.8, 0.6), 3.5, 9); _luz(Vector3(0, 2.6, -11), Color(0.55, 0.78, 1), 4.0, 9)
+		J.global_position = Vector3(0, 0, 0.6); _luz(Vector3(0.6, 2.4, -1.5), Color(1, 0.8, 0.6), 1.2, 9)   # el pabellón ya tiene su propia luz
+	juego.mapa.pon_ultra(true)
+	if P[7] == "caja": juego.puntos = 99999; J.global_position = Vector3(4, 0, -30); juego.extras.cual_caja = 2; _luz(Vector3(-2.6, 2.6, -35.4), Color(1, 0.75, 0.5), 2.0, 6)
 	if _es1(P[7]):
-		var q = P[7].split(":")[0]; J.global_position = Vector3(0, 0.02, { 8: -3.0, 9: -21.0, 10: -14.0, 11: -6.0, 12: -12.0 }[n]); J.giro = Vector2(-0.02, 0); J.set_process(true); J.set_physics_process(true); J.reset_physics_interpolation(); J.cam.current = true; J.arma.visible = true
-		var nue = Arma.nueva(P[7].split(":")[1] if q == "tiros" else "sg4"); nue.vista = true; J.arma.mochila = [nue]; J.arma.cual = 0; J.arma._monta(); J.arma.sacar = 0; J.arma._cad = 0.18
+		var q = P[7].split(":")[0]; J.global_position = Vector3(0, 0.02, SITIO[n]); J.giro = Vector2(-0.02, 0); J.set_process(true); J.set_physics_process(true); J.reset_physics_interpolation(); J.cam.current = true; J.arma.visible = true
+		var nue = Arma.nueva(P[7].split(":")[1] if q == "tiros" else { "granada": "asalto", "bebe": "buey", "recarga": "cachalote" }.get(q, "sg4")); nue.vista = true; J.arma.mochila = [nue]; J.arma.cual = 0; J.arma._monta(); J.arma.sacar = 0; J.arma._cad = 0.18; if P[7].ends_with(":forja"): J.arma.forja(0)
+		if q == "bebe": J.arma.bebe(Extras.BEBIDAS.blindado[2])
+		if q == "granada": var g = Granada.new(); g.juego = juego; g._t = 1.35; g.position = J.global_position + Vector3(-0.15, 1.6, -0.6); g.linear_velocity = Vector3(0.3, 2.0, -8.5); juego.mapa.add_child(g)
 		if q == "recarga": J.arma.cargador = 0; J.arma.recarga()
-		var L = { "tiros": [[-1.1, -3.6, "recluso"], [0.5, -4.4, "marinero"], [1.7, -3.4, "recluso"], [-0.2, -6.0, "pescador"], [1.0, -7.0, "corredor"]], "recarga": [[-1.2, -6.4, "recluso"], [0.4, -7.6, "recluso"], [1.4, -5.6, "marinero"], [-0.4, -9.4, "bruto"]], "encima": [[0.0, -2.1, "bruto"], [-1.2, -2.6, "recluso"], [1.3, -2.8, "recluso"]] }[q]
-		for e in L: var z = _z(J.global_position + Vector3(e[0], 0, e[1]), e[2]); z.vida = 60 if q == "tiros" else 9999; z.grito = true
+		var L = { "tiros": [[-1.1, -3.6, "recluso"], [0.5, -4.4, "marinero"], [1.7, -3.4, "recluso"], [-0.2, -6.0, "pescador"], [1.0, -7.0, "corredor"]], "recarga": [[-1.2, -6.4, "recluso"], [0.4, -7.6, "recluso"], [1.4, -5.6, "marinero"], [-0.4, -9.4, "bruto"]], "bebe": [[-1.6, -7.4, "recluso"], [0.9, -8.6, "pescador"], [2.0, -7.0, "marinero"]], "granada": [[-1.1, -6.4, "recluso"], [0.5, -7.0, "marinero"], [1.6, -6.2, "recluso"], [-0.3, -8.2, "pescador"], [1.0, -8.8, "corredor"]], "encima": [[0.0, -2.1, "bruto"], [-1.2, -2.6, "recluso"], [1.3, -2.8, "recluso"]] }[q]
+		for e in L: var z = _z(J.global_position + Vector3(e[0], 0, e[1]), e[2]); z.vida = 60 if q in ["tiros", "granada"] else 9999; z.grito = true
 func _process(dt: float) -> void:
 	if pl >= PLANOS.size(): return
 	var P = PLANOS[pl]; t += dt; var k = t / P[0]; var e = lerpf(k, smoothstep(0.0, 1.0, k), 0.6); var h = Vector3(fr.get_noise_2d(t * 38, pl * 9), fr.get_noise_2d(t * 34, 50 + pl), 0)
 	if P[7].begins_with("grito") and not hizo and t > 0.35: hizo = true; var z = juego.vivos[0]; z.est = Infectado.GRITA; z._t = 0; z._toca("grita_1", 0.2, 1.1)
+	if P[7] == "caja" and not hizo and t > 0.25: hizo = true; juego.extras.hace({ "que": "caja", "i": 2 })
 	if P[7].begins_with("cara") and not hizo and t > 2.4: hizo = true; juego.vivos[0]._gim = 1.1; juego.vivos[0]._esp_ya()
 	if not _es1(P[7]): c.position = (P[2] as Vector3).lerp(P[3], e) + h * 0.05; c.look_at((P[4] as Vector3).lerp(P[5], e) + h * 0.35, Vector3.UP if P[7] != "negro" and P[7] != "titulo" else Vector3.RIGHT)
 	var corto = P[0] < 2; ne.color.a = 1.0 if P[7] in ["negro", "titulo"] else 0.0 if corto else 1.0 - clampf(minf(t / 0.5, (P[0] - t) / 0.35), 0, 1); tx.modulate.a = clampf(minf((t - 0.5) / 0.6, (P[0] - 0.3 - t) / 0.4), 0, 1) if P[7] != "titulo" else clampf((t - 0.25) / 0.05, 0, 1) * clampf((P[0] - t) / 0.9, 0, 1)
 	if P[7] == "titulo": tx.add_theme_font_size_override("font_size", 150 + int(t * 3))
 	for z in juego.vivos.duplicate(): z.actualiza(dt)
 	if P[7].begins_with("tiros"): juego.jugador.bot = { "disparar": true, "disparar!": t < 0.3, "mueve": Vector2(0, 0.25) }
-	elif P[7] == "recarga": juego.jugador.bot = { "mueve": Vector2(0, 0.45) }
+	elif P[7] in ["recarga", "bebe", "granada"]: juego.jugador.bot = { "mueve": Vector2(0, 0.45) }
 	if prueba and absf(k - 0.62) < dt / P[0] * 0.5001: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg("/tmp/claude-1000/s/525248042788/scratchpad/arma/int_%02d.jpg" % pl)
 	if prueba: RenderingServer.render_loop_enabled = absf(k - 0.62) < 1.6 * dt / P[0]
 	if t >= P[0]: _pon(pl + 1)

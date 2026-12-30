@@ -95,7 +95,7 @@ func _carga() -> void:
 	create_tween().tween_property(velo, "color:a", 0.0, 0.9)
 func funde_menu(a: float) -> void: if hoja and juego.est == 0 and _fm: velo.color.a = 1.0 - a
 var _fm := true
-func partida() -> void: _limpia(); _ult = ""; _t_obj = 0; _obj.text = ""; visor.visible = false; _fm = true; en_fin = false; hud.visible = true; _p_v = 0; _dir.clear(); _t_ole = 0; _ole.text = ""; velo.color.a = 1
+func partida() -> void: _limpia(); bebidas.call_deferred(); _ult = ""; _t_obj = 0; _obj.text = ""; visor.visible = false; _fm = true; en_fin = false; hud.visible = true; _p_v = 0; _dir.clear(); _t_ole = 0; _ole.text = ""; velo.color.a = 1
 func pausa() -> void:
 	hud.visible = false; var v = _hoja(0.35); _titulo(v, "Pausa", 56); visor.visible = false
 	if juego.objetivo() != "": var o = _titulo(v, juego.objetivo(), 25, Color(TXT, 0.7)); o.add_theme_font_override("font", f_l)
@@ -152,6 +152,26 @@ func _input(e: InputEvent) -> void:
 # ---------------------------------------------------------------- durante la partida
 func oleada(n: int) -> void:
 	_ole.text = "Oleada %d" % n; _t_ole = 4.0; if juego.objetivo() != "": objetivo(juego.objetivo())
+func aviso(s: String) -> void: _ole.text = s; _t_ole = 3.0
+func destello(c: Color, a: float) -> void: var r = ColorRect.new(); r.color = Color(c, a); r.set_anchors_preset(Control.PRESET_FULL_RECT); r.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.add_child(r); var t = r.create_tween(); t.tween_property(r, "color:a", 0.0, 0.9); t.tween_callback(r.queue_free)
+## Bebidas que llevas puestas y potenciadores en marcha
+var _fg: HBoxContainer; var _fb: HBoxContainer; var _fp: HBoxContainer; var _vp := {}
+func _icono(p: Control, n: String, t: float) -> TextureRect: var r = TextureRect.new(); r.texture = load("res://assets/ui/ico_" + n + ".png"); r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; r.custom_minimum_size = Vector2(t, t); r.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.add_child(r); return r
+func bebidas() -> void:
+	if _fb == null:
+		_fb = HBoxContainer.new(); _fb.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.add_child(_fb); _fb.add_theme_constant_override("separation", 10)
+		if M: _fb.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT); _fb.position = Vector2(_mg + 24, 232)
+		else: _fb.set_anchors_preset(Control.PRESET_BOTTOM_LEFT); _fb.offset_left = 64; _fb.offset_top = -156; _fb.offset_bottom = -112
+		_fp = HBoxContainer.new(); _fp.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.add_child(_fp); _fp.alignment = BoxContainer.ALIGNMENT_CENTER; _fp.add_theme_constant_override("separation", 14); _fp.set_anchors_preset(Control.PRESET_CENTER_BOTTOM); _fp.offset_left = -200; _fp.offset_right = 200; _fp.offset_top = -124 if not M else -270; _fp.offset_bottom = _fp.offset_top + 60
+	if _fg == null and not M: _fg = HBoxContainer.new(); _fg.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.add_child(_fg); _fg.alignment = BoxContainer.ALIGNMENT_END; _fg.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT); _fg.offset_left = -520; _fg.offset_right = -262; _fg.offset_top = -92; _fg.offset_bottom = -62; for i in 4: _icono(_fg, "erizo", 28)
+	for c in _fb.get_children(): c.queue_free()
+	if is_instance_valid(juego.jugador): for k in Extras.ORDEN: if juego.jugador.bebidas.has(k): _icono(_fb, k, 40 if not M else 64)
+func _potes() -> void:
+	if _fb == null: bebidas()
+	var C = juego.extras.con; if _fg: for i in 4: _fg.get_child(i).visible = i < juego.jugador.granadas
+	for k in _vp.keys(): if not C.has(k): _vp[k].queue_free(); _vp.erase(k)
+	for k in C: if not _vp.has(k): _vp[k] = _icono(_fp, k, 52 if not M else 76)
+	for k in _vp: _vp[k].modulate.a = 1.0 if C[k] > 8 or fmod(C[k], 0.6) > 0.25 else 0.15
 func objetivo(s: String) -> void: _obj.text = s; _t_obj = 7.0
 func usa(s: String, precio: int, si: bool) -> void:
 	_uso_t = s if precio <= 0 else "%s   %d" % [s, precio]; _uso_si = si; _uso.visible = s != "" and not (tac and tac.visible); if s != "": var k = Ajustes.tecla("usar"); _uso.text = "%s   %s   %d" % [k, s, precio] if precio > 0 else "%s   %s" % [k, s] if si else s; _uso.modulate.a = 1.0 if si else 0.45
@@ -180,4 +200,4 @@ func _process(dt: float) -> void:
 	_t_amm = maxf(0, _t_amm - dt); var a = clampf(_t_amm, 0.35, 1); _amm.modulate.a = a; _res.modulate.a = a * 0.75
 	if roundi(_p_v) != juego.puntos: _t_pts = 3.0; _p_v = move_toward(_p_v, juego.puntos, dt * maxf(80, absf(juego.puntos - _p_v) * 7))
 	_pts.text = str(roundi(_p_v)); _t_pts = maxf(0, _t_pts - dt); _pts.modulate.a = clampf(_t_pts, 0.35, 1); _t_ole = maxf(0, _t_ole - dt); _ole.modulate.a = clampf(minf(_t_ole, (4.0 - _t_ole) * 2), 0, 1)
-	var h = 1.0 - J.salud / 100.0; dano.material.set_shader_parameter("f", clampf(h * 1.15 + 0.35 * maxf(0, 0.4 - J.t_herida), 0, 1)); dano.material.set_shader_parameter("pul", 0.5 + 0.5 * sin(J.t * 7)); gotas.visible = Ajustes.v.calidad > 0; var d = 1.0 - Sonido.dentro; gotas.material.set_shader_parameter("f", d * clampf(0.55 + J.giro.x * 0.8, 0.12, 1.0))
+	_potes(); var h = 1.0 - J.salud / J.tope; dano.material.set_shader_parameter("f", clampf(h * 1.15 + 0.35 * maxf(0, 0.4 - J.t_herida), 0, 1)); dano.material.set_shader_parameter("pul", 0.5 + 0.5 * sin(J.t * 7)); gotas.visible = Ajustes.v.calidad > 0; var d = 1.0 - Sonido.dentro; gotas.material.set_shader_parameter("f", d * clampf(0.55 + J.giro.x * 0.8, 0.12, 1.0))

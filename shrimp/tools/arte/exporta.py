@@ -26,7 +26,9 @@ for o in ob:
 for o in ob: bpy.data.objects.remove(o)
 bpy.ops.export_scene.gltf(filepath=M + N + '.glb', export_format='GLB', export_materials='EXPORT', export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True, export_animations=False, export_yup=True, export_normals=True, export_tangents=False)
 print('piezas', npz, 'triángulos', ntri)
-L = [dict(p=[round(q, 2) for q in l['p']], c=l['color'], r=l['godot'][0], e=l['godot'][1], cono=l['tipo'] == 'SPOT', ang=l['ang'], **(dict(clave=l['clave'], d=[round(q, 4) for q in l['d']], w=l['w']) if l.get('clave') else {})) for l in D['luces'] if l['godot']]; EX = {k: v for k, v in D.items() if k not in ('luces', 'halos', 'bocas', 'col')}; json.dump(dict(EX, luces=L, halos=D['halos'], bocas=D['bocas'], col=[[[round(k, 3) for k in q] for q in c] for c in D['col']], todas=[dict(p=l['p'], c=l['color'], w=l['w'], area=l['area']) for l in D['luces']]), open(M + N + '.json', 'w'))
+GAN = {'Ce': .70}   # salas que salen quemadas del horno
+gz = lambda l: GAN['Ce'] if N == 'prision' and l['p'][0] > 9.6 and l['p'][2] < -21 else 1
+L = [dict(p=[round(q, 2) for q in l['p']], c=l['color'], r=l['godot'][0], e=l['godot'][1], cono=l['tipo'] == 'SPOT', ang=150 if l['tipo'] == 'AREA' and l.get('clave') else l['ang'], **(dict(clave=l['clave'], d=[round(q, 4) for q in l['d']], w=l['w'] * gz(l) * (3.1 if l['tipo'] == 'AREA' else 1)) if l.get('clave') else {})) for l in D['luces'] if l['godot']]; EX = {k: v for k, v in D.items() if k not in ('luces', 'halos', 'bocas', 'col')}; json.dump(dict(EX, luces=L, halos=D['halos'], bocas=D['bocas'], col=[[[round(k, 3) for k in q] for q in c] for c in D['col']], todas=[dict(p=l['p'], c=l['color'], w=l['w'], area=l['area']) for l in D['luces']]), open(M + N + '.json', 'w'))
 def saca(a, b, nom):
     a = np.where(b[..., None], a, 0); w = b.astype('f')
     for _ in range(4):   # estirar los bordes
@@ -34,5 +36,5 @@ def saca(a, b, nom):
     a = np.clip(a / 4, 0, 1) ** (1 / 2.2); t = a.shape[0]; im = bpy.data.images.new(nom, t, t, alpha=False); im.colorspace_settings.name = 'Non-Color'; px = np.ones((t, t, 4), 'f'); px[..., :3] = a[::-1]; im.pixels.foreach_set(px.ravel()); im.filepath_raw = M + f'luz/{nom}.png'; im.file_format = 'PNG'; im.save()
 SOLO = os.environ.get('SOLO', '').split(',') if os.environ.get('SOLO') else ZS   # SOLO=Cg: no vuelve a escribir los mapas de luz de las demás zonas
 for z in SOLO:
-    a = np.load(A + f'luz/{z}.npy')[::-1, :, :3]; b = np.load(A + f'luz/{z}_bruto.npy')[::-1, :, 3] > 0; saca(a, b, z)
-    if os.path.exists(A + f'luz/{z}_clave.npy'): saca(np.maximum(a - np.load(A + f'luz/{z}_clave.npy')[::-1, :, :3], 0), b, z + '_viva')
+    k = GAN.get(z, 1); a = np.load(A + f'luz/{z}.npy')[::-1, :, :3] * k; b = np.load(A + f'luz/{z}_bruto.npy')[::-1, :, 3] > 0; saca(a, b, z)
+    if os.path.exists(A + f'luz/{z}_clave.npy'): saca(np.maximum(a - np.load(A + f'luz/{z}_clave.npy')[::-1, :, :3] * k, 0), b, z + '_viva')

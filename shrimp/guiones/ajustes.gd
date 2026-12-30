@@ -8,8 +8,8 @@ var mando := false
 var pruebas := false
 var tactil := false
 
-const TECLAS := { "adelante": [KEY_W, KEY_UP], "atras": [KEY_S, KEY_DOWN], "izquierda": [KEY_A, KEY_LEFT], "derecha": [KEY_D, KEY_RIGHT], "saltar": [KEY_SPACE], "correr": [KEY_SHIFT], "agachar": [KEY_CTRL, KEY_C], "recargar": [KEY_R], "usar": [KEY_E, KEY_F], "golpe": [KEY_V], "linterna": [KEY_L], "cambiar": [KEY_Q], "cambiar_a": [], "arma_1": [KEY_1], "arma_2": [KEY_2], "arma_3": [KEY_3], "arma_4": [KEY_4], "arma_5": [KEY_5], "arma_6": [KEY_6], "pausa": [KEY_ESCAPE, KEY_P] }
-const BOTONES := { "saltar": JOY_BUTTON_A, "agachar": JOY_BUTTON_B, "recargar": JOY_BUTTON_X, "usar": JOY_BUTTON_X, "correr": JOY_BUTTON_LEFT_STICK, "golpe": JOY_BUTTON_RIGHT_STICK, "linterna": JOY_BUTTON_DPAD_UP, "pausa": JOY_BUTTON_START, "cambiar": JOY_BUTTON_Y }
+const TECLAS := { "adelante": [KEY_W, KEY_UP], "atras": [KEY_S, KEY_DOWN], "izquierda": [KEY_A, KEY_LEFT], "derecha": [KEY_D, KEY_RIGHT], "saltar": [KEY_SPACE], "correr": [KEY_SHIFT], "agachar": [KEY_CTRL, KEY_C], "recargar": [KEY_R], "usar": [KEY_E, KEY_F], "golpe": [KEY_V], "granada": [KEY_G], "linterna": [KEY_L], "cambiar": [KEY_Q], "cambiar_a": [], "arma_1": [KEY_1], "arma_2": [KEY_2], "arma_3": [KEY_3], "arma_4": [KEY_4], "arma_5": [KEY_5], "arma_6": [KEY_6], "pausa": [KEY_ESCAPE, KEY_P] }
+const BOTONES := { "saltar": JOY_BUTTON_A, "agachar": JOY_BUTTON_B, "recargar": JOY_BUTTON_X, "usar": JOY_BUTTON_X, "correr": JOY_BUTTON_LEFT_STICK, "golpe": JOY_BUTTON_RIGHT_STICK, "linterna": JOY_BUTTON_DPAD_UP, "granada": JOY_BUTTON_RIGHT_SHOULDER, "pausa": JOY_BUTTON_START, "cambiar": JOY_BUTTON_Y }
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS; pruebas = OS.get_cmdline_user_args().size() > 0

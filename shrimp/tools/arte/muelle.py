@@ -187,10 +187,10 @@ O.caja((0, 3.0, -35.76), (1.4, .4, .06), 'neon_azul', col=False) if 0 else O.tex
 ob = O.objetos(); O.choques(O.col, 'col_solido')
 EX = dict(nombre='Muelle 17', zonas='PAGBNI', suelos=['P', 'I'], secas=['I'], costa=True, tapa=True, techos=[[-14.2, -36.2, 14.2, -20.0]], inicio=[-1.5, 11.5, 7], limites=[-25, -36, 25, 21],
     sondas=[[[0, 4, 8], [60, 14, 28], False], [[0, 3, -13], [60, 14, 15], False], [[0, 3, -28], [28, 9, 16], True]], municion=[[16.4, -13.6, 0], [-7.4, 14.2, -28], [4.4, -21.2, 186]],
-    armas=[['subfusil', -15.4, 1.42, -19.74, 0], ['escopeta', 0, 1.42, -35.75, 0], ['sg4', -15.86, 1.42, 12.0, -90], ['precision', 17.46, 1.42, -16.9, -90], ['ametralladora', 13.46, 1.42, 4.9, 90]],
+    armas=[['subfusil', -15.4, 1.42, -19.74, 0], ['escopeta', 0, 1.42, -35.75, 0], ['sg4', -15.86, 1.42, 12.0, -90], ['precision', 17.46, 1.42, -16.9, -90], ['ametralladora', 13.46, 1.42, 4.9, 90], ['buey', 2.83, 1.42, -.8, 90], ['asalto', 13.8, 1.42, -27.2, 270]],
     topes=[[[-26, 0, 0], [2.4, 12, 46]], [[25.3, 0, 0], [2.2, 12, 46]], [[0, 0, 21.6], [56, 12, .8]], [[0, 7.4, -20], [60, 6, .5]]],
     tomas=[[[-6.2, 1.5, 15.6], [-3.4, 1.7, 14.6], [9, 6.2, -6]], [[19.2, 2.0, 11.0], [17.6, 2.3, 12.6], [-9, 5.2, 9]], [[-2.6, 1.4, -10.0], [-1.2, 1.7, -8.6], [-7.4, 3.4, -24]]])
 import revisa; revisa.flotantes(O)
-json.dump(dict(luces=O.luces, halos=O.halo, bocas=O.bocas, col=O.col, **EX), open(A + 'muelle_luces.json', 'w')); por = {}
+import claves; claves.pon(O.luces, 'muelle'); EX['humo'] = EX.get('humo', []) + claves.HUMO['muelle']; json.dump(dict(luces=O.luces, halos=O.halo, bocas=O.bocas, col=O.col, **EX), open(A + 'muelle_luces.json', 'w')); por = {}
 for (z, m), o in ob.items(): por[z] = por.get(z, 0) + sum(len(p.vertices) - 2 for p in o.data.polygons)
 print('TRIANGULOS', sum(por.values()), por, 'luces', len(O.luces), 'halos', len(O.halo)); print('MATERIALES', sorted({m for _, m in ob})); bpy.ops.wm.save_as_mainfile(filepath=A + 'muelle.blend')

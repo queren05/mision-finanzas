@@ -14,7 +14,7 @@ func _ready() -> void:
 	var n = ColorRect.new(); n.color = Color.BLACK; n.set_anchors_preset(PRESET_FULL_RECT); add_child(n)
 	_v = VideoStreamPlayer.new(); _v.stream = load(VIDEO); _v.expand = true; _v.volume_db = linear_to_db(maxf(0.0001, Ajustes.v.musica + 0.3)); var a = AspectRatioContainer.new(); a.ratio = 16.0 / 9.0; a.set_anchors_preset(PRESET_FULL_RECT); add_child(a); a.add_child(_v); _v.play(); _v.finished.connect(func(): _salta = true)
 	_aviso = Label.new(); _aviso.set_anchors_preset(PRESET_BOTTOM_RIGHT); _aviso.offset_left = -420; _aviso.offset_right = -64; _aviso.offset_top = -92; _aviso.offset_bottom = -52; _aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; _aviso.add_theme_font_override("font", load("res://assets/fuentes/Oswald.ttf")); _aviso.add_theme_font_size_override("font_size", 22); _aviso.modulate.a = 0.0; add_child(_aviso)
-	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN; Sonido.amb.stop(); _pide = lista("muelle") + ["res://escenas/juego.tscn", "res://assets/infectados/anims.res"]
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN; Sonido.calla(true); _pide = lista("muelle") + ["res://escenas/juego.tscn", "res://assets/infectados/anims.res"]
 	for m in Infectado.MODELOS.values(): _pide.append(m)
 	for w in Arma.ORDEN: _pide.append("res://assets/armas/" + w + ".glb")
 	for p in _pide: ResourceLoader.load_threaded_request(p)
@@ -36,5 +36,5 @@ func _process(dt: float) -> void:
 		if _salta: _ya = true; var t = create_tween().set_parallel(); t.tween_property(self, "modulate:a", 0.0, 0.5); t.tween_property(_v, "volume_db", -50.0, 0.5); t.chain().tween_callback(_entra)
 	elif _salta: _aviso.text = "Cargando"; _aviso.modulate.a = move_toward(_aviso.modulate.a, 0.7, dt * 3)
 func _entra() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; if not Sonido.amb.playing: Sonido.amb.play()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Sonido.calla(false)
 	Sonido.set_meta("guarda", _tiene); get_tree().change_scene_to_file("res://escenas/juego.tscn")

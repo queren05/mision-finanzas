@@ -1,5 +1,6 @@
-Modelos, texturas de personajes y armas, iluminación, programación e interfaz: hechos para este juego.
+Escenarios, armas, máquinas, iluminación, programación e interfaz: hechos para este juego.
 
+Cuerpos y ropa de partida de los infectados: MakeHuman (CC0). Sonidos de armas: Free Firearm Sound Library (CC0). Ambiente y voces: OpenGameArt (CC0).
 Animaciones de los infectados: 100STYLE Dataset (Ian Mason, Sebastian Starke, Taku Komura), CC BY 4.0, adaptadas · Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), creada con fondos de NSF EIA-0196217.
 Texturas de suelos y muros: Poly Haven (CC0).
 Sonidos (OpenGameArt): disparo de qubodup (CC BY 3.0) · recarga de springyspringo (CC0) · pasos de congusbongus (CC BY 3.0) · golpes y caídas de Jack Menhorn y jalastram (CC BY 3.0) · «6 Zombie Sounds» y «Fleshy Fight Sounds». Lluvia, tierra, chapoteo, rejas, generador, radio, sirena y música de la introducción: propios.

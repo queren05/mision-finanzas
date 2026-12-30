@@ -25,6 +25,7 @@ func _va() -> void:
 		"ui": await _ui()
 		"inf": await _inf()
 		"tactil": await _tactil()
+		"extras": await _extras()
 		"mini": await _mini()
 		"coste": await _coste()
 	get_tree().quit(1 if fallos else 0)
@@ -60,7 +61,8 @@ func _fotos() -> void:
 	RenderingServer.render_loop_enabled = false
 	for i in cu: _pon(L[i][0], L[i][1], L[i][2]); await _n(12); await _foto("f%d" % i)
 func _pris() -> void:
-	RenderingServer.render_loop_enabled = false; juego.elegido = "prision"; await _n(20); _empieza(); await _n(30); var L = [[Vector3(-6, 0.05, 24), -24, 8], [Vector3(0, 0.05, 0.5), 0, 4], [Vector3(-10.5, 0.05, -3), 10, 0], [Vector3(-11, 0.05, -29), 80, 0], [Vector3(10.6, 0.05, -31.5), -70, -4], [Vector3(11.4, 0.05, 0.6), 0, 0], [Vector3(14.4, 0.05, -5), -40, 0], [Vector3(-14, 0.05, 4), 220, 4], [Vector3(-1, 0.05, 4.6), 0, 2], [Vector3(22.8, 0.05, -29.8), -90, -14], [Vector3(-9.6, 0.05, -5.1), 90, 0], [Vector3(-14.2, 0.05, -30.3), 90, -6], [Vector3(-3.2, 0.05, -8.6), -28, 4], [Vector3(1.6, 0.05, -24.0), 172, 6], [Vector3(-2.2, 0.05, -2.2), -8, 0], [Vector3(-0.6, 0.05, -6.9), 18, -34]]
+	var mu = "mapa=muelle" in A; RenderingServer.render_loop_enabled = false; juego.elegido = "muelle" if mu else "prision"; await _n(20); _empieza(); await _n(30); var L = [[Vector3(-6, 0.05, 24), -24, 8], [Vector3(0, 0.05, 0.5), 0, 4], [Vector3(-10.5, 0.05, -3), 10, 0], [Vector3(-11, 0.05, -29), 80, 0], [Vector3(10.6, 0.05, -31.5), -70, -4], [Vector3(11.4, 0.05, 0.6), 0, 0], [Vector3(14.4, 0.05, -5), -40, 0], [Vector3(-14, 0.05, 4), 220, 4], [Vector3(-1, 0.05, 4.6), 0, 2], [Vector3(22.8, 0.05, -29.8), -90, -14], [Vector3(-9.6, 0.05, -5.1), 90, 0], [Vector3(-14.2, 0.05, -30.3), 90, -6], [Vector3(-3.2, 0.05, -8.6), -28, 4], [Vector3(1.6, 0.05, -24.0), 172, 6], [Vector3(-2.2, 0.05, -2.2), -8, 0], [Vector3(-0.6, 0.05, -6.9), 18, -34]]
+	if mu: L = [[Vector3(0, 0.05, 6.0), 0, 2], [Vector3(-14.0, 0.05, 2.0), -120, 2], [Vector3(14.0, 0.05, 2.0), 130, 3], [Vector3(0.5, 0.05, -12.0), 0, 6], [Vector3(-3.5, 0.05, -21.0), -20, 2], [Vector3(-9.0, 0.05, -31.0), -120, 2], [Vector3(-18.0, 0.05, -14.0), -60, 2]]
 	RenderingServer.render_loop_enabled = false
 	for i in (range(L.size()) if A.size() < 3 else Array(A[2].split(",")).map(func(x): return int(x))):
 		if i == 9: juego.mapa.abre("galeria")
@@ -150,6 +152,9 @@ func _bot(sem: int, mins: float) -> void:
 		if randf() < 0.0015: j.arma.coge(Arma.ORDEN.pick_random())
 		if randf() < 0.002: b["cambiar!"] = true
 		if j.arma._d.has("cartucho") and b.has("disparar"): b["disparar!"] = fmod(t, 0.9) < dt
+		if z == null and randf() < 0.004: var co = juego.mapa.cosas.pick_random(); if co.que != "salida": var pc = NavigationServer3D.map_get_closest_point(mapa, co.p); var cc = NavigationServer3D.map_get_path(mapa, p, pc, true); if cc.size() > 1 and cc[-1].distance_to(pc) < 0.5: meta = pc
+		if juego.usa_cerca and randf() < 0.05: juego.puntos = maxi(juego.puntos, 6000); b["usar!"] = true
+		if z and zd > 4 and randf() < 0.004: b["granada!"] = true
 		j.bot = b; if p.distance_to(ant) < 0.35: quieto += dt
 		else: quieto = 0; ant = p
 		if t - ultimo > 20: ultimo = t; print("t %d oleada %d vivos %d bajas %d fps %d" % [t, juego.oleada, juego.vivos.size(), juego.bajas, Engine.get_frames_per_second()])
@@ -187,3 +192,37 @@ func _coste() -> void:
 		for z in juego.vivos.duplicate(): juego.quita(z)
 		for i in q: var z = Infectado.new(); z.juego = juego; z.tipo = ["pescador", "marinero", "corredor", "recluso"][i % 4]; z.de_pie = true; z.vida = 9999; z.position = juego.jugador.global_position + Vector3(sin(i * 0.35 - 3.1), 0, cos(i * 0.35 - 3.1)) * (3.0 + i * 0.6); juego.add_child(z); juego.vivos.append(z)
 		await _n(30); var a = Time.get_ticks_usec(); await _n(240); print("COSTE ", q, " infectados: ", snappedf((Time.get_ticks_usec() - a) / 240000.0, 0.01), " ms")
+
+## Compra de todo, comprueba que hace lo que dice y le saca foto: -- extras <carpeta> <mapa>
+func _ok(n: String, si: bool) -> void: print("OK   " if si else "MAL  ", n); if not si: fallos += 1
+func _extras() -> void:
+	RenderingServer.render_loop_enabled = false; juego.elegido = A[2]; await _n(20); _empieza(); await _n(30); juego.invencible = true; var j: Jugador = juego.jugador; var E: Extras = juego.extras; var S = Extras.SITIOS[A[2]]
+	_ok("sin corriente no vende", E.con_luz("blindado") == not juego.mapa.D.has("generador")); juego.mapa.enciende(); await _n(150); var k = 0
+	for c in juego.mapa.cosas:
+		if not c.que in ["bebida", "forja", "caja"]: continue
+		var T = Extras._lugar(S[c.id] if c.que != "caja" else S.caja[c.i]); var g = rad_to_deg(T.basis.get_euler().y); juego.puntos = 20000; j.arma.fuera = 0; _pon(T * Vector3(0.0, 0.05, 1.95 if c.que != "caja" else 2.0), g, -4 if c.que != "caja" else -14); await _n(8); var a = juego.puntos
+		await _foto("m%02d_%s" % [k, c.get("id", "caja%d" % c.get("i", 0))]); k += 1; if c.que == "caja" and c.i != 0: continue
+		_pon(T * Vector3(0, 0.05, 1.1), g, 0); await _n(4); var q = juego._ofrece(c); print(c.que, " ", q); if q.is_empty(): _ok("ofrece " + str(c), false); continue
+		j.bot = { "usar!": true }; await _n(2); j.bot = { "x": true }; _ok("cobra " + q[0], a - juego.puntos == q[1])
+		match c.que:
+			"bebida": await _esp(2.4); _ok("la lleva " + c.id, j.bebidas.has(c.id)); if c.id == "blindado": _ok("aguante", j.salud > 200)
+			"forja":
+				await _esp(1.4); _pon(T * Vector3(0, 0.05, 1.9), g, 0); await _n(2); await _foto("f1"); await _esp(2.4); _pon(T * Vector3(0, 0.05, 1.1), g, 0); await _n(3); var an = float(j.arma._d.dano); j.bot = { "usar!": true }; await _n(2); j.bot = { "x": true }; _ok("forjada", j.arma._d.dano > an); await _esp(1.6); await _foto("f2")
+			"caja":
+				_pon(T * Vector3(0, 0.05, 1.7), g, -8); await _esp(1.2); await _foto("c1"); await _esp(3.0); await _foto("c2"); _pon(T * Vector3(0, 0.05, 1.1), g, 0); await _n(3); var ar = E._c_arma; j.bot = { "usar!": true }; await _n(2); j.bot = { "x": true }; await _esp(0.8); _ok("arma de la caja " + ar, j.arma.tiene(ar) >= 0); await _foto("c3")
+	var p = j.global_position; for id in Extras.PODERES: E.suelta(p + Basis(Vector3.UP, j.giro.y) * Vector3([-1.0, -0.5, 0.0, 0.5, 1.0][Extras.PODERES.keys().find(id)], 0, -1.9), id)
+	await _n(10); await _foto("p1"); j.arma.reserva = 0
+	for id in Extras.PODERES: E._coge_poder(id)
+	await _n(5); _ok("munición", j.arma.reserva > 0); _ok("letal y dobles", E.tiene("letal") and E.tiene("dobles")); var b = juego.puntos; juego.gana(10); _ok("puntos dobles", juego.puntos - b == 20); await _esp(1.2); await _foto("p2")
+	juego.invencible = false; if not j.bebidas.has("segunda"): j.bebidas.segunda = true
+	j.dano(9999, j.global_position + Vector3(1, 0, 0)); _ok("segunda ola", j.vivo and j.caido > 0 and j.bebidas.is_empty()); await _esp(0.7); await _foto("s1"); await _esp(4.0); _ok("de pie", j.caido <= 0 and j.agach < 0.1)
+	juego.invencible = true; var bo = 0; while juego.mapa.bocas[bo][2] or not juego.mapa.abiertas.has(juego.mapa.bocas[bo][1]): bo += 1
+	_ok("cinco tablones", E.quedan_tablas(bo) == 5); _pon(juego.mapa.bocas[bo][0] + Vector3(0, 0.05, 1.7), 0, -22); await _n(8); await _foto("t1"); E.cola.append({ "i": bo, "tipo": "recluso", "t": 0.1 }); await _esp(1.5); await _foto("t2"); await _esp(5.0); _ok("rompe y sale", E.quedan_tablas(bo) == 0 and juego.vivos.size() == 1); await _foto("t3")
+	for z in juego.vivos.duplicate(): juego.quita(z)
+	j.bot = { "usar": true }; await _esp(4.0); j.bot = { "x": true }; _ok("se repone", E.quedan_tablas(bo) == 5)
+	var pg = j.global_position; for i in 4: var z = Infectado.new(); z.juego = juego; z.tipo = ["recluso", "marinero", "pescador", "corredor"][i]; z.de_pie = true; z.vida = 100; z.position = pg + Vector3(-1.5 + i, 0, -3.6); juego.add_child(z); juego.vivos.append(z)
+	juego.explota(pg + Vector3(0, 0.3, -3.6)); await _n(2); await _foto("g1"); await _esp(0.12); await _foto("g2"); _ok("la explosión mata", juego.vivos.all(func(z): return z.est == Infectado.MUERE)); for z in juego.vivos.duplicate(): juego.quita(z)
+	var gr = j.granadas; j.arma.fuera = 0; await _esp(0.5); j.bot = { "granada!": true }; await _n(2); j.bot = { "x": true }; _ok("lanza", j.granadas == gr - 1); await _esp(3.2)
+	j.arma.mochila = [Arma.nueva("medusa")]; j.arma.cual = 0; j.arma._monta(); await _esp(2.2); for i in 4: var z = Infectado.new(); z.juego = juego; z.tipo = ["recluso", "marinero", "pescador", "corredor"][i]; z.de_pie = true; z.vida = 100; z.position = pg + Vector3((i % 2) * 1.6 - 0.2, 0, -2.6 - i * 0.7); juego.add_child(z); juego.vivos.append(z)
+	_pon(pg, 0, -3); await _n(4); await _foto("d0"); j.bot = { "disparar!": true, "disparar": true }; await _n(3); j.bot = { "x": true }; await _foto("d1"); await _n(4); await _foto("d2"); await _esp(1.0); var mu = juego.vivos.filter(func(z): return z.est == Infectado.MUERE).size(); print("medusa ", mu); _ok("la Medusa encadena", mu >= 3); for z in juego.vivos.duplicate(): juego.quita(z)
+	juego.invencible = false; E._usos = 9; E._c_arma = "marcha"; E._c_est = 1; E._c_t = 0; var o = E.cual_caja; await _esp(8.0); _ok("la caja se muda", E.cual_caja != o and E._c_est == 0); j.dano(9999, j.global_position + Vector3(1, 0, 0)); _ok("muere", not j.vivo); print("RESULTADO extras ", A[2], " fallos ", fallos)

@@ -86,3 +86,8 @@ def pausa(d,im): d.rounded_rectangle([210,170,330,600],22,fill=255); d.rounded_r
 def correr(d,im):
     d.ellipse([470,70,580,180],fill=255); lin(d,[(470,220),(370,400)],104); lin(d,[(450,240),(310,240),(240,350)],50); lin(d,[(480,240),(540,350),(660,330)],50); lin(d,[(380,410),(500,480),(490,650)],64); lin(d,[(350,410),(300,540),(130,560)],64)
 for f in (disparar,apuntar,recargar,saltar,agachar,golpe,usar,linterna,pausa,correr): ico(f.__name__,f)
+def granada(d,im):
+    c=(384,420); 
+    for k in range(18): a=k*np.pi/9; d.polygon([(c[0]+170*np.cos(a-.13),c[1]+170*np.sin(a-.13)),(c[0]+285*np.cos(a),c[1]+285*np.sin(a)),(c[0]+170*np.cos(a+.13),c[1]+170*np.sin(a+.13))],fill=255)
+    d.ellipse([204,240,564,600],fill=255); d.rounded_rectangle([330,130,438,260],14,fill=255); d.line([438,150,600,210],fill=255,width=34)
+ico('granada',granada)

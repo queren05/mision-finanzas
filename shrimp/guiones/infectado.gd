@@ -47,23 +47,28 @@ func _ready() -> void:
 	ap.add_animation_library("m", _anims); ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL; ap.playback_default_blend_time = 0.22
 	for b in sk.get_bone_count(): hu[String(sk.get_bone_name(b)).replace("mixamorig_", "").replace("mixamorig:", "").replace("mixamorig", "")] = b
 	re = Cuerpo.new(); re.hu = hu; re.prepara(sk); sk.add_child(re); vida_max = vida; grito = randf() > 0.4 or tipo == "bruto"
+	var va = [randi() % PIEL.size(), randi() % TELA.size()]
 	for n in m.find_children("*", "MeshInstance3D", true, false):
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Ajustes.ultra() else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.lod_bias = 1.0; n.layers = 1 | (1 << 11)
-		for i in n.mesh.get_surface_count(): n.set_surface_override_material(i, _material(n.mesh.surface_get_material(i)))
-	var e = randf_range(0.95, 1.06) * (1.26 if tipo == "bruto" else 1.0); gordo = 1.35 if tipo == "bruto" else 1.0; scale = Vector3.ONE * e
+		for i in n.mesh.get_surface_count(): n.set_surface_override_material(i, _material(n.mesh.surface_get_material(i), va))
+	var e = randf_range(0.95, 1.06) * (1.26 if tipo == "bruto" else 1.0); gordo = 1.35 if tipo == "bruto" else 1.0; var an = randf_range(0.94, 1.09) if tipo != "bruto" else 1.0; scale = Vector3(e * an, e, e * an)
 	sombra = MeshInstance3D.new(); var q = PlaneMesh.new(); q.size = Vector2(1.7, 1.7); sombra.mesh = q; sombra.material_override = _sombra(); sombra.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; sombra.position.y = 0.022; add_child(sombra); sombra.top_level = true
 	rotation.y = rumbo; ci = 0; _mudo = randf_range(2, 6); _t = 0
 	if de_pie: est = VA; _elige(); ap.advance(0.0)
 	else: var s = ["sale_1", "sale_2"].pick_random(); _toca(s, 0.0, 1.45 if tipo != "corredor" else 1.9); est = SALE; ap.advance(0.0)
+## para que dos del mismo tipo no parezcan gemelos
+const PIEL := [Color(1, 1, 1), Color(0.80, 0.86, 0.90), Color(0.90, 0.95, 0.74), Color(0.72, 0.60, 0.52)]
+const TELA := [Color(1, 1, 1), Color(0.70, 0.71, 0.74), Color(0.88, 0.80, 0.68), Color(0.56, 0.53, 0.50)]
 static var _mats := {}
 static var _somb: StandardMaterial3D
-static func _material(m: StandardMaterial3D) -> StandardMaterial3D:
-	if not _mats.has(m): var n = m.duplicate(); n.roughness = 1.0; n.rim_enabled = true; n.rim = 0.16; n.rim_tint = 0.3; n.metallic_specular = _lustre(); n.emission_enabled = n.albedo_texture != null; n.emission_texture = n.albedo_texture; n.emission = _propia(); n.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY; n.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX; _mats[m] = n
-	return _mats[m]
+static func _material(m: StandardMaterial3D, va := [0, 0]) -> StandardMaterial3D:
+	var tela = "tela" in m.resource_name; var k = [m, va[1 if tela else 0]]
+	if not _mats.has(k): var n = m.duplicate(); var c: Color = TELA[k[1]] if tela else PIEL[k[1]]; n.albedo_color *= c; n.set_meta("tono", c); n.roughness = 1.0; n.rim_enabled = true; n.rim = 0.16; n.rim_tint = 0.3; n.metallic_specular = _lustre(); n.emission_enabled = n.albedo_texture != null; n.emission_texture = n.albedo_texture; n.emission = _propia() * c; n.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY; n.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX; _mats[k] = n
+	return _mats[k]
 static func _propia() -> Color: return Color(0.36, 0.37, 0.41) if Ajustes.ultra() else Color(0.56, 0.58, 0.62)   # en Ultra los iluminan las lámparas
 static func _lustre() -> float: return 0.11 if Ajustes.ultra() else 0.27   # las lámparas de verdad ya sacan brillo de sobra
 static func pon_ultra() -> void:
-	for m in _mats: _mats[m].emission = _propia(); _mats[m].metallic_specular = _lustre()
+	for m in _mats: _mats[m].emission = _propia() * _mats[m].get_meta("tono"); _mats[m].metallic_specular = _lustre()
 static func _sombra() -> StandardMaterial3D:
 	if _somb == null:
 		_somb = StandardMaterial3D.new(); _somb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _somb.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; var g = GradientTexture2D.new(); var gr = Gradient.new(); gr.set_color(0, Color(0, 0, 0, 0.72)); gr.set_color(1, Color(0, 0, 0, 0)); gr.add_point(0.45, Color(0, 0, 0, 0.34)); g.gradient = gr; g.fill = GradientTexture2D.FILL_RADIAL; g.fill_from = Vector2(0.5, 0.5); g.fill_to = Vector2(1.0, 0.5); g.width = 64; g.height = 64; _somb.albedo_texture = g; _somb.render_priority = -1
@@ -117,7 +122,7 @@ func _vida(dt: float, J: Jugador, lej: float) -> void:
 		if est == VA and J.vivo and lej < 4.2: al = clampf((4.2 - lej) / 2.4, 0, 0.85) * (1.0 if tipo != "bruto" else 0.5)
 		if est == ATACA: bo = 0.95 if _t < 0.5 else maxf(0.0, 0.9 - (_t - 0.5) * 6.0); al = 0.35 if not repta else sin(clampf(_t / 1.2, 0, 1) * PI) * 1.2
 		if est == GRITA: bo = sin(clampf(_t / _an_len(), 0, 1) * PI) * 1.1
-		if _mudo < 0: _mudo = randf_range(4, 10); _gime("gru_" + str(randi() % 8))
+		if _mudo < 0: _mudo = randf_range(4, 10); _gime(Sonido.toma("gru_", 14))
 	else: re.mira = re.mira.lerp(Vector2.ZERO, 1 - exp(-dt * 8))
 	re.boca = bo; re.alcanza = al; re.blanco = J.cam.global_position + Vector3(0, -0.28, 0)
 
@@ -145,13 +150,13 @@ func _anda(dt: float, d: Vector3, lej: float) -> void:
 	rotation.z = 0.0; var re_ = (global_position - ant).length() / maxf(dt, 0.001); if re_ < v0 * 0.2 and lej > 2: atasco += dt
 	else: atasco = maxf(0, atasco - dt)
 	ap.speed_scale = clampf(re_ / maxf(v0, 0.1), 0.55, 1.15)
-	if not grito and _t > 1.0 and lej < 10 and lej > 3.5 and not repta and juego.jugador.vivo and _se_ve: grito = true; est = GRITA; _t = 0; ap.speed_scale = 1.0; _toca(["grita_1", "grita_2"].pick_random(), 0.25, 1.05); _gime("gru_" + str(randi() % 6), 1.0, 0.85); return
+	if not grito and _t > 1.0 and lej < 10 and lej > 3.5 and not repta and juego.jugador.vivo and _se_ve: grito = true; est = GRITA; _t = 0; ap.speed_scale = 1.0; _toca(["grita_1", "grita_2"].pick_random(), 0.25, 1.05); _gime("z_roar" + str(randi_range(1, 3)), 1.0, 0.95); return
 	if lej < (1.32 if tipo != "bruto" else 1.7) and juego.jugador.vivo and absf(wrapf(atan2(d.x, d.z) - rotation.y, -PI, PI)) < 0.7 and not juego.tapado(global_position + Vector3(0, 1.2, 0), juego.jugador.cam.global_position):
 		est = ATACA; _t = 0; _pego = false; ap.speed_scale = 1.0; _ataca()
 	elif not juego.jugador.vivo and lej < 1.8 and _an != "quieto_1": vel = Vector3.ZERO; paso_an = "anda_6"
 
 func _ataca() -> void:
-	_gime("gru_" + str(randi() % 6)); if repta: return
+	_gime(Sonido.toma("ata_", 8), -3.0); if repta: return
 	var n = "ataca_" + str(randi_range(1, 8)); _toca(n, 0.16, clampf(float(_anims.get_animation(n).get_meta("golpe", 0.68)) / (0.62 if tipo != "bruto" else 0.85), 0.85, 1.9) * (1.0 if tipo != "corredor" else 1.2))
 func _gira(a: float, dt: float, r: float) -> void: rotation.y += clampf(wrapf(a - rotation.y, -PI, PI), -r * dt, r * dt)
 func _mueve(dt: float, _lej: float) -> void:
@@ -178,15 +183,15 @@ func golpea(n: float, h: Dictionary, d: Vector3, culata := false) -> bool:
 	if vida <= 0: _muere(d, h, culata, n); return true
 	if h.zona == 3 and tipo != "bruto":
 		_mal.p += n
-		if not repta and _mal.p > vida_max * 0.5: repta = true; est = VA; ap.speed_scale = 1.0; _elige(); _gime("z_death" + str(randi_range(1, 3)), -6); return false
+		if not repta and _mal.p > vida_max * 0.5: repta = true; est = VA; ap.speed_scale = 1.0; _elige(); _gime(Sonido.toma("mue_", 6), -6); return false
 	if h.zona == 2 and tipo != "bruto" and re.sin_brazo == "" and (h.hueso.ends_with("ForeArm") or n > 90):
 		var br = "Left" if h.hueso.begins_with("Left") else "Right"; _mal[br] += n
-		if _mal[br] > vida_max * 0.42: re.sin_brazo = br; juego.fx.cabeza(pos_hueso(br + "ForeArm"), d); Sonido.en("headshot", h.p, -7)
+		if _mal[br] > vida_max * 0.42: re.sin_brazo = br; juego.fx.cabeza(pos_hueso(br + "ForeArm"), d); Sonido.en(Sonido.toma("headshot", 4, 1), h.p, -7)
 	if repta: return false
 	if est in [VA, GRITA] and (culata or n > vida_max * 0.45 or randf() < (0.30 if h.zona == 3 else 0.05)) and (tipo != "bruto" or randf() < 0.15): est = TROPIEZA; _t = 0; ap.speed_scale = 1; _dura = randf_range(0.65, 0.95); vel = d * Vector3(1, 0, 1) * (2.4 if culata else 1.3); _toca("tropieza_" + str(randi_range(1, 3)), 0.12, 1.15 * (1.0 if d.dot(global_basis.z) > 0 else -1.0))
 	return false
 func _muere(d: Vector3, h: Dictionary, culata: bool, n := 40.0) -> void:
 	est = MUERE; _t = 0; ap.speed_scale = 1.0
 	if not repta: _toca("muere_" + str(randi_range(1, 6)), 0.10, randf_range(1.0, 1.25))
-	re.suelo = global_position.y; re.suelta(sk, (d + Vector3(0, 0.12 if tipo != "bruto" else 0.0, 0)) * (clampf(n / 26.0, 1.2, 5.5) if not culata else 3.6) / (1.0 if tipo != "bruto" else 2.6), h.p, vel); Sonido.en(["z_death1", "z_death2", "z_death3"].pick_random(), global_position + Vector3(0, 1.4, 0), -5, 0.9, 0.12)
-	if h.zona == 0 and not culata: sin_cabeza = true; re.sin_cab = true; juego.fx.cabeza(pos_hueso("Head"), d); Sonido.en("headshot", h.p, -3)
+	re.suelo = global_position.y; re.suelta(sk, (d + Vector3(0, 0.12 if tipo != "bruto" else 0.0, 0)) * (clampf(n / 26.0, 1.2, 5.5) if not culata else 3.6) / (1.0 if tipo != "bruto" else 2.6), h.p, vel); Sonido.en(Sonido.toma("mue_", 6), global_position + Vector3(0, 1.4, 0), -5, 0.9, 0.12)
+	if h.zona == 0 and not culata: sin_cabeza = true; re.sin_cab = true; juego.fx.cabeza(pos_hueso("Head"), d); Sonido.en(Sonido.toma("headshot", 4, 1), h.p, -3)

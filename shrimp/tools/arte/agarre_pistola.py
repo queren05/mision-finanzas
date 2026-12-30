@@ -55,7 +55,7 @@ P_D = ((-.030, -.050, -.004), (-.031, -.014, .000), (-.029, .020, .001))
 exec(os.environ.get('PR', ''))
 B0 = sopa(G); ad = {d: cierra(md, d, 0, B0) for d in DD[1:]}; ad = dict(indice=[10, 50, 30], **ad, pulgar=[0, 0, 0]); qd = pulgar(md, P_D, 0); posa(bpy.data.objects['Esqueleto'], md, ad, qd, 0)
 # ---- izquierda, sobre los dedos de la derecha
-mi = coloca((-.052, .012, -.043), (-.12, .90, -.42), (0, .43, .90), 1); P_I = ((-.044, -.024, -.012), (-.038, .012, -.013), (-.033, .040, -.013))
+mi = coloca((-.052, .012, -.043), (-.12, .93, -.30), (0, .43, .90), 1); P_I = ((-.044, -.024, -.012), (-.038, .012, -.013), (-.033, .040, -.013))
 exec(os.environ.get('PR2', ''))
 B1 = sopa(G + [bpy.data.objects['brazo']]); ai = {d: cierra(mi, d, 1, B1, tope=(48, 88, 55), hol=.80, blando=.45) for d in DD}; ai = {d: [q[0], q[1] + 6, q[2] + 16] for d, q in ai.items()}; ai['pulgar'] = [0, 0, 0]; qi = pulgar(mi, P_I, 1); posa(bpy.data.objects['Esqueleto_i'], mi, ai, qi, 1); print(ad, ai)
 V_ = json.load(open(DST)); V_['derecha'] = guarda(md, ad, qd, 0); V_['izquierda'] = guarda(mi, ai, qi, 1); json.dump(V_, open(DST, 'w'))

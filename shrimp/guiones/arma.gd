@@ -7,16 +7,23 @@ signal recargada
 ## cad: segundos entre tiros · auto · tam/res: cargador y reserva · dano · perd: perdigones · disp: dispersión sin apuntar · ret: retroceso · t: recarga · cer: recorrido del cerrojo
 ## alt: altura de la mira · ap: distancia al apuntar · zoom: campo de visión al apuntar · boca y eje: punta y altura del cañón · pasa: infectados que atraviesa
 const DATOS := {
-	"pistola": { "nom": "Percebe P-17", "cad": 0.13, "auto": false, "tam": 17, "res": 119, "dano": 36.0, "perd": 1, "disp": 0.75, "ret": 0.95, "t": 1.55, "t_v": 1.8, "cer": 0.030, "alt": 0.0445, "ap": 0.43, "zoom": 0.80, "boca": 0.133, "eje": 0.025, "pasa": 1, "cad_p": Vector3(0.080, -0.150, -0.56), "exp": Vector3(0.016, 0.034, -0.03), "son": "tiro_pistola", "fg": 0.62, "agil": 1.0, "pu": true, "precio": 0 },
-	"subfusil": { "nom": "Nécora N-9", "cad": 0.066, "auto": true, "tam": 32, "res": 224, "dano": 27.0, "perd": 1, "disp": 0.85, "ret": 0.62, "t": 1.85, "t_v": 2.2, "cer": 0.040, "alt": 0.0870, "ap": 0.19, "zoom": 0.78, "boca": 0.306, "eje": 0.036, "pasa": 1, "cad_p": Vector3(0.112, -0.150, -0.265), "exp": Vector3(0.022, 0.040, -0.058), "son": "tiro_subfusil", "fg": 0.34, "agil": 1.0, "pu": true, "precio": 1000 },
-	"sg4": { "nom": "Lonja SG-4", "cad": 0.082, "auto": true, "tam": 30, "res": 210, "dano": 38.0, "perd": 1, "disp": 1.0, "ret": 1.0, "t": 2.05, "t_v": 2.45, "cer": 0.055, "alt": 0.0905, "ap": 0.165, "zoom": 0.72, "boca": 0.51, "eje": 0.034, "pasa": 2, "cad_p": Vector3(0.118, -0.150, -0.275), "exp": Vector3(0.026, 0.040, -0.055), "son": "disparo", "fg": 1.0, "agil": 0.95, "precio": 1400 },
-	"escopeta": { "nom": "Cigala 12", "cad": 0.78, "auto": false, "tam": 6, "res": 48, "dano": 30.0, "perd": 9, "disp": 1.0, "ret": 3.3, "t": 0.52, "t_v": 0.52, "cer": 0.060, "alt": 0.0690, "ap": 0.17, "zoom": 0.80, "boca": 0.575, "eje": 0.036, "pasa": 1, "cad_p": Vector3(0.118, -0.140, -0.265), "exp": Vector3(0.026, 0.036, -0.052), "son": "tiro_escopeta", "fg": 1.45, "agil": 0.93, "cartucho": true, "precio": 1500 },
-	"precision": { "nom": "Faro F-7", "cad": 0.30, "auto": false, "tam": 10, "res": 70, "dano": 210.0, "perd": 1, "disp": 2.6, "ret": 2.5, "t": 2.35, "t_v": 2.8, "cer": 0.060, "alt": 0.1040, "ap": 0.205, "zoom": 0.24, "boca": 0.72, "eje": 0.035, "pasa": 4, "cad_p": Vector3(0.122, -0.165, -0.270), "exp": Vector3(0.026, 0.040, -0.060), "son": "tiro_precision", "fg": 1.35, "agil": 0.88, "mira": true, "precio": 2500 },
-	"ametralladora": { "nom": "Bogavante B-60", "cad": 0.098, "auto": true, "tam": 80, "res": 320, "dano": 48.0, "perd": 1, "disp": 1.7, "ret": 1.25, "t": 4.0, "t_v": 4.5, "cer": 0.050, "alt": 0.1030, "ap": 0.20, "zoom": 0.80, "boca": 0.66, "eje": 0.036, "pasa": 3, "cad_p": Vector3(0.130, -0.175, -0.270), "exp": Vector3(0.030, 0.034, -0.070), "son": "tiro_ametralladora", "fg": 1.15, "agil": 0.82, "precio": 3000 },
+	"pistola": { "nom": "Percebe P-17", "cad": 0.13, "auto": false, "tam": 17, "res": 119, "dano": 36.0, "perd": 1, "disp": 0.75, "ret": 0.95, "t": 1.55, "t_v": 1.8, "cer": 0.030, "alt": 0.0445, "ap": 0.43, "zoom": 0.80, "boca": 0.133, "eje": 0.025, "pasa": 1, "cad_p": Vector3(0.080, -0.150, -0.56), "exp": Vector3(0.016, 0.034, -0.03), "son": "pistola", "fg": 0.62, "agil": 1.0, "pu": true, "precio": 0 },
+	"subfusil": { "nom": "Nécora N-9", "cad": 0.066, "auto": true, "tam": 32, "res": 224, "dano": 27.0, "perd": 1, "disp": 0.85, "ret": 0.62, "t": 1.85, "t_v": 2.2, "cer": 0.040, "alt": 0.0870, "ap": 0.19, "zoom": 0.78, "boca": 0.306, "eje": 0.036, "pasa": 1, "cad_p": Vector3(0.112, -0.150, -0.265), "exp": Vector3(0.022, 0.040, -0.058), "son": "subfusil", "fg": 0.34, "agil": 1.0, "pu": true, "precio": 1000 },
+	"sg4": { "nom": "Lonja SG-4", "cad": 0.082, "auto": true, "tam": 30, "res": 210, "dano": 38.0, "perd": 1, "disp": 1.0, "ret": 1.0, "t": 2.05, "t_v": 2.45, "cer": 0.055, "alt": 0.0905, "ap": 0.165, "zoom": 0.72, "boca": 0.51, "eje": 0.034, "pasa": 2, "cad_p": Vector3(0.118, -0.150, -0.275), "exp": Vector3(0.026, 0.040, -0.055), "son": "fusil", "fg": 1.0, "agil": 0.95, "precio": 1400 },
+	"escopeta": { "nom": "Cigala 12", "cad": 0.78, "auto": false, "tam": 6, "res": 48, "dano": 30.0, "perd": 9, "disp": 1.0, "ret": 3.3, "t": 0.52, "t_v": 0.52, "cer": 0.060, "alt": 0.0678, "cab": 0.0204, "ap": 0.17, "zoom": 0.80, "boca": 0.575, "eje": 0.036, "pasa": 1, "cad_p": Vector3(0.118, -0.140, -0.265), "exp": Vector3(0.026, 0.036, -0.052), "son": "escopeta", "fg": 1.45, "agil": 0.93, "cartucho": true, "precio": 1500 },
+	"precision": { "nom": "Faro F-7", "cad": 0.30, "auto": false, "tam": 10, "res": 70, "dano": 210.0, "perd": 1, "disp": 2.6, "ret": 2.5, "t": 2.35, "t_v": 2.8, "cer": 0.060, "alt": 0.1040, "ap": 0.205, "zoom": 0.24, "boca": 0.72, "eje": 0.035, "pasa": 4, "cad_p": Vector3(0.122, -0.165, -0.270), "exp": Vector3(0.026, 0.040, -0.060), "son": "precision", "fg": 1.35, "agil": 0.88, "mira": true, "precio": 2500 },
+	"ametralladora": { "nom": "Bogavante B-60", "cad": 0.098, "auto": true, "tam": 80, "res": 320, "dano": 48.0, "perd": 1, "disp": 1.7, "ret": 1.25, "t": 4.0, "t_v": 4.5, "cer": 0.050, "alt": 0.1030, "ap": 0.20, "zoom": 0.80, "boca": 0.66, "eje": 0.036, "pasa": 3, "cad_p": Vector3(0.130, -0.175, -0.270), "exp": Vector3(0.030, 0.034, -0.070), "son": "ametralladora", "fg": 1.15, "agil": 0.82, "precio": 3000 },
+	"buey": { "nom": "Buey U-45", "cad": 0.098, "auto": true, "tam": 25, "res": 200, "dano": 44.0, "perd": 1, "disp": 0.95, "ret": 0.85, "t": 1.95, "t_v": 2.3, "cer": 0.045, "alt": 0.0910, "ap": 0.19, "zoom": 0.78, "boca": 0.352, "eje": 0.036, "pasa": 1, "cad_p": Vector3(0.114, -0.152, -0.265), "exp": Vector3(0.024, 0.040, -0.070), "son": "subfusil", "fg": 0.8, "agil": 0.98, "precio": 1300 },
+	"asalto": { "nom": "Centollo C-47", "cad": 0.1, "auto": true, "tam": 30, "res": 240, "dano": 52.0, "perd": 1, "disp": 1.15, "ret": 1.3, "t": 2.2, "t_v": 2.65, "cer": 0.060, "alt": 0.0790, "ap": 0.19, "zoom": 0.76, "boca": 0.532, "eje": 0.034, "pasa": 2, "cad_p": Vector3(0.118, -0.145, -0.275), "exp": Vector3(0.026, 0.041, -0.012), "son": "asalto", "fg": 1.1, "agil": 0.94, "precio": 1800 },
+	"tambor": { "nom": "Langosta L-12", "cad": 0.2, "auto": true, "tam": 20, "res": 100, "dano": 25.0, "perd": 8, "disp": 1.0, "ret": 2.0, "t": 2.9, "t_v": 3.3, "cer": 0.070, "alt": 0.0965, "ap": 0.20, "zoom": 0.80, "boca": 0.59, "eje": 0.042, "pasa": 1, "cad_p": Vector3(0.128, -0.165, -0.265), "exp": Vector3(0.028, 0.044, -0.074), "son": "escopeta", "fg": 1.4, "agil": 0.86, "precio": 3000 },
+	"cachalote": { "nom": "Cachalote M-50", "cad": 0.62, "auto": false, "tam": 6, "res": 48, "dano": 620.0, "perd": 1, "disp": 3.2, "ret": 4.0, "t": 2.9, "t_v": 3.4, "cer": 0.090, "alt": 0.1240, "ap": 0.215, "zoom": 0.20, "boca": 0.89, "eje": 0.042, "pasa": 8, "cad_p": Vector3(0.130, -0.180, -0.270), "exp": Vector3(0.028, 0.046, -0.086), "son": "precision", "fg": 1.8, "agil": 0.80, "mira": true, "precio": 4000 },
+	"medusa": { "nom": "Medusa M-1", "cad": 0.42, "auto": false, "tam": 12, "res": 72, "dano": 900.0, "perd": 1, "disp": 0.5, "ret": 1.5, "t": 2.3, "t_v": 2.6, "cer": 0.020, "alt": 0.0860, "ap": 0.24, "zoom": 0.80, "boca": 0.44, "eje": 0.042, "pasa": 1, "cad_p": Vector3(0.120, -0.158, -0.270), "exp": Vector3(0.024, 0.046, 0.060), "son": "medusa", "fg": 0.0, "agil": 0.95, "rayo": true, "precio": 0 },
 }
-const ORDEN := ["pistola", "subfusil", "sg4", "escopeta", "precision", "ametralladora"]
+const ORDEN := ["pistola", "subfusil", "buey", "sg4", "asalto", "escopeta", "tambor", "precision", "cachalote", "ametralladora", "medusa"]
 var mochila: Array = []      # [{n, car, res}]
 var cual := 0
+var fuera := 0.0             # rato con las manos ocupadas: beber o esperar a la forja
+var _fu := 0.0
 var cargador: int:
 	get: return mochila[cual].car
 	set(x): mochila[cual].car = x
@@ -35,6 +42,21 @@ var rec := -1.0
 var rec_vacio := false
 var apunta := 0.0
 var sprint := 0.0
+## por arma: hombro y hacia dónde cae el codo, derecho e izquierdo. Medidos con prueba_arma.gd para que la muñeca no se parta
+const HOMBROS := {
+	"pistola": [Vector3(0.18, -0.20, 0.18), Vector3(0.5, -1.0, 0.1), Vector3(-0.17, -0.20, 0.18), Vector3(-0.4, -1.0, 0.1)],
+	"subfusil": [Vector3(0.22, -0.18, 0.4), Vector3(1.0, 0.2, 0.1), Vector3(-0.1, -0.18, 0.3), Vector3(-0.1, -1.0, 0.1)],
+	"sg4": [Vector3(0.22, -0.18, 0.4), Vector3(1.0, 0.2, 0.1), Vector3(-0.31, -0.26, 0.15), Vector3(-1.2, -0.3, 0.1)],
+	"escopeta": [Vector3(0.16, -0.18, 0.35), Vector3(1.0, 0.2, 0.1), Vector3(-0.31, -0.26, 0.1), Vector3(-1.2, -0.3, 0.1)],
+	"precision": [Vector3(0.19, -0.18, 0.35), Vector3(1.0, 0.2, 0.1), Vector3(-0.28, -0.26, 0.15), Vector3(-1.2, -0.3, 0.1)],
+	"ametralladora": [Vector3(0.16, -0.18, 0.35), Vector3(1.0, 0.2, 0.1), Vector3(-0.31, -0.3, 0.1), Vector3(-1.2, -0.3, 0.1)],
+	"asalto": [Vector3(0.19, -0.18, 0.35), Vector3(1.0, 0.2, 0.1), Vector3(-0.28, -0.26, 0.15), Vector3(-1.0, 0.2, 0.1)],
+	"tambor": [Vector3(0.19, -0.18, 0.35), Vector3(1.0, 0.2, 0.1), Vector3(-0.31, -0.26, 0.1), Vector3(-1.2, -0.3, 0.1)],
+	"buey": [Vector3(0.19, -0.22, 0.35), Vector3(1.0, 0.2, 0.1), Vector3(-0.31, -0.3, 0.15), Vector3(-1.0, 0.2, 0.1)],
+	"cachalote": [Vector3(0.19, -0.18, 0.35), Vector3(1.0, 0.2, 0.1), Vector3(-0.28, -0.26, 0.05), Vector3(-1.2, -0.3, 0.1)],
+	"medusa": [Vector3(0.22, -0.18, 0.35), Vector3(1.0, 0.2, 0.1), Vector3(-0.28, -0.26, 0.15), Vector3(-1.0, 0.2, 0.1)] }
+static var prueba_h := []
+static var prueba_s := []   # postura al correr que prueba prueba_arma.gd
 var golpe := -1.0
 var sacar := 0.0
 var _guarda := -1.0          # bajando el arma para cambiar
@@ -86,10 +108,11 @@ func duele(l: float) -> void: v_pos += Vector3(0.7 * l, -0.7, 0.8); v_rot += Vec
 func _ready() -> void:
 	for n in ORDEN:
 		var a: Node3D = load("res://assets/armas/" + n + ".glb").instantiate(); add_child(a); a.visible = false; var M := { "nodo": a, "ag": JSON.parse_string(FileAccess.get_file_as_string("res://assets/armas/agarre_" + n + ".json")), "m": {} }
-		for p in ["arma", "cerrojo", "tirador", "gatillo", "cargador", "lente"]:
+		for p in ["arma", "cerrojo", "tirador", "gatillo", "cargador", "lente", "brillo"]:
 			var x = a.find_child(p, true, false); if x == null: continue
 			M.m[p] = x
 			if p == "lente": var l = ShaderMaterial.new(); l.shader = _visor(); x.material_override = l; x.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif p == "brillo": _mat(x); _luce(x)
 			else: _mat(x)
 		_mod[n] = M
 		if n != "escopeta": var cv = (M.m.cargador as MeshInstance3D).duplicate(); add_child(cv); cv.visible = false; _caen[n] = cv
@@ -106,21 +129,51 @@ func _ready() -> void:
 
 static func nueva(n: String) -> Dictionary: return { "n": n, "car": DATOS[n].tam, "res": DATOS[n].res }
 func nombre() -> String: return mochila[cual].n
+## Los datos del arma, contando si ha pasado por la forja
+func datos(i: int) -> Dictionary: var m = mochila[i]; return _forjada(m.n) if m.get("forja", false) else DATOS[m.n]
+const FORJA := { "pistola": ["Percebe Rey", 2.6, 1.5], "subfusil": ["Nécora Reina", 2.1, 1.6], "sg4": ["Subasta Final", 2.0, 1.5], "escopeta": ["Cigala Real", 2.0, 1.7], "precision": ["Luz de Costa", 2.4, 1.5], "ametralladora": ["Bogavante Azul", 1.9, 1.5], "buey": ["Buey de Mar", 2.1, 1.6], "asalto": ["Centollo Imperial", 2.0, 1.5], "tambor": ["Langosta Termidor", 1.9, 1.6], "cachalote": ["Moby", 2.2, 1.7], "medusa": ["Carabela", 2.5, 1.7] }
+static var _fj := {}
+static func _forjada(n: String) -> Dictionary:
+	if _fj.has(n): return _fj[n]
+	var d = DATOS[n].duplicate(); var f = FORJA.get(n, [d.nom + " II", 2.0, 1.5]); d.nom = f[0]; d.dano *= f[1]; d.tam = int(d.tam * f[2]); d.res = d.tam * 8; d.pasa += 1; d.ret *= 0.85; _fj[n] = d; return d
+func forja(i: int) -> void:
+	var m = mochila[i]; m.forja = true; var d = datos(i); m.car = d.tam; m.res = d.res; m.erase("vista"); if i == cual: _monta()
+## La marca de la forja: vetas al rojo que recorren el metal
+static var _veta: StandardMaterial3D
+func _pinta_forja(si: bool) -> void:
+	if _veta == null:
+		var r = FastNoiseLite.new(); r.noise_type = FastNoiseLite.TYPE_CELLULAR; r.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB; r.frequency = 0.028; r.fractal_type = FastNoiseLite.FRACTAL_NONE; var g = Gradient.new(); g.set_color(0, Color(1, 0.55, 0.16, 1)); g.set_color(1, Color(0.25, 0.02, 0, 0)); g.add_point(0.10, Color(1, 0.22, 0.03, 0.75)); g.set_offset(2, 0.26)
+		var x = NoiseTexture2D.new(); x.noise = r; x.seamless = true; x.width = 512; x.height = 512; x.color_ramp = g; x.generate_mipmaps = true; _veta = StandardMaterial3D.new(); _veta.albedo_texture = x; _veta.albedo_color = Color(1.7, 1.7, 1.7); _veta.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _veta.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; _veta.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; _veta.uv1_triplanar = true; _veta.uv1_scale = Vector3.ONE * 7.0
+		_veta.use_z_clip_scale = true; _veta.z_clip_scale = 0.12; _veta.use_fov_override = true; _veta.fov_override = 58.0
+	for m in _mod[nombre()].nodo.find_children("*", "MeshInstance3D", true, false): if String(m.name) != "lente" and not "mira" in String(m.name): m.material_overlay = _veta if si else null
+## Beber: la izquierda sube la botella a la boca, con el mismo agarre que la empuñadura delantera de la Nécora
+var _beb := -1.0
+var _bot: Node3D
+const K_BEBE := [[0.18, Vector3(-0.17, -0.46, -0.32), Vector3(0.1, 0, -0.2)], [0.55, Vector3(-0.085, -0.165, -0.36), Vector3(0.12, 0.25, -0.12)], [0.80, Vector3(-0.070, -0.150, -0.34), Vector3(0.25, 0.15, -0.10)], [1.05, Vector3(-0.012, -0.135, -0.265), Vector3(1.45, 0, 0)], [1.30, Vector3(-0.006, -0.112, -0.258), Vector3(1.80, 0, 0.04)], [1.52, Vector3(-0.008, -0.108, -0.262), Vector3(1.92, 0, 0.02)], [1.72, Vector3(-0.10, -0.20, -0.33), Vector3(0.6, 0.1, -0.2)], [1.98, Vector3(-0.22, -0.50, -0.30), Vector3(0.2, 0, -0.5)]]
+func bebe(col: Color) -> void:
+	if _bot == null:
+		_bot = Node3D.new(); add_child(_bot)
+		for q in [[[[0.0, -0.075], [0.019, -0.074], [0.0205, -0.068], [0.0205, 0.030], [0.0165, 0.055], [0.0085, 0.080], [0.0085, 0.112], [0.0, 0.112]], Color.WHITE, 0.12, 0.0], [[[0.0208, -0.040], [0.0210, -0.038], [0.0210, 0.014], [0.0208, 0.016]], Color(0.86, 0.83, 0.74), 0.8, 0.0], [[[0.0094, 0.100], [0.0098, 0.102], [0.0098, 0.113], [0.0, 0.114]], Color(0.80, 0.62, 0.28), 0.3, 0.9]]:
+			var st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var N = 20; var P = q[0]
+			for i in P.size(): for k in N + 1: var a = TAU * k / N; st.set_uv(Vector2(float(k) / N, float(i) / P.size())); st.add_vertex(Vector3(cos(a) * P[i][0], P[i][1], sin(a) * P[i][0]))
+			for i in P.size() - 1: for k in N: var o = i * (N + 1) + k; for z in [o, o + N + 1, o + 1, o + 1, o + N + 1, o + N + 2]: st.add_index(z)
+			st.generate_normals(); var m = StandardMaterial3D.new(); m.albedo_color = q[1]; m.roughness = q[2]; m.metallic = q[3]; m.cull_mode = BaseMaterial3D.CULL_DISABLED; st.set_material(m); var x = MeshInstance3D.new(); x.mesh = st.commit(); _bot.add_child(x); _mat(x)
+	var s: StandardMaterial3D = (_bot.get_child(0) as MeshInstance3D).get_surface_override_material(0); s.albedo_color = Color(col.r * 0.40, col.g * 0.40, col.b * 0.40); s.emission_enabled = true; s.emission = col; s.emission_energy_multiplier = 0.06; _beb = 0.0; fuera = 2.1
 func tiene(n: String) -> int:
 	for i in mochila.size(): if mochila[i].n == n: return i
 	return -1
 ## Coge un arma: ocupa el hueco libre o cambia la de la mano
 func coge(n: String, huecos := 2) -> void:
-	var i = tiene(n); if i >= 0: mochila[i].res = DATOS[n].res; cambia(i); return
+	var i = tiene(n); if i >= 0: mochila[i].res = datos(i).res; cambia(i); return
 	if mochila.size() < huecos: mochila.append(nueva(n)); cambia(mochila.size() - 1)
 	else: mochila[cual] = nueva(n); _monta()
 func _monta() -> void:
 	for n in _mod: _mod[n].nodo.visible = false
-	var M = _mod[nombre()]; _d = DATOS[nombre()]; M.nodo.visible = true; malla = M.m; ag = M.ag; rec = -1; golpe = -1; bomba = 9.0; _hechos = {}; _cad = 0.1; sacar = 0.42; _seg = 0; _cer = 0; _ocio = 0; _estreno = -1.0
+	var M = _mod[nombre()]; _d = datos(cual); _pinta_forja(mochila[cual].get("forja", false)); M.nodo.visible = true; malla = M.m; ag = M.ag; rec = -1; golpe = -1; bomba = 9.0; _hechos = {}; _cad = 0.1; sacar = 0.42; _seg = 0; _cer = 0; _ocio = 0; _estreno = -1.0
 	if not mochila[cual].has("vista"): mochila[cual].vista = true; _estreno = 0.0
 	var p = Vector3(0, _d.eje, -_d.boca); fogo.position = p + Vector3(0, 0, -0.035); luz.position = p + Vector3(0, 0, -0.10)
 func cambia(i: int) -> void:
-	if i == cual or i < 0 or i >= mochila.size(): return
+	if i == cual or i < 0 or i >= mochila.size() or fuera > 0: return
 	_sig = i; if _guarda < 0: _guarda = 0.0; rec = -1; Sonido.toca("load1", -20, 0.8)
 
 func _mat(m: MeshInstance3D) -> void:
@@ -128,20 +181,23 @@ func _mat(m: MeshInstance3D) -> void:
 	for i in m.mesh.get_surface_count():
 		var s: StandardMaterial3D = m.mesh.surface_get_material(i).duplicate(); s.use_z_clip_scale = true; s.z_clip_scale = 0.12; s.use_fov_override = true; s.fov_override = 58.0; s.rim_enabled = true; s.rim = 0.25; s.rim_tint = 0.4; s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC; m.set_surface_override_material(i, s); _mats.append(s)
 
+## El cristal encendido de la Medusa
+var _br_m: StandardMaterial3D
+func _luce(x: MeshInstance3D) -> void: var s: StandardMaterial3D = x.get_surface_override_material(0); s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; s.albedo_color = Color(0.35, 2.0, 2.4); var n = FastNoiseLite.new(); n.frequency = 0.012; n.fractal_octaves = 3; var t = NoiseTexture2D.new(); t.noise = n; t.seamless = true; t.width = 256; t.height = 256; s.albedo_texture = t; s.uv1_triplanar = true; s.uv1_scale = Vector3.ONE * 14.0; _br_m = s
 func _visor() -> Shader:
 	var s = Shader.new(); s.code = "shader_type spatial;\nrender_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;\nuniform float fov = 58.0;\nuniform float enc = 1.0;\nvoid vertex(){ mat4 p = PROJECTION_MATRIX; float f = 1.0 / tan(radians(fov) * 0.5); p[0][0] *= f / abs(p[1][1]); p[1][1] = f * sign(p[1][1]); vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0); POSITION = p * v; POSITION.z = mix(POSITION.w, POSITION.z, 0.12); }\nvarying vec3 q;\nvoid fragment(){ vec3 v = normalize((INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz); vec3 ej = normalize(mat3(MODEL_MATRIX) * vec3(0.0, 0.0, -1.0)); vec3 up = normalize(mat3(MODEL_MATRIX) * vec3(0.0, 1.0, 0.0)); vec3 la = cross(ej, up); vec2 a = vec2(dot(v, la), dot(v, up)) / max(dot(v, ej), 0.01); float r = length(a) * 1000.0; float d = smoothstep(2.6, 1.5, r) + 0.75 * smoothstep(1.5, 0.6, abs(r - 21.0)) * step(0.18, abs(fract(atan(a.y, a.x) / 1.5708 + 0.5) - 0.5) * 2.0 + 0.0); ALBEDO = vec3(1.0, 0.10, 0.05) * 3.2 * d * enc + vec3(0.02, 0.035, 0.04) * 0.35; ALPHA = 1.0; }"; return s
 func _fogonazo() -> Shader:
 	var s = Shader.new(); s.code = "shader_type spatial;\nrender_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;\nuniform float sem = 0.0;\nuniform float tam = 1.0;\nuniform float fov = 58.0;\nfloat h(float n){ return fract(sin(n) * 43758.5453); }\nfloat no(float x){ float i = floor(x); float f = fract(x); return mix(h(i), h(i + 1.0), f * f * (3.0 - 2.0 * f)); }\nvoid vertex(){ mat4 p = PROJECTION_MATRIX; float f = 1.0 / tan(radians(fov) * 0.5); p[0][0] *= f / abs(p[1][1]); p[1][1] = f * sign(p[1][1]); vec4 c = MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0); c.xy += VERTEX.xy * 0.34 * tam * (0.8 + 0.5 * h(sem)); POSITION = p * c; POSITION.z = mix(POSITION.w, POSITION.z, 0.12); }\nvoid fragment(){ vec2 u = UV * 2.0 - 1.0; float r = length(u); float a = atan(u.y, u.x) + sem * 3.0; float pu = 0.0; for (int i = 0; i < 5; i++) { float c = float(i) * 1.2566 + (h(sem + float(i)) - 0.5) * 0.6; float d = abs(mod(a - c + 3.14159, 6.28318) - 3.14159); pu += smoothstep(0.30, 0.0, d) * smoothstep(0.55 + 0.45 * h(sem * 2.0 + float(i)), 0.0, r); } float n = smoothstep(0.34, 0.0, r); float k = pu * (0.6 + 0.5 * no(a * 9.0 + r * 14.0)) + n * 2.0; ALBEDO = mix(vec3(1.0, 0.34, 0.08), vec3(1.0, 0.88, 0.62), clamp(k, 0.0, 1.0)) * k * 3.5 * smoothstep(1.0, 0.7, r); ALPHA = 1.0; }"; return s
 
-func puede() -> bool: return rec < 0 and golpe < 0 and sacar <= 0.05 and sprint < 0.35 and _guarda < 0 and not (_estreno >= 0 and _estreno < 0.62)
+func puede() -> bool: return _fu < 0.05 and rec < 0 and golpe < 0 and sacar <= 0.05 and sprint < 0.35 and _guarda < 0 and not (_estreno >= 0 and _estreno < 0.62)
 func recarga() -> void:
-	if rec >= 0 or cargador >= _d.tam or reserva <= 0 or golpe >= 0 or _guarda >= 0 or bomba < 0.5: return
+	if rec >= 0 or cargador >= _d.tam or reserva <= 0 or golpe >= 0 or _guarda >= 0 or bomba < 0.5 or fuera > 0: return
 	rec = 0; rec_vacio = cargador == 0; _hechos = {}; _estreno = -1.0
 func _una(k: String, u: float, t: float, son: String, db := -6.0, tono := 1.0) -> bool:
 	if u >= t and not _hechos.has(k): _hechos[k] = true; if son != "": Sonido.toca(son, db, tono); return true
 	return false
 func culatazo() -> bool:
-	if golpe >= 0 or sacar > 0.1 or _guarda >= 0: return false
+	if golpe >= 0 or sacar > 0.1 or _guarda >= 0 or _fu > 0.05: return false
 	golpe = 0; rec = -1; _hechos = {}; _estreno = -1.0; _lado = -_lado; return true
 
 func tira(dt: float, gatillo: bool, recien: bool) -> void:
@@ -155,11 +211,12 @@ func tira(dt: float, gatillo: bool, recien: bool) -> void:
 		if cargador <= 0:
 			if recien: Sonido.toca("dryfire", -4)
 			recarga(); return
-		_cad = maxf(_cad, -dt) + _d.cad; _cad_r = _d.cad; cargador -= 1; _seg += 1; calor = minf(1.0, calor + 0.17 * minf(_d.ret, 1.5))
+		_cad = maxf(_cad, -dt) + _d.cad * (0.75 if _bebe("doble") else 1.0); _cad_r = _d.cad; cargador -= 1; _seg += 1; calor = minf(1.0, calor + 0.17 * minf(_d.ret, 1.5))
 		var ap = lerpf(1.0, 0.55, apunta) * _d.ret; v_pos += Vector3(randf_range(-0.12, 0.12), 0.10, 1.55) * ap; v_rot += Vector3(randf_range(1.5, 2.3), randf_range(-0.9, 0.9), randf_range(-1.8, 1.8)) * ap; _fg = 1.0 + dt / 0.045
 		if _d.has("cartucho"): bomba = 0.0; _hechos = {}
 		else: _cer = _d.cer
 		(fogo.material_override as ShaderMaterial).set_shader_parameter("sem", randf() * 90.0); dispara.emit()
+func _bebe(n: String) -> bool: return j != null and j.bebidas.has(n)
 var _pide := 0.0
 var _seca := false
 
@@ -177,9 +234,10 @@ func anima(dt: float, giro: Vector2, fase: float, an: float, vl: Vector3, t: flo
 	var n = clampi(int(ceil(dt / 0.006)), 1, 12); var h = dt / n; var obj = Vector3(clampf(-vl.x * 0.0030, -0.014, 0.014), clampf(-vl.y * 0.006, -0.035, 0.030), clampf(-vl.z * 0.0026, -0.012, 0.012))
 	for i in n:
 		v_pos += (-r_pos * 340.0 - v_pos * 25.0) * h; r_pos += v_pos * h; v_rot += (-r_rot * 300.0 - v_rot * 21.0) * h; r_rot += v_rot * h; vba += (giro * 0.8 - ba * 130.0 - vba * 18.0) * h; ba += vba * h; v_ine += ((obj - ine) * 70.0 - v_ine * 12.5) * h; ine += v_ine * h
+	if _br_m and _d.has("rayo"): _br_m.uv1_offset = Vector3(0, t * 0.35, t * 0.8); _br_m.albedo_color = Color(0.35, 2.0, 2.4) * (0.75 + 0.25 * sin(t * 5.0) + 1.6 * _fg) * lerpf(0.25, 1.0, float(cargador) / float(_d.tam))
 	ba = ba.limit_length(0.075); _cer = move_toward(_cer, _d.cer if cargador == 0 and rec < 0 and not _d.has("cartucho") else 0.0, dt * 1.3)
 	var A = _s(0, 1, apunta); var S = _s(0, 1, sprint); var libre = 1.0 - A * 0.90
-	var pos = (_d.cad_p as Vector3).lerp(Vector3(0, -_d.alt, -_d.ap), A); var rot = Vector3.ZERO
+	var pos = (_d.cad_p as Vector3).lerp(Vector3(0, -_d.alt, -_d.ap), A); var rot = Vector3(_d.get("cab", 0.0) * A, 0, 0)
 	# paso: un ocho tumbado, el arma va un pelín por detrás del cuerpo
 	var f = fase - 0.35; var am = an * libre * Ajustes.v.balanceo; var mx = lerpf(0.0052, 0.0170, S); var my = lerpf(0.0034, 0.0085, S)
 	pos += Vector3(sin(f) * mx, -cos(f * 2.0) * my, 0) * am; rot += Vector3(cos(f * 2.0 - 0.5) * lerpf(0.0035, 0.011, S), sin(f) * lerpf(0.0045, 0.020, S), sin(f - 0.4) * lerpf(0.0070, 0.022, S)) * am
@@ -188,21 +246,22 @@ func anima(dt: float, giro: Vector2, fase: float, an: float, vl: Vector3, t: flo
 	# respiración
 	pos += Vector3(sin(t * 0.75) * 0.0010, sin(t * 1.5) * 0.0018, 0) * libre + Vector3(sin(t * 0.7), sin(t * 1.45), 0) * 0.00022 * A; rot += Vector3(sin(t * 1.5 - 0.6) * 0.0035, sin(t * 0.75) * 0.0025, 0) * libre
 	pos += Vector3(-ba.x * 0.34, ba.y * 0.28, 0) * libre + ine * libre + r_pos * 0.030; rot += Vector3(ba.y * 0.8, -ba.x * 1.0, ba.x * 1.1) * (1.0 - A * 0.75) + Vector3(ine.y * 1.6, 0, ine.x * 2.6) * libre + r_rot * Vector3(0.030, 0.022, 0.030)
-	if _d.has("pu") and nombre() == "pistola": pos += Vector3(-0.035, 0.004, 0.02) * S; rot += Vector3(0.16, 0.42, 0.24) * S
+	if not prueba_s.is_empty(): pos += prueba_s[0] * S; rot += prueba_s[1] * S
+	elif nombre() == "pistola": pos += Vector3(-0.045, -0.030, 0.045) * S; rot += Vector3(0.50, 0.08, 0.10) * S   # cañón arriba y recogida al pecho: las muñecas siguen al antebrazo
 	else: pos += Vector3(-0.045, 0.012, 0.015) * S; rot += Vector3(-0.20, 0.68, 0.32) * S
 	pos.y -= 0.012 * agach * (1 - A); rot.z += 0.10 * agach * (1 - A)
-	var e = _s(0, 0.42, sacar) if _guarda < 0 else _s(0, 0.20, _guarda); pos += Vector3(0.02, -0.24, 0.05) * e; rot += Vector3(-0.9, 0.35, 0.3) * e
+	var e = _s(0, 0.42, sacar) if _guarda < 0 else _s(0, 0.20, _guarda); fuera = maxf(0, fuera - dt); _fu = move_toward(_fu, 1.0 if fuera > 0 else 0.0, dt / 0.24); e = maxf(e, _s(0, 1, _fu)); pos += Vector3(0.02, -0.24, 0.05) * e; rot += Vector3(-0.9, 0.35, 0.3) * e
 	# ---- recarga
 	var bi = 0.0; var baja = Vector3.ZERO; var suelta = false; var reten = 0.0; var rz = 0.0; var cor = 0.0; var ver_c = not _d.has("cartucho"); var palma = 0.0; var puesto = false
 	if rec >= 0 and _d.has("cartucho"):   # cartucho a cartucho
-		rec += dt; var c = rec - 0.30; var k = _s(0.0, 0.30, rec); var tc: float = _d.t
+		rec += dt * (1.8 if _bebe("rapida") else 1.0); var c = rec - 0.30; var k = _s(0.0, 0.30, rec); var tc: float = _d.t
 		if c >= tc:
 			rec -= tc; _hechos = {}; if cargador >= _d.tam or reserva <= 0: rec = -1; sacar = 0.14; if rec_vacio: bomba = 0.0; _hechos = {}
 		if rec >= 0:
 			pos += Vector3(-0.030, 0.085, -0.010) * k; rot += Vector3(0.24, 0.12, -0.70) * k; bi = _s(0.0, 0.26, rec); var c2 = maxf(0.0, c) / tc; var lejos = 1.0 - _s(0.30, 0.62, c2) if c2 < 0.72 else _s(0.72, 1.0, c2); baja = Vector3(-0.05, -0.20, 0.10) * lejos; ver_c = c2 > 0.1 and c2 < 0.70
 			if _una("mete", c2, 0.62, "cartucho", -5, 1.0): cargador += 1; reserva -= 1; v_pos += Vector3(0, 0.55, 0); v_rot += Vector3(1.0, 0, 0.6); recargada.emit()
 	elif rec >= 0:
-		rec += dt; var es: float = _d.t / 2.05; var u = rec / es; var fin = 2.45 if rec_vacio else 2.05; var pi = nombre() == "pistola"; var kk = _cur(K_VACIO if rec_vacio else K_REC, u); var k = _s(0.0, 0.30, u) * (1 - _s(fin - 0.42, fin, u))
+		rec += dt * (1.8 if _bebe("rapida") else 1.0); var es: float = _d.t / 2.05; var u = rec / es; var fin = 2.45 if rec_vacio else 2.05; var pi = nombre() == "pistola"; var kk = _cur(K_VACIO if rec_vacio else K_REC, u); var k = _s(0.0, 0.30, u) * (1 - _s(fin - 0.42, fin, u))
 		pos += (kk[0] as Vector3) * (Vector3(0.9, 0.85, 1.0) if pi else Vector3.ONE); rot += (kk[1] as Vector3) * (Vector3(1.15, 1.0, 0.72) if pi else Vector3.ONE); if pi: pos.z += 0.03 * k; rot.y += 0.16 * k
 		bi = _s(0.04, 0.34, u) * (1 - _s(fin - 0.62, fin - 0.14, u)); var fu = (_s(0.08, 0.40, u) if rec_vacio else _s(0.40, 0.66, u)) * (1 - _s(0.90, 1.23, u)); baja = (Vector3(-0.01, -0.34, 0.10) if pi else Vector3(-0.05, -0.42, 0.13)) * fu; suelta = fu > 0.985; palma = -0.040 * _pico(1.25, 1.34, 1.42, u)
 		if rec_vacio and u < 0.55:   # el vacío cae solo mientras la mano va a por otro
@@ -251,11 +310,16 @@ func anima(dt: float, giro: Vector2, fase: float, an: float, vl: Vector3, t: flo
 		var c = _viejo; c.t += dt; c.v.y -= 7.5 * dt; c.T = Transform3D(Basis.from_euler(c.w * dt) * c.T.basis, c.T.origin + c.v * dt); c.m.transform = transform.affine_inverse() * c.T
 		if c.t > 0.55: c.m.visible = false; _viejo = {}; Sonido.toca("load1", -21, 0.62)
 	# ---- brazos
-	var inv = transform.affine_inverse(); var D: Dictionary = ag.derecha; var I: Dictionary = ag.izquierda; var C: Dictionary = ag.cargador
-	_brazo(br[0], _t3(D.mano), D.dedos, D.dedos, 0.0, D.ejes, inv * Vector3(0.20, -0.27, 0.13), inv.basis * (Vector3(0.40, -1, 0.1) if D.has("pul") else Vector3(0.75, -1, 0.15)), false, 0.0, D.get("pul", []))
+	var inv = transform.affine_inverse(); var D: Dictionary = ag.derecha; var I: Dictionary = ag.izquierda; var C: Dictionary = ag.cargador; var H: Array = prueba_h if not prueba_h.is_empty() else HOMBROS.get(nombre(), HOMBROS.sg4)
+	_brazo(br[0], _t3(D.mano), D.dedos, D.dedos, 0.0, D.ejes, inv * H[0], inv.basis * H[1], false, 0.0, D.get("pul", []))
 	var ma = _t3(I.mano); ma.origin.z += cor; var mb = _t3(C.mano); mb.origin += baja + Vector3(0, palma, 0); mb = Transform3D(Basis.from_euler(Vector3(0.5, 0, 0.2) * (baja.length() / 0.44)) * mb.basis, mb.origin)
 	if reten > 0: mb = mb.interpolate_with(Transform3D(mb.basis.rotated(Vector3.RIGHT, 0.5), Vector3(-0.075, -0.062, 0.02 + rz)), reten)
-	var mk = ma.interpolate_with(mb, bi); mk.origin += Vector3(-0.05, -0.035, 0) * sin(bi * PI); _brazo(br[1], mk, I.dedos, C.dedos, bi, I.ejes, inv * Vector3(-0.19, -0.29, 0.06), inv.basis * (Vector3(-0.5, -1, 0.1) if I.has("pul") else Vector3(-0.8, -1, 0.1)), true, reten + 0.55 * sin(bi * PI), I.get("pul", []))
+	if _bot: _bot.visible = _beb >= 0.18 and _beb < 1.98
+	if _beb >= 0:
+		_beb += dt; if _beb > 2.0: _beb = -1.0
+		elif _beb >= 0.18:
+			var q = _cur(K_BEBE, _beb); var B = inv * Transform3D(Basis.from_euler(q[1]), q[0]); _bot.transform = B; var S_: Dictionary = _mod["subfusil"].ag.izquierda; var hm = _t3(S_.mano); hm.origin -= Vector3(0, -0.030, -0.142); _brazo(br[1], B * hm, S_.dedos, S_.dedos, 0.0, S_.ejes, inv * Vector3(-0.26, -0.34, 0.10), inv.basis * Vector3(-0.8, -1.0, 0.1), true, 0.0, S_.get("pul", [])); return
+	var mk = ma.interpolate_with(mb, bi); mk.origin += Vector3(-0.05, -0.035, 0) * sin(bi * PI); _brazo(br[1], mk, I.dedos, C.dedos, bi, I.ejes, inv * H[2], inv.basis * H[3], true, reten + 0.55 * sin(bi * PI), I.get("pul", []))
 
 func _t3(a) -> Transform3D: return Transform3D(Basis(Vector3(a[0][0], a[1][0], a[2][0]), Vector3(a[0][1], a[1][1], a[2][1]), Vector3(a[0][2], a[1][2], a[2][2])), Vector3(a[0][3], a[1][3], a[2][3]))
 

@@ -73,7 +73,7 @@ func _escenario(D: Dictionary) -> void:
 		var q = ReflectionProbe.new(); q.position = v3(s[0]); q.size = v3(s[1]); q.box_projection = true; q.interior = s[2]; q.update_mode = ReflectionProbe.UPDATE_ONCE; q.max_distance = 120.0; q.cull_mask = CAPA; q.blend_distance = 1.5; q.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; add_child(q)
 
 func _choques(L: Array) -> void:
-	nav = NavigationRegion3D.new(); add_child(nav); L = L.duplicate(); for q in D.municion: L.append([[q[0], q[3] if q.size() > 3 else 0, q[1]], [1.24, 0.85, 0.62], [0, q[2], 0]])
+	nav = NavigationRegion3D.new(); add_child(nav); L = L.duplicate(); L.append_array(Extras.bultos(cual)); for q in D.municion: L.append([[q[0], q[3] if q.size() > 3 else 0, q[1]], [1.24, 0.85, 0.62], [0, q[2], 0]])
 	var b = StaticBody3D.new(); b.collision_layer = 1; b.collision_mask = 0; nav.add_child(b)
 	for c in L:
 		var s = CollisionShape3D.new(); var x = BoxShape3D.new(); x.size = v3(c[1]).abs(); s.shape = x; var g = c[2]
@@ -94,7 +94,7 @@ func _luces(D: Dictionary) -> void:
 		if l.c[1] < 0.2 and l.r > 10: luces_neon.append(o)
 	var luna = DirectionalLight3D.new(); luna.rotation_degrees = Vector3(-52, -140, 0); luna.light_color = Color(0.68, 0.78, 1); luna.light_energy = 0.34; luna.light_cull_mask = 0xFFFFF & ~CAPA; luna.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; add_child(luna)
 	# contraluz solo para los infectados: siempre les recorta la silueta, mire donde mire el jugador
-	contra = DirectionalLight3D.new(); contra.light_color = Color(0.82, 0.89, 1.0); contra.light_energy = 1.3; contra.light_specular = 0.35; contra.light_cull_mask = 1 << 11; contra.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; add_child(contra)
+	Sonido.relampago.connect(_relampago); contra = DirectionalLight3D.new(); contra.light_color = Color(0.82, 0.89, 1.0); contra.light_energy = 1.3; contra.light_specular = 0.35; contra.light_cull_mask = 1 << 11; contra.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; add_child(contra)
 	var sh = load("res://sombreado/halo.gdshader"); var q = QuadMesh.new(); q.size = Vector2.ONE
 	for h in D.halos:
 		var m = MeshInstance3D.new(); m.mesh = q; m.position = v3(h[0]); var gr = 5.2 * float(h[2]) ** 0.7; m.scale = Vector3.ONE * gr; var s = ShaderMaterial.new(); s.shader = sh; s.set_shader_parameter("color", Color(h[1][0], h[1][1], h[1][2])); s.set_shader_parameter("fuerza", 0.30 if h[2] < 1.4 else 0.16); s.set_shader_parameter("tiembla", 1.0 if h[1][1] < 0.2 and h[2] > 1.2 else 0.0); m.material_override = s; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.layers = 1 << 11; add_child(m)
@@ -121,7 +121,7 @@ func pon_ultra(si: bool) -> void:
 		q[1].visible = not si; if q[2]: q[2].visible = si
 	if si and _solo_ultra.is_empty(): _aire()
 	for n in _solo_ultra: n.visible = si
-	e.ssr_enabled = si; e.ssr_max_steps = 64; e.ssr_fade_in = 0.12; e.ssr_fade_out = 2.0; e.ssr_depth_tolerance = 0.25
+	e.ssr_enabled = false;   # solo refleja lo que hay en pantalla: el arma y los objetos rayaban los charcos. Reflejan las sondas
 	e.ssil_enabled = si; e.ssil_radius = 3.0; e.ssil_intensity = 0.9; e.ssil_normal_rejection = 1.0
 	e.volumetric_fog_enabled = si; e.volumetric_fog_density = 0.0022; e.volumetric_fog_albedo = Color(0.80, 0.85, 0.92); e.volumetric_fog_anisotropy = 0.45; e.volumetric_fog_length = 46.0; e.volumetric_fog_detail_spread = 1.7; e.volumetric_fog_ambient_inject = 0.0; e.volumetric_fog_sky_affect = 0.0
 	e.ambient_light_energy = 0.44 if si else 0.62; contra.light_energy = 0.7 if si else 1.3
@@ -129,7 +129,7 @@ func pon_ultra(si: bool) -> void:
 func _foco(l: Dictionary) -> SpotLight3D:
 	var s = SpotLight3D.new(); var d = v3(l.d).normalized(); add_child(s); s.position = v3(l.p); s.basis = Basis.looking_at(d, Vector3.RIGHT if absf(d.y) > 0.9 else Vector3.UP)
 	s.light_color = Color(l.c[0], l.c[1], l.c[2]); s.light_energy = float(l.w) * 0.060; s.spot_range = float(l.clave[0]); s.spot_attenuation = 2.0; s.spot_angle = minf(float(l.ang) * 0.5, 74.0); s.spot_angle_attenuation = 0.55; s.light_size = 0.03; s.light_volumetric_fog_energy = float(l.clave[1])
-	s.shadow_enabled = true; s.shadow_bias = 0.03; s.shadow_normal_bias = 0.8; s.shadow_blur = 0.8; s.distance_fade_enabled = true; s.distance_fade_begin = 44; s.distance_fade_shadow = 40; s.distance_fade_length = 6; return s
+	s.shadow_enabled = true; s.shadow_bias = 0.03; s.shadow_normal_bias = 0.8; s.shadow_blur = 0.8; s.distance_fade_enabled = true; var le = clampf(s.spot_range * 2.4, 20.0, 44.0); s.distance_fade_begin = le; s.distance_fade_shadow = le - 4.0; s.distance_fade_length = 6; return s
 func _aire() -> void:
 	if not D.has("humo"): return
 	var f = FastNoiseLite.new(); f.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH; f.frequency = 0.045; f.fractal_octaves = 3; var n = NoiseTexture3D.new(); n.width = 48; n.height = 48; n.depth = 48; n.seamless = true; n.noise = f
@@ -184,7 +184,17 @@ func _process(dt: float) -> void:
 func dentro(p: Vector3) -> bool:
 	for q in D.techos: if p.x > q[0] and p.x < q[2] and p.z > q[1] and p.z < q[3]: return true
 	return false
-func moja(p: Vector3) -> bool: return not dentro(p)
+func moja(p: Vector3) -> bool:
+	if not dentro(p): return true
+	for w in D.get("charcos", []): if p.y < 1.0 and Vector2(p.x - w[0], p.z - w[1]).length() < w[2] * 0.8: return true
+	return false
+func chapa(p: Vector3) -> bool: return D.has("charcos") and p.y > 2.0 and dentro(p)   # las galerías altas son de rejilla
+## relámpago: dos fogonazos por toda la calle
+func _relampago() -> void:
+	var e: Environment = get_meta("amb"); var a = e.ambient_light_energy; var c = contra.light_energy; var b = e.background_energy_multiplier; var t = create_tween()
+	for k in [1.0, 0.25, 0.7]:
+		var f = func(x: float): var u = 1.0 - Sonido.dentro * 0.75; e.background_energy_multiplier = b * (1.0 + 2.6 * x * u); contra.light_energy = c * (1.0 + 2.2 * x * u); e.ambient_light_energy = a * (1.0 + 0.9 * x * u)
+		t.tween_method(f, 0.0, k, 0.03); t.tween_method(f, k, 0.0, 0.11 if k < 1 else 0.07)
 func _techos() -> PackedVector4Array:
 	var a = PackedVector4Array(); for q in D.techos: a.append(Vector4(q[0], q[1], q[2], q[3]))
 	a.resize(6); return a
@@ -201,7 +211,8 @@ var _sm := {}
 func _suelta(k: String) -> StandardMaterial3D:
 	if _sm.has(k): return _sm[k]
 	var s = StandardMaterial3D.new(); _sm[k] = s
-	if k == "led": s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; s.albedo_color = Color(0.5, 2.4, 0.7)
+	if k == "glow": s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; s.vertex_color_use_as_albedo = true; s.vertex_color_is_srgb = true; s.albedo_color = Color(1.45, 1.45, 1.45)
+	elif k == "led": s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; s.albedo_color = Color(0.5, 2.4, 0.7)
 	elif EMI.has(k): s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; s.albedo_color = EMI[k][0] * EMI[k][1]
 	elif LISO.has(k): s.albedo_color = LISO[k][0]; s.roughness = LISO[k][1]; s.metallic = LISO[k][2]
 	else: var T = "res://assets/mapa/tex/" + k; s.albedo_texture = load(T + "_c.jpg"); s.vertex_color_use_as_albedo = true; s.vertex_color_is_srgb = true; s.normal_enabled = true; s.normal_texture = load(T + "_n.png"); s.roughness_texture = load(T + "_orm.jpg"); s.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN; s.roughness = 0.75

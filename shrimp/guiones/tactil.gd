@@ -20,7 +20,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; for n in ["aro", "aro_rojo", "aro_ambar", "base", "pomo", "placa", "placa_on"]: _tx[n] = load(DIR + n + ".png")
 	for n in Arma.ORDEN: _foto[n] = load(DIR + "arma_" + n + ".png")
 	# centro medido desde la esquina de su lado
-	for q in [["disparar", "disparar", Vector2(-262, -318), 124, "aro_rojo", 1], ["disparar2", "disparar", Vector2(210, -640), 80, "aro_rojo", -1], ["apuntar", "apuntar", Vector2(-190, -575), 92, "aro", 1], ["recargar", "recargar", Vector2(-500, -196), 82, "aro_ambar", 1], ["saltar", "saltar", Vector2(-96, -128), 80, "aro", 1], ["agachar", "agachar", Vector2(-306, -102), 72, "aro", 1], ["golpe", "golpe", Vector2(-492, -412), 80, "aro", 1], ["linterna", "linterna", Vector2(-86, -770), 56, "aro", 1], ["usar", "usar", Vector2(-700, -330), 92, "aro_ambar", 1], ["pausa", "pausa", Vector2(-86, 84), 54, "aro", 2]]:
+	for q in [["disparar", "disparar", Vector2(-262, -318), 124, "aro_rojo", 1], ["disparar2", "disparar", Vector2(210, -640), 80, "aro_rojo", -1], ["apuntar", "apuntar", Vector2(-190, -575), 92, "aro", 1], ["recargar", "recargar", Vector2(-500, -196), 82, "aro_ambar", 1], ["saltar", "saltar", Vector2(-96, -128), 80, "aro", 1], ["agachar", "agachar", Vector2(-306, -102), 72, "aro", 1], ["golpe", "golpe", Vector2(-492, -412), 80, "aro", 1], ["granada", "granada", Vector2(-420, -640), 72, "aro", 1], ["linterna", "linterna", Vector2(-86, -770), 56, "aro", 1], ["usar", "usar", Vector2(-700, -330), 92, "aro_ambar", 1], ["pausa", "pausa", Vector2(-86, 84), 54, "aro", 2]]:
 		bot.append({ "n": q[0], "ac": q[1], "o": q[2], "r": float(q[3]), "tex": _tx[q[4]], "ico": load(DIR + "i_" + q[1] + ".png"), "lado": q[5], "on": 0.0, "dedos": 0, "c": Vector2.ZERO })
 	resized.connect(_coloca); _coloca()
 func _coloca() -> void:
@@ -112,6 +112,7 @@ func _draw() -> void:
 			var pu = 0.5 + 0.5 * sin(_t * 5); draw_arc(b.c, b.r * (1.08 + 0.10 * pu), 0, TAU, 48, Color(1, 0.65, 0.2, 0.7 * (1 - pu)), 6, true)
 		if b.n == "recargar" and A.cargador <= A._d.tam * 0.25 and A.reserva > 0 and A.rec < 0: var pu = 0.5 + 0.5 * sin(_t * 7); draw_arc(b.c, b.r * (1.06 + 0.12 * pu), 0, TAU, 48, Color(1, 0.3, 0.15, 0.8 * (1 - pu)), 7, true)
 		var r = b.r * (1.0 - 0.07 * b.on); _cen(b.tex, b.c, r, Color(1 + 0.45 * b.on, 1 + 0.45 * b.on, 1 + 0.45 * b.on, a)); _cen(b.ico, b.c, r * 0.60, Color(1, 1, 1, 0.95).lerp(Color(1, 0.72, 0.42, 1), b.on))
+		if b.n == "granada": _txt(f_f, b.c + Vector2(r * 0.42, r * 0.86), str(J.granadas), 40, Color(1, 0.86, 0.55) if J.granadas > 0 else Color(1, 0.3, 0.18))
 		if b.n == "recargar" and A.rec >= 0: var fi = A._d.t_v if A.rec_vacio else A._d.t; draw_arc(b.c, r * 0.86, -PI / 2, -PI / 2 + TAU * clampf(A.rec / fi, 0, 1), 48, Color(1, 0.75, 0.3), 9, true)
 	# tarjeta del arma: foto, balas de verdad y cifras
 	var R = Rect2(_d_c - _d_t / 2, _d_t); placa("placa", R, 0.95); var fo: Texture2D = _foto[A.nombre()]; var ft = fo.get_size(); var an = 232.0; draw_texture_rect(fo, Rect2(R.position + Vector2(20, 72 - an * ft.y / ft.x / 2), Vector2(an, an * ft.y / ft.x)), false)
@@ -121,7 +122,7 @@ func _draw() -> void:
 	if A.mochila.size() > 1: var o = A.mochila[(A.cual + 1) % A.mochila.size()]; var r2 = Rect2(R.position + Vector2(_d_t.x + 10, 22), Vector2(176, 106)); placa("placa", r2, 0.75); var f2: Texture2D = _foto[o.n]; var t2 = f2.get_size(); draw_texture_rect(f2, Rect2(r2.position + Vector2(18, 53 - 70 * t2.y / t2.x), Vector2(140, 140 * t2.y / t2.x)), false, Color(1, 1, 1, 0.75))
 	# vida, oleada y puntos
 	var V = Rect2(Vector2(_in.x + 16, 26), Vector2(470, 132)); placa("placa", V, 0.95); _txt(f_l, V.position + Vector2(26, 44), "OLEADA", 22, Color(0.75, 0.78, 0.8)); _txt(f_f, V.position + Vector2(26, 104), str(maxi(1, juego.oleada)), 60, Color(0.95, 0.20, 0.12)); _txt(f_f, V.position + Vector2(150, 66), str(roundi(ui._p_v)), 46, Color(1, 0.86, 0.55)); _txt(f_l, V.position + Vector2(330, 62), "puntos", 24, Color(0.75, 0.78, 0.8))
-	var s = clampf(J.salud / 100.0, 0, 1); var nt = 14; var w = 290.0 / nt
+	var s = clampf(J.salud / J.tope, 0, 1); var nt = 14; var w = 290.0 / nt
 	for i in nt: var c = Color(0.92, 0.16, 0.10).lerp(Color(0.45, 0.80, 0.42), smoothstep(0.25, 0.8, s)); draw_rect(Rect2(V.position + Vector2(150 + i * w, 84), Vector2(w - 4, 22)), c if i < ceili(s * nt) else Color(0, 0, 0, 0.5))
 	# aviso de lo que se puede usar
 	if juego.usa_cerca and ui._uso_t != "": var an2 = f_n.get_string_size(ui._uso_t, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x + 70; var c2 = Vector2(size.x * 0.5, size.y * 0.70); placa("placa_on" if not ui._uso_si else "placa", Rect2(c2 - Vector2(an2 / 2, 36), Vector2(an2, 72)), 0.95); _txt(f_n, c2 + Vector2(-an2 / 2 + 35, 12), ui._uso_t, 32, Color.WHITE)
