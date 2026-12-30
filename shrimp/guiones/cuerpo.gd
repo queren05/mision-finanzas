@@ -110,7 +110,9 @@ func _cosas(s: Skeleton3D, dt: float) -> void:
 	if sin_cab: s.set_bone_pose_scale(hu.Head, Vector3.ONE * 0.001)
 	if sin_brazo != "": s.set_bone_pose_scale(hu[sin_brazo + "ForeArm"], Vector3.ONE * 0.001)
 	var H = s.global_transform * s.get_bone_global_pose(hu.Head); var vh = (H.origin - _ant_p) / maxf(dt, 0.001) if _ant_p != Vector3.ZERO else Vector3.ZERO; _ant_p = H.origin; var ac = ((vh - _ant_v) / maxf(dt, 0.001)).limit_length(60.0); _ant_v = vh
-	if detalle < 0.25: return
+	if detalle < 0.25:
+		if not _pun.is_empty() and not _cola.is_empty(): _cola_cae(s)
+		return
 	var viva = 1.0 if _pun.is_empty() else maxf(0.0, 1.0 - _t_pun * 0.7)
 	if not sin_cab:
 		if hu.has("Jaw"):
@@ -125,6 +127,7 @@ func _cosas(s: Skeleton3D, dt: float) -> void:
 	if not _cola.is_empty():
 		var i = 0
 		for b in _cola: i += 1; _extra(s, b, Vector3(0.10 * sin(_t * 3.1 + _sem - i * 0.8) + vh.y * 0.05, (0.16 + 0.10 * furia) * sin(_t * 4.3 + _sem - i * 0.9), 0) * (0.3 + 0.7 * viva))
+		if not _pun.is_empty(): _cola_cae(s)
 	if detalle < 0.6: return
 	for d in _dd:
 		if sin_brazo != "" and (d[4] > 0) == (sin_brazo == "Left") and false: continue
@@ -181,7 +184,7 @@ func _lee(s: Skeleton3D) -> void:
 func _paso(A: Array[Transform3D], es: float) -> void:
 	var mus = clampf(1.0 - _t_pun / 0.55, 0, 1); mus *= mus; var mov = 0.0
 	for i in _pun.size():
-		var p = _pun[i]; var v = (p - _pa[i]) * (0.985 if _t_pun < 2.0 else 0.93); _pa[i] = p; _pun[i] = p + v.limit_length(0.22) + Vector3(0, -9.8 / 3600.0 * (1.0 - 0.6 * mus), 0); _pun[i] = _pun[i].lerp(A[i].origin, mus * 0.16)
+		var p = _pun[i]; var v = (p - _pa[i]) * (0.985 if _t_pun < 2.0 else 0.93); v.y = minf(v.y, 0.012 if es < 1.15 else 0.0); _pa[i] = p; _pun[i] = p + v.limit_length(0.22) + Vector3(0, -9.8 / 3600.0 * (1.0 - 0.6 * mus), 0); _pun[i] = _pun[i].lerp(A[i].origin, mus * 0.16)
 	for k in 6:
 		for u in UNE.size(): var a: int = UNE[u][0]; var b: int = UNE[u][1]; var d = _pun[b] - _pun[a]; var l = maxf(d.length(), 0.001); var c = d * ((l - _lar[u]) / l * 0.5 * float(UNE[u][2])); _pun[a] += c; _pun[b] -= c
 		for u in MIN: var d = _pun[u[1]] - _pun[u[0]]; var l = maxf(d.length(), 0.001); var m = float(u[2]) * es; if l < m: var c = d * ((m - l) / l * 0.5); _pun[u[0]] -= c; _pun[u[1]] += c
@@ -209,3 +212,13 @@ var _sue := []
 func hunde(d: float) -> void:
 	_q = 1.0
 	for i in _pun.size(): _pun[i].y -= d
+## la cola de un muerto se vence hacia el suelo, cada tramo un poco más que el anterior
+func _cola_cae(s: Skeleton3D) -> void:
+	var W = s.global_transform; var w = smoothstep(0.15, 0.9, _t_pun); var lado = Vector3(sin(_sem * 7.0), 0, cos(_sem * 7.0))
+	for i in 3:
+		var T = s.get_bone_global_pose(_cola[i]); var h = s.get_bone_global_pose(_cola[mini(i + 1, 2)]).origin if i < 2 else T * s.get_bone_rest(_cola[2]).origin
+		var d = W.basis * (h - T.origin); var l = d.length(); if l < 0.005: continue
+		var o = W * T.origin; var pl = Vector3(d.x, 0, d.z) / l; if pl.length() < 0.35: pl += lado * 0.5
+		var baja = clampf((suelo + 0.05 - o.y) / l, -0.85, 0.85); var hacia = (pl.normalized() * sqrt(1.0 - baja * baja) + Vector3(0, baja, 0)).normalized()
+		var a = (W.basis.inverse() * (d / l)).normalized(); var b = (W.basis.inverse() * hacia).normalized(); if a.dot(b) < -0.99: continue
+		var Q = Quaternion().slerp(Quaternion(a, b), w * [0.6, 0.85, 1.0][i]); T.basis = Basis(Q) * T.basis; s.set_bone_global_pose(_cola[i], T)

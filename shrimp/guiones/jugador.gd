@@ -67,7 +67,7 @@ func _physics_process(dt: float) -> void:
 			if _agacha: _agacha = false
 			else: velocity.y = 4.6; arma.salta()
 	else: velocity.y -= 13.5 * dt
-	_suelo = is_on_floor(); _vy = velocity.y; var ant = global_position; move_and_slide()
+	_solidos(); _suelo = is_on_floor(); _vy = velocity.y; var ant = global_position; move_and_slide()
 	if is_on_floor() and global_position.y > -0.4 and Engine.get_physics_frames() % 20 == 0: _seguro = global_position
 	if global_position.y < -2.2: global_position = _seguro; velocity = Vector3.ZERO; reset_physics_interpolation()
 	var d = Vector2(global_position.x - ant.x, global_position.z - ant.z).length()
@@ -113,6 +113,16 @@ func _process(dt: float) -> void:
 		if objetivo_t > 0: objetivo_t -= dt; if objetivo_t <= 0 and juego: juego.culatazo()
 	arma.anima(dt, mir, fase, an, Basis(Vector3.UP, giro.y).inverse() * velocity, t, ordena("apuntar"), correr and vel > 3.0, agach)
 var _mt := 0.0
+## los infectados son sólidos: no se les atraviesa corriendo
+func _solidos() -> void:
+	var L = juego.get("vivos") if juego else null
+	if L == null or not vivo: return
+	for z in L:
+		if z.est == Infectado.MUERE or z.repta: continue
+		var d = global_position - z.global_position; if absf(d.y) > 1.3: continue
+		d.y = 0; var l = d.length(); var r = 0.74 * z.gordo; if l > r: continue
+		var u = d / l if l > 0.01 else Vector3(sin(t), 0, cos(t)); var h = Vector3(velocity.x, 0, velocity.z); var c = h.dot(u); if c < 0: h -= u * c
+		h += u * (r - l) * 9.0; velocity.x = h.x; velocity.z = h.z
 ## con el dedo cuesta afinar: si el infectado está casi en el centro, la mirada se le va un poco
 func _iman(dt: float) -> void:
 	var o = cam.global_position; var me = null; var ma = 0.095
