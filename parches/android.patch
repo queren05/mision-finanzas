@@ -212,3 +212,18 @@ index 2dceb6d..3a94ac9 100644
  #[cfg(feature = "hostsim")]
  pub mod port;
  #[cfg(not(feature = "hostsim"))]
+diff --git a/rust-modules/src/telemetry/consent.rs b/rust-modules/src/telemetry/consent.rs
+index 20d35e1..df3d77f 100644
+--- a/rust-modules/src/telemetry/consent.rs
++++ b/rust-modules/src/telemetry/consent.rs
+@@ -287,6 +287,10 @@ impl Consent {
+ /// wrong would not fail loudly — it would quietly re-point every headless run at a screen nobody
+ /// wrote an assertion for.
+ pub(crate) fn should_ask(c: &Consent, automated: bool) -> bool {
++    // This Android build carries no endpoint: nothing can be sent, so there is nothing to ask.
++    if cfg!(target_os = "android") {
++        return false;
++    }
+     !automated && !c.answered()
+ }
+ 
