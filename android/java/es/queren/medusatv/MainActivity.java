@@ -2,6 +2,7 @@ package es.queren.medusatv;
 
 import android.content.pm.PackageInfo;
 import android.content.res.AssetManager;
+import android.graphics.PixelFormat;
 import android.os.Build;
 import android.os.Bundle;
 import android.system.Os;
@@ -17,7 +18,7 @@ import org.libsdl.app.SDLActivity;
 public class MainActivity extends SDLActivity {
     @Override
     protected String[] getLibraries() {
-        return new String[] {"SDL2", "SDL2_ttf", "curl", "nativejelly_modules"};
+        return new String[] {"SDL2", "SDL2_ttf", "curl", "medusavideo", "nativejelly_modules"};
     }
 
     @Override
@@ -36,12 +37,23 @@ public class MainActivity extends SDLActivity {
             Os.setenv("NJ_RUNTIME_DIR", run.getPath(), true);
             Os.setenv("HOME", run.getPath(), true);
             Os.setenv("TMPDIR", getCacheDir().getPath(), true);
+            try (FileOutputStream o = new FileOutputStream(new File(run, "codecs.json"))) {
+                o.write(Reproductor.Capacidades.tabla(this).getBytes("UTF-8"));
+            }
+            Os.setenv("NJ_DV", Reproductor.Capacidades.dolbyVision ? "1" : "0", true);
+            Os.setenv("NJ_HDR", Reproductor.Capacidades.hdr ? "1" : "0", true);
             Os.setenv("LANG", java.util.Locale.getDefault().toString() + ".UTF-8", true);
         } catch (Exception e) {
             Log.e("MedusaTV", "preparar", e);
         }
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (mSurface != null) {
+            // la interfaz va encima del vídeo y deja ver a través de lo que no pinta
+            mSurface.setZOrderMediaOverlay(true);
+            mSurface.getHolder().setFormat(PixelFormat.TRANSLUCENT);
+            Reproductor.prepara(this, mLayout);
+        }
         // sin el marco que pinta Android alrededor de lo que tiene el foco
         if (Build.VERSION.SDK_INT >= 26 && mSurface != null) mSurface.setDefaultFocusHighlightEnabled(false);
     }

@@ -1,5 +1,29 @@
+diff --git a/rust-modules/base/src/dynlib.rs b/rust-modules/base/src/dynlib.rs
+index 8fb1d0d..eef9b7f 100644
+--- a/rust-modules/base/src/dynlib.rs
++++ b/rust-modules/base/src/dynlib.rs
+@@ -97,6 +97,19 @@ impl Handle {
+     /// `paths::app_dir()` and a `.to_str()` on the way in has a `None` branch — one that would
+     /// silently turn "our bundled FFmpeg" into "whatever the loader finds".
+     pub fn open_in<'a>(dir: Option<&Path>, candidates: &[&'a str]) -> Option<(Handle, &'a str)> {
++        // Android packages libraries unversioned in the APK's own library directory, which is the
++        // app's private search path: `libavutil-plx.so.61` is `libavutil-plx.so` there.
++        #[cfg(target_os = "android")]
++        if dir.is_some() {
++            for name in candidates {
++                let Some((stem, _)) = name.split_once(".so") else { continue };
++                let h = Self::dlopen_str(&format!("{stem}.so"));
++                if !h.is_null() {
++                    return Some((Handle(h), name));
++                }
++            }
++            return None;
++        }
+         for name in candidates {
+             let h = match dir {
+                 Some(d) => match d.join(name).to_str() {
 diff --git a/rust-modules/build_support/host_link.rs b/rust-modules/build_support/host_link.rs
-index e95cdb1..c45ca59 100644
+index e95cdb1..9324b96 100644
 --- a/rust-modules/build_support/host_link.rs
 +++ b/rust-modules/build_support/host_link.rs
 @@ -22,6 +22,20 @@ pub fn emit(repo: &Path) {
@@ -13,7 +37,7 @@ index e95cdb1..c45ca59 100644
 +        if let Ok(dir) = std::env::var("NJ_ANDROID_LIBS") {
 +            println!("cargo:rustc-link-search=native={dir}");
 +        }
-+        for lib in ["SDL2", "SDL2_ttf", "GLESv2", "EGL", "log"] {
++        for lib in ["SDL2", "SDL2_ttf", "medusavideo", "GLESv2", "EGL", "log"] {
 +            println!("cargo:rustc-link-lib=dylib={lib}");
 +        }
 +        compile_svg(repo);
@@ -49,6 +73,24 @@ index 6cc4d37..3d0f737 100644
      fn curl_global_init(flags: c_long) -> c_int;
      fn curl_version() -> *const c_char;
      fn curl_version_info(age: c_int) -> *const CurlVersionInfo;
+diff --git a/rust-modules/platform/src/devcaps.rs b/rust-modules/platform/src/devcaps.rs
+index 4183fd2..958c61d 100644
+--- a/rust-modules/platform/src/devcaps.rs
++++ b/rust-modules/platform/src/devcaps.rs
+@@ -910,7 +910,12 @@ pub fn vp9_bit_depth_for(major: u32) -> u32 {
+ /// before anything can fail; safe when the file does not exist (older/odd firmware → assumed).
+ pub fn probe() {
+     let mut measured = false;
+-    let caps = match std::fs::read_to_string(CAPS_TABLE) {
++    // Android: the activity writes the same table from MediaCodecList before the interface starts.
++    #[cfg(target_os = "android")]
++    let table = std::fs::read_to_string(nj_base::paths::runtime_dir().join("codecs.json"));
++    #[cfg(not(target_os = "android"))]
++    let table = std::fs::read_to_string(CAPS_TABLE);
++    let caps = match table {
+         Ok(s) => match parse(&s) {
+             Some(c) => {
+                 measured = true;
 diff --git a/rust-modules/platform/src/storage/diagnostics.rs b/rust-modules/platform/src/storage/diagnostics.rs
 index 1ee7a0b..a73f7eb 100644
 --- a/rust-modules/platform/src/storage/diagnostics.rs
@@ -62,6 +104,35 @@ index 1ee7a0b..a73f7eb 100644
  }
  fn destination(dir: &File) -> io::Result<()> {
      let _block = guard();
+diff --git a/rust-modules/platform/src/webos/caps.rs b/rust-modules/platform/src/webos/caps.rs
+index 1706d63..9012727 100644
+--- a/rust-modules/platform/src/webos/caps.rs
++++ b/rust-modules/platform/src/webos/caps.rs
+@@ -213,6 +213,16 @@ fn run_transport(started: Instant) {
+     not(any(test, feature = "test-support"))
+ )))]
+ fn run_transport(started: Instant) {
++    // Android: the activity read the display's HDR types and exported them.
++    #[cfg(target_os = "android")]
++    {
++        let on = |name: &str| std::env::var(name).as_deref() == Ok("1");
++        let capability = if on("NJ_DV") { DvCapability::Supported } else { DvCapability::Unsupported };
++        publish(DvProbe { capability, source: ProbeSource::Host, reason: "display" }, started, None, None);
++        publish_hdr(if on("NJ_HDR") { HdrCapability::Supported } else { HdrCapability::Unsupported }, "display");
++        return;
++    }
++    #[cfg(not(target_os = "android"))]
+     publish(
+         DvProbe {
+             capability: DvCapability::Unknown,
+@@ -223,6 +233,7 @@ fn run_transport(started: Instant) {
+         None,
+         None,
+     );
++    #[cfg(not(target_os = "android"))]
+     publish_hdr(HdrCapability::Unknown, "host");
+ }
+ 
 diff --git a/rust-modules/src/android.rs b/rust-modules/src/android.rs
 new file mode 100644
 index 0000000..71e0817
@@ -212,6 +283,186 @@ index 2dceb6d..3a94ac9 100644
  #[cfg(feature = "hostsim")]
  pub mod port;
  #[cfg(not(feature = "hostsim"))]
+diff --git a/rust-modules/src/player/ffi_android.rs b/rust-modules/src/player/ffi_android.rs
+new file mode 100644
+index 0000000..52fb76a
+--- /dev/null
++++ b/rust-modules/src/player/ffi_android.rs
+@@ -0,0 +1,144 @@
++//! The Android television's `tv::sink::VideoSink`: Starfish's verbs, answered by `Reproductor.java`
++//! (MediaCodec onto a surface below the interface, AudioTrack as the clock) through `video.c`.
++//!
++//! It reports `VP_EXPORTED`, the webOS 5+ binding: one window created per session and no ACB. The
++//! lifecycle answers (epoch, callback gate, unload evidence, quarantine) are the ones the engine
++//! checks before it lets go of a native object, kept exactly as `ffi_host.rs` keeps them.
++
++use nj_base::task::MainThread;
++use nj_platform::tv::sink::{UnloadTicket, VideoSink, VP_EXPORTED};
++use std::ffi::CStr;
++use std::os::raw::{c_char, c_int, c_long, c_uint};
++use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
++
++extern "C" {
++    fn mv_escucha(f: extern "C" fn(u32, c_int, i64, *const c_char));
++    fn mv_ventana(on: c_int);
++    fn mv_coloca(sw: c_int, sh: c_int, x: c_int, y: c_int, w: c_int, h: c_int);
++    fn mv_carga(payload: *const c_char, epoch: u32) -> c_int;
++    fn mv_da(p: *const u8, n: u32, pts: i64, es: c_int) -> c_int;
++    fn mv_marcha(on: c_int) -> c_int;
++    fn mv_salta(ns: i64) -> c_int;
++    fn mv_fin();
++    fn mv_suelta();
++}
++
++static OBJECT_READY: AtomicBool = AtomicBool::new(false);
++static LOADED: AtomicBool = AtomicBool::new(false);
++static EPOCH: AtomicU32 = AtomicU32::new(0);
++static INTERCEPTS: AtomicU32 = AtomicU32::new(0);
++static RETIRED: AtomicBool = AtomicBool::new(false);
++static UNLOADED: AtomicBool = AtomicBool::new(false);
++static BLOCKED: AtomicBool = AtomicBool::new(false);
++static WINDOW: AtomicBool = AtomicBool::new(false);
++const WINDOW_ID: &CStr = c"medusa-video";
++
++extern "C" fn on_event(epoch: u32, ty: c_int, num: i64, s: *const c_char) {
++    if epoch == 0 || epoch != EPOCH.load(SeqCst) || RETIRED.load(SeqCst) {
++        return;
++    }
++    INTERCEPTS.fetch_add(1, SeqCst);
++    super::sf_on_event(epoch, ty, num, s);
++}
++
++pub(crate) struct AndroidSink;
++
++impl VideoSink for AndroidSink {
++    unsafe fn load(&self, payload: *const c_char, epoch: u32) -> c_int {
++        if payload.is_null() || epoch == 0 || OBJECT_READY.load(SeqCst) || BLOCKED.load(SeqCst) {
++            return 0;
++        }
++        mv_escucha(on_event);
++        INTERCEPTS.store(0, SeqCst);
++        RETIRED.store(false, SeqCst);
++        UNLOADED.store(false, SeqCst);
++        EPOCH.store(epoch, SeqCst);
++        OBJECT_READY.store(true, SeqCst);
++        let ok = mv_carga(payload, epoch);
++        if ok == 0 {
++            OBJECT_READY.store(false, SeqCst);
++            EPOCH.store(0, SeqCst);
++            return 0;
++        }
++        LOADED.store(true, SeqCst);
++        1
++    }
++    unsafe fn ready(&self, _mt: &MainThread) -> c_int { c_int::from(OBJECT_READY.load(SeqCst)) }
++    unsafe fn is_load_completed(&self, _mt: &MainThread) -> c_int { c_int::from(LOADED.load(SeqCst)) }
++    unsafe fn play(&self, _mt: &MainThread) -> c_int { mv_marcha(1) }
++    unsafe fn pause(&self, _mt: &MainThread) -> c_int { mv_marcha(0) }
++    unsafe fn flush(&self, _mt: &MainThread) -> c_int { mv_salta(0) }
++    unsafe fn push_eos(&self, _mt: &MainThread) -> c_int { mv_fin(); 1 }
++    // The private Segment path is webOS 4's; under VP_EXPORTED the engine uses `seek`.
++    unsafe fn set_time_to_decode(&self, _mt: &MainThread, _ns: i64) -> c_int { 0 }
++    unsafe fn set_content_info(&self, _mt: &MainThread, _ns: i64) -> c_int { 0 }
++    unsafe fn send_segment(&self, _mt: &MainThread) -> c_int { 0 }
++    unsafe fn seek(&self, _mt: &MainThread, ms: i64) -> c_int {
++        if ms < 0 { 0 } else { mv_salta(ms.saturating_mul(1_000_000)) }
++    }
++    fn feed_abi_is_cow(&self) -> bool { false }
++    unsafe fn feed(&self, _mt: &MainThread, p: *const u8, size: c_uint, pts: i64, es: c_int) -> c_char {
++        if p.is_null() || !OBJECT_READY.load(SeqCst) {
++            return b'e' as c_char;
++        }
++        mv_da(p, size, pts, es) as c_char
++    }
++    unsafe fn unload(&self, _owner: &UnloadTicket) {
++        let epoch = EPOCH.load(SeqCst);
++        mv_suelta();
++        if epoch != 0 && OBJECT_READY.load(SeqCst) {
++            UNLOADED.store(true, SeqCst);
++            super::sf_on_event(epoch, 23, 0, std::ptr::null());
++        }
++        LOADED.store(false, SeqCst);
++    }
++    unsafe fn callback_gate_retire(&self, _mt: &MainThread) -> c_int {
++        RETIRED.store(true, SeqCst);
++        c_int::from(OBJECT_READY.load(SeqCst) && !BLOCKED.load(SeqCst) && INTERCEPTS.load(SeqCst) != 0)
++    }
++    unsafe fn callback_intercepts(&self, _mt: &MainThread) -> u32 { INTERCEPTS.load(SeqCst) }
++    unsafe fn destroy(&self, mt: &MainThread) -> c_int {
++        let safe = OBJECT_READY.load(SeqCst) && RETIRED.load(SeqCst) && UNLOADED.load(SeqCst) && !BLOCKED.load(SeqCst);
++        if !safe {
++            self.quarantine(mt);
++            return 0;
++        }
++        EPOCH.store(0, SeqCst);
++        OBJECT_READY.store(false, SeqCst);
++        LOADED.store(false, SeqCst);
++        1
++    }
++    // Starfish objects that could not be unloaded poison the process; `suelta` always lets go, so
++    // here a quarantined session is simply closed and the next one may start.
++    unsafe fn quarantine(&self, _mt: &MainThread) {
++        RETIRED.store(true, SeqCst);
++        mv_suelta();
++        EPOCH.store(0, SeqCst);
++        OBJECT_READY.store(false, SeqCst);
++        LOADED.store(false, SeqCst);
++    }
++    fn window_mode(&self) -> c_int { VP_EXPORTED }
++    fn window_id(&self) -> &'static CStr { if WINDOW.load(SeqCst) { WINDOW_ID } else { c"" } }
++    unsafe fn create_window(&self, _mt: &MainThread) -> *const c_char {
++        WINDOW.store(true, SeqCst);
++        mv_ventana(1);
++        WINDOW_ID.as_ptr()
++    }
++    unsafe fn place_window(&self, _mt: &MainThread, sw: c_int, sh: c_int, x: c_int, y: c_int, w: c_int, h: c_int) -> c_int {
++        mv_coloca(sw, sh, x, y, w, h);
++        1
++    }
++    unsafe fn destroy_window(&self, _mt: &MainThread) {
++        if WINDOW.swap(false, SeqCst) {
++            mv_ventana(0);
++        }
++    }
++    unsafe fn plane_create(&self, _mt: &MainThread, _app_id: *const c_char, _player_type: c_int) -> c_long { 0 }
++    unsafe fn plane_bind(&self, _mt: &MainThread, _media_id: *const c_char) {}
++    unsafe fn plane_send_video_data(&self, _mt: &MainThread, _source_info: *const c_char) -> c_int { -1 }
++    unsafe fn plane_send_atmos(&self, _mt: &MainThread, _media_id: *const c_char) -> c_int { 0 }
++    unsafe fn plane_start(&self, _mt: &MainThread, _x: c_long, _y: c_long, _w: c_long, _h: c_long, _full: bool) {}
++    unsafe fn plane_unload(&self, _mt: &MainThread) {}
++    unsafe fn plane_pause(&self, _mt: &MainThread) {}
++    unsafe fn plane_resume(&self, _mt: &MainThread) {}
++}
+diff --git a/rust-modules/src/player/mod.rs b/rust-modules/src/player/mod.rs
+index b52dbf8..84830ac 100644
+--- a/rust-modules/src/player/mod.rs
++++ b/rust-modules/src/player/mod.rs
+@@ -37,7 +37,10 @@ pub(crate) mod segment_landing; // has a webOS 4 Segment seek reached the pictur
+ pub(crate) mod release; // the native object's off-frame release lifecycle (pure machine); `engine` runs it
+ #[cfg(all(not(feature = "hostsim"), not(test)))]
+ pub(crate) mod ffi;
++#[cfg(all(feature = "hostsim", target_os = "android"))]
++pub(crate) mod ffi_android;
+ #[cfg(feature = "hostsim")]
++#[cfg_attr(target_os = "android", allow(dead_code))]
+ pub(crate) mod ffi_host;
+ mod pump;
+ pub(crate) mod report;
+diff --git a/rust-modules/src/port.rs b/rust-modules/src/port.rs
+index 7c10457..b82802e 100644
+--- a/rust-modules/src/port.rs
++++ b/rust-modules/src/port.rs
+@@ -8,7 +8,9 @@ use std::os::raw::{c_char, c_int};
+ 
+ #[cfg(all(not(feature = "hostsim"), not(test)))]
+ const SINK: &dyn nj_platform::tv::sink::VideoSink = &crate::player::ffi::StarfishSink;
+-#[cfg(feature = "hostsim")]
++#[cfg(all(feature = "hostsim", target_os = "android"))]
++const SINK: &dyn nj_platform::tv::sink::VideoSink = &crate::player::ffi_android::AndroidSink;
++#[cfg(all(feature = "hostsim", not(target_os = "android")))]
+ const SINK: &dyn nj_platform::tv::sink::VideoSink = &crate::player::ffi_host::HostSink;
+ #[cfg(all(not(feature = "hostsim"), test))]
+ const SINK: &dyn nj_platform::tv::sink::VideoSink = &nj_platform::tv::sink::NoSink;
 diff --git a/rust-modules/src/telemetry/consent.rs b/rust-modules/src/telemetry/consent.rs
 index 20d35e1..df3d77f 100644
 --- a/rust-modules/src/telemetry/consent.rs
