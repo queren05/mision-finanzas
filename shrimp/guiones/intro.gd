@@ -15,7 +15,7 @@ const PLANOS := [
 	[1.2, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "tiros:tambor"],
 	[1.9, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "granada"],
 	[2.0, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "bebe"],
-	[3.0, "prision", Vector3(-5.05, 1.30, -34.7), Vector3(-4.90, 1.12, -35.5), Vector3(-4.6, 0.85, -37.7), Vector3(-4.6, 0.95, -37.7), "Allí dentro, todo se paga.", "caja"],
+	[3.0, "prision", Vector3(-15.9, 1.45, -12.3), Vector3(-16.4, 1.20, -13.4), Vector3(-17.4, 0.85, -15.7), Vector3(-17.4, 1.0, -15.7), "Allí dentro, todo se paga.", "caja"],
 	[1.7, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "tiros:medusa"],
 	[1.3, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "tiros:ametralladora:forja"],
 	[1.9, "prision", Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, "", "recarga"],
@@ -23,7 +23,7 @@ const PLANOS := [
 	[5.4, "prision", Vector3(0, 60, 0), Vector3(0, 60, 0), Vector3(0, 90, 0), Vector3(0, 90, 0), "SHRIMP ZOMBIES", "titulo"],
 ]
 const PRIMERA := ["tiros", "recarga", "encima", "granada", "bebe"]
-const SITIO := { 8: -3.0, 9: -21.0, 10: -5.0, 11: -9.0, 13: -21.5, 14: -3.0, 15: -6.0, 16: -12.0 }
+const SITIO := { 8: -3.0, 9: -21.0, 10: -5.0, 11: -3.0, 13: -21.5, 14: -3.0, 15: -6.0, 16: -12.0 }
 func _es1(q: String) -> bool: return q.split(":")[0] in PRIMERA
 var _luces := []
 func _luz(p: Vector3, col: Color, en: float, r := 5.0) -> void: var o = OmniLight3D.new(); o.position = p; o.light_color = col; o.light_energy = en; o.omni_range = r; o.shadow_enabled = false; add_child(o); _luces.append(o)
@@ -60,7 +60,7 @@ func _pon(n: int) -> void:
 		for q in [[-3.8, -4.4], [3.9, -8.4], [-3.6, -13.2], [1.2, -20.0], [-1.6, -22.5], [3.0, -24.6]]: var z = _z(Vector3(q[0], 0, q[1]), ["recluso", "recluso", "recluso", "marinero", "bruto", "recluso"][juego.vivos.size()]); z.grito = true
 		J.global_position = Vector3(0, 0, 0.6); _luz(Vector3(0.6, 2.4, -1.5), Color(1, 0.8, 0.6), 1.2, 9)   # el pabellón ya tiene su propia luz
 	juego.mapa.pon_ultra(true)
-	if P[7] == "caja": juego.puntos = 99999; J.global_position = Vector3(4, 0, -30); juego.extras.cual_caja = 2; _luz(Vector3(-2.6, 2.6, -35.4), Color(1, 0.75, 0.5), 2.0, 6)
+	if P[7] == "caja": juego.puntos = 99999; J.global_position = Vector3(-24, 0, -6); juego.extras.cual_caja = 1
 	if _es1(P[7]):
 		var q = P[7].split(":")[0]; J.global_position = Vector3(0, 0.02, SITIO[n]); J.giro = Vector2(-0.02, 0); J.set_process(true); J.set_physics_process(true); J.reset_physics_interpolation(); J.cam.current = true; J.arma.visible = true
 		var nue = Arma.nueva(P[7].split(":")[1] if q == "tiros" else { "granada": "asalto", "bebe": "buey", "recarga": "cachalote" }.get(q, "sg4")); nue.vista = true; J.arma.mochila = [nue]; J.arma.cual = 0; J.arma._monta(); J.arma.sacar = 0; J.arma._cad = 0.18; if P[7].ends_with(":forja"): J.arma.forja(0)
@@ -73,7 +73,7 @@ func _process(dt: float) -> void:
 	if pl >= PLANOS.size(): return
 	var P = PLANOS[pl]; t += dt; var k = t / P[0]; var e = lerpf(k, smoothstep(0.0, 1.0, k), 0.6); var h = Vector3(fr.get_noise_2d(t * 38, pl * 9), fr.get_noise_2d(t * 34, 50 + pl), 0)
 	if P[7].begins_with("grito") and not hizo and t > 0.35: hizo = true; var z = juego.vivos[0]; z.est = Infectado.GRITA; z._t = 0; z._toca("grita_1", 0.2, 1.1)
-	if P[7] == "caja" and not hizo and t > 0.25: hizo = true; juego.extras.hace({ "que": "caja", "i": 2 })
+	if P[7] == "caja" and not hizo and t > 0.25: hizo = true; juego.extras.hace({ "que": "caja", "i": 1 })
 	if P[7].begins_with("cara") and not hizo and t > 2.4: hizo = true; juego.vivos[0]._gim = 1.1; juego.vivos[0]._esp_ya()
 	if not _es1(P[7]): c.position = (P[2] as Vector3).lerp(P[3], e) + h * 0.05; c.look_at((P[4] as Vector3).lerp(P[5], e) + h * 0.35, Vector3.UP if P[7] != "negro" and P[7] != "titulo" else Vector3.RIGHT)
 	var corto = P[0] < 2; ne.color.a = 1.0 if P[7] in ["negro", "titulo"] else 0.0 if corto else 1.0 - clampf(minf(t / 0.5, (P[0] - t) / 0.35), 0, 1); tx.modulate.a = clampf(minf((t - 0.5) / 0.6, (P[0] - 0.3 - t) / 0.4), 0, 1) if P[7] != "titulo" else clampf((t - 0.25) / 0.05, 0, 1) * clampf((P[0] - t) / 0.9, 0, 1)
