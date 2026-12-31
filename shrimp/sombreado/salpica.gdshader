@@ -9,4 +9,4 @@ void vertex() {
 	al = (1.0 - f) * smoothstep(9.0, 6.0, distance(q, cam.xz)); for (int i = 0; i < 6; i++) if (q.x > techo[i].x && q.x < techo[i].z && q.y > techo[i].y && q.y < techo[i].w) al = 0.0;
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz; NORMAL = vec3(0.0, 0.0, 1.0);
 }
-void fragment() { vec2 u = UV * 2.0 - 1.0; float a = smoothstep(0.35, 0.0, abs(u.y + 0.5 - u.x * u.x * 0.9)) + smoothstep(0.22, 0.0, length(u - vec2(0.5, -0.5))) + smoothstep(0.18, 0.0, length(u - vec2(-0.45, -0.7))); ALBEDO = vec3(0.5, 0.57, 0.66); ALPHA = min(a, 1.0) * al * 0.22; }
+void fragment() { vec2 u = UV * 2.0 - 1.0; float a = smoothstep(0.35, 0.0, abs(u.y + 0.5 - u.x * u.x * 0.9)) + smoothstep(0.22, 0.0, length(u - vec2(0.5, -0.5))) + smoothstep(0.18, 0.0, length(u - vec2(-0.45, -0.7))); ALBEDO = vec3(0.5, 0.57, 0.66); ALPHA = min(a, 1.0) * max(al, 0.0) * 0.22; }

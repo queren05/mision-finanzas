@@ -13,4 +13,4 @@ void vertex() {
 	for (int i = 0; i < 6; i++) if (w.x > techo[i].x && w.x < techo[i].z && w.z > techo[i].y && w.z < techo[i].w) al = 0.0;
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz; NORMAL = vec3(0.0, 0.0, 1.0);
 }
-void fragment() { ALBEDO = vec3(0.55, 0.62, 0.72); ALPHA = al * 0.17 * (1.0 - abs(UV.x * 2.0 - 1.0)); }
+void fragment() { ALBEDO = vec3(0.62, 0.70, 0.80); ALPHA = clamp(al, 0.0, 1.0) * 0.30 * clamp(1.0 - abs(UV.x * 2.0 - 1.0), 0.0, 1.0); }   // sin acotar, el suavizado de bordes saca gotas negras
