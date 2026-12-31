@@ -20,9 +20,12 @@ sleep 25; foto inicio
 t DPAD_CENTER; sleep 3; foto teclado
 adb shell input text 10.0.2.2:8096; sleep 2; foto direccion
 t ENTER; sleep 5; foto tras-intro
-adb shell input text prueba; sleep 2; foto usuario
+t DPAD_CENTER; sleep 2; adb shell input text prueba; sleep 2; foto usuario
 t ENTER; sleep 3; adb shell input text clave; sleep 2; foto clave
-t ENTER; sleep 10; foto entrar
+t ENTER; sleep 4; foto tras-clave
+[ "$(grep -c AuthenticateByName prueba/servidor.txt)" = 0 ] && { t DPAD_DOWN DPAD_CENTER; }
+sleep 12; foto entrar
+t DPAD_CENTER; sleep 6; foto perfil
 t DPAD_DOWN DPAD_RIGHT DPAD_RIGHT; sleep 2; foto portada
 t DPAD_DOWN DPAD_DOWN DPAD_RIGHT; sleep 2; foto filas
 t DPAD_CENTER; sleep 5; foto ficha

@@ -2,6 +2,7 @@ package es.queren.medusatv;
 
 import android.content.pm.PackageInfo;
 import android.content.res.AssetManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.system.Os;
 import android.util.Log;
@@ -41,6 +42,8 @@ public class MainActivity extends SDLActivity {
         }
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // sin el marco que pinta Android alrededor de lo que tiene el foco
+        if (Build.VERSION.SDK_INT >= 26 && mSurface != null) mSurface.setDefaultFocusHighlightEnabled(false);
     }
 
     /** OK y Atrás del mando son Intro y Escape para la interfaz. */
