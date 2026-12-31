@@ -1,0 +1,62 @@
+# Shrimp Zombies nuevo para Android (móvil y Retroid): .apk en la release "shrimp-nuevo".
+# Firma de pruebas, solo para instalar a mano; para Google Play hará falta otra.
+name: Shrimp Zombies nuevo Android
+on:
+  push:
+    branches: [nuevo, android-prueba]
+    paths: ['shrimp/**', '.github/workflows/shrimp-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  GODOT: 4.7.2
+  TAG: shrimp-nuevo
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ~/godot-dl
+          key: godot-linux-${{ env.GODOT }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-dl && cd ~/godot-dl
+          curl -sL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT}-stable/Godot_v${GODOT}-stable_linux.x86_64.zip"
+          curl -sL -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT}-stable/Godot_v${GODOT}-stable_export_templates.tpz"
+      - name: Instalar
+        run: |
+          cd ~/godot-dl && unzip -qo godot.zip
+          T="$HOME/.local/share/godot/export_templates/${GODOT}.stable"
+          mkdir -p "$T" ~/.config/godot && unzip -qo tpl.tpz -d "$RUNNER_TEMP/tpl" && cp -R "$RUNNER_TEMP/tpl/templates/"* "$T/"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_SDK_ROOT" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.7.tres
+          echo "GODOT_BIN=$HOME/godot-dl/Godot_v${GODOT}-stable_linux.x86_64" >> $GITHUB_ENV
+      - name: Exportar
+        working-directory: shrimp
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/shrimp/tools/android/pruebas.p12
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: pruebas
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+        run: |
+          sed -i 's#^version/code=1$#version/code=${{ github.run_number }}#' export_presets.cfg
+          "$GODOT_BIN" --headless --import --path . || true
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          timeout 40m "$GODOT_BIN" --headless --path . --export-release "Android" "$GITHUB_WORKSPACE/out/shrimp-android.apk"
+          ls -la "$GITHUB_WORKSPACE/out"
+          test "$(stat -c %s "$GITHUB_WORKSPACE/out/shrimp-android.apk")" -gt 100000000
+          BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --verbose "$GITHUB_WORKSPACE/out/shrimp-android.apk" | head -5
+          "$BT/aapt" dump badging "$GITHUB_WORKSPACE/out/shrimp-android.apk" | grep -E "^package|sdkVersion|targetSdk|native-code"
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "Shrimp Zombies (nuevo)" --notes "Shrimp Zombies hecho de nuevo"
+          gh release upload "$TAG" out/shrimp-android.apk --clobber
