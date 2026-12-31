@@ -63,7 +63,8 @@ public class MainActivity extends SDLActivity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         int n = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_BUTTON_A ? KeyEvent.KEYCODE_ENTER
-            : k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B ? KeyEvent.KEYCODE_ESCAPE : 0;
+            : k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B ? KeyEvent.KEYCODE_ESCAPE
+            : k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE ? KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE : 0;
         if (n == 0) return super.dispatchKeyEvent(e);
         if (e.getAction() == KeyEvent.ACTION_DOWN) onNativeKeyDown(n);
         else if (e.getAction() == KeyEvent.ACTION_UP) onNativeKeyUp(n);

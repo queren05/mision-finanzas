@@ -37,9 +37,14 @@ jobs:
         with: { path: "ff", key: "ff-${{ matrix.abi }}-${{ hashFiles('ffmpeg.sh') }}" }
       - if: steps.ff.outputs.cache-hit != 'true'
         run: bash ffmpeg.sh ${{ matrix.abi }} ${{ matrix.cc }} ff
+      - uses: actions/cache@v4
+        id: ass
+        with: { path: "ass", key: "ass-${{ matrix.abi }}-${{ hashFiles('ass.sh', 'ORIGEN') }}" }
+      - if: steps.ass.outputs.cache-hit != 'true'
+        run: bash ass.sh ${{ matrix.abi }} ${{ matrix.cc }} nj ass
       - name: Puente del vídeo
         run: |
-          cp ff/*.so sal/lib/${{ matrix.abi }}/
+          cp ff/*.so ass/*.so sal/lib/${{ matrix.abi }}/
           $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.cc }}23-clang -O2 -Wall -Werror -shared -fPIC -Wl,-soname,libmedusavideo.so -Wl,-z,max-page-size=16384 -o sal/lib/${{ matrix.abi }}/libmedusavideo.so android/video.c -llog
           ls -la sal/lib/${{ matrix.abi }}
       - uses: actions/cache@v4

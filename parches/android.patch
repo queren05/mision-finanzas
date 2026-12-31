@@ -478,3 +478,23 @@ index 20d35e1..df3d77f 100644
      !automated && !c.answered()
  }
  
+diff --git a/rust-modules/src/ui/consts.rs b/rust-modules/src/ui/consts.rs
+index 95e83bc..d45eb2e 100644
+--- a/rust-modules/src/ui/consts.rs
++++ b/rust-modules/src/ui/consts.rs
+@@ -315,6 +315,15 @@ pub enum Key {
+ /// pair from a single token — so a pair naming two DIFFERENT keys is not a shape either path is
+ /// built to carry; the order above settles it rather than leaving it to whichever test came first.
+ pub fn classify(sym: c_uint, wcode: c_uint) -> Key {
++    // Android remotes: SDL's own media-key symbols (scancode | 1 << 30).
++    #[cfg(target_os = "android")]
++    match sym {
++        0x4000_0105 => return Key::PlayPause,
++        0x4000_0104 => return Key::Stop,
++        0x4000_011d => return Key::Left { alt: true },
++        0x4000_011e => return Key::Right { alt: true },
++        _ => {}
++    }
+     match sym {
+         SDLK_UP => return Key::Up,
+         SDLK_DOWN => return Key::Down,
