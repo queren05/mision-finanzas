@@ -1,0 +1,82 @@
+name: Medusa TV (APK)
+on:
+  push:
+    branches: [medusatv]
+permissions:
+  contents: write
+concurrency: { group: medusatv, cancel-in-progress: true }
+jobs:
+  nativo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { abi: x86_64, rust: x86_64-linux-android, cc: x86_64-linux-android }
+          - { abi: armeabi-v7a, rust: armv7-linux-androideabi, cc: armv7a-linux-androideabi }
+          - { abi: arm64-v8a, rust: aarch64-linux-android, cc: aarch64-linux-android }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Código de Native Jelly con los parches
+        run: |
+          git init -q nj && cd nj && git fetch -q --depth 1 https://github.com/sostk/native-jelly.git "$(cat ../ORIGEN)" && git checkout -q FETCH_HEAD
+          git apply ../parches/*.patch
+      - name: Herramientas
+        run: |
+          sudo apt-get install -y -q ninja-build > /dev/null
+          rustup target add ${{ matrix.rust }}
+          echo "NDK=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        id: libs
+        with: { path: "sal", key: "libs-${{ matrix.abi }}-${{ hashFiles('libs.sh') }}" }
+      - if: steps.libs.outputs.cache-hit != 'true'
+        run: bash libs.sh ${{ matrix.abi }} sal/lib/${{ matrix.abi }} && mv sal/lib/java sal/java
+      - uses: actions/cache@v4
+        with: { path: "nj/rust-modules/target", key: "cargo-${{ matrix.abi }}-${{ github.sha }}", restore-keys: "cargo-${{ matrix.abi }}-" }
+      - name: Interfaz
+        run: |
+          B=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
+          export CC=$B/${{ matrix.cc }}23-clang NJ_ANDROID_LIBS=$PWD/sal/lib/${{ matrix.abi }}
+          T=$(echo ${{ matrix.rust }} | tr a-z- A-Z_)
+          export CARGO_TARGET_${T}_LINKER=$CC CARGO_INCREMENTAL=0
+          export CARGO_TARGET_${T}_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+          cd nj/rust-modules
+          cargo rustc --release --lib --crate-type cdylib --target ${{ matrix.rust }} --no-default-features --features hostsim,devtriggers
+          "$B/llvm-strip" -o ../../sal/lib/${{ matrix.abi }}/libnativejelly_modules.so target/${{ matrix.rust }}/release/libnativejelly_modules.so
+          "$B/llvm-readelf" -d ../../sal/lib/${{ matrix.abi }}/libnativejelly_modules.so | grep NEEDED
+      - uses: actions/upload-artifact@v4
+        with: { name: "sal-${{ matrix.abi }}", path: sal }
+  apk:
+    needs: nativo
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "sal-*", path: sal, merge-multiple: true }
+      - run: |
+          git init -q nj && cd nj && git fetch -q --depth 1 https://github.com/sostk/native-jelly.git "$(cat ../ORIGEN)" && git checkout -q FETCH_HEAD
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - run: |
+          ls "$ANDROID_HOME/platforms"; [ -d "$ANDROID_HOME/platforms/android-35" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" > /dev/null
+          bash empaqueta.sh sal nj "0.1.${{ github.run_number }}" ${{ github.run_number }}
+          ls -la *.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: MedusaTV-sin-firmar.apk }
+      - name: Probar en un Android de mentira
+        continue-on-error: true
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          bash prueba.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: prueba, path: prueba }
+      - name: Publicar
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view medusatv-latest > /dev/null 2>&1 || gh release create medusatv-latest --target medusatv --prerelease --title "Medusa TV (en pruebas)" --notes "Adaptación no oficial de Native Jelly a Android TV. GPL-3.0; código en la rama medusatv."
+          mkdir -p prueba; (cd prueba && zip -qr ../prueba.zip .)
+          gh release upload medusatv-latest MedusaTV-sin-firmar.apk prueba.zip --clobber

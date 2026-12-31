@@ -1,0 +1,117 @@
+diff --git a/rust-modules/build_support/host_link.rs b/rust-modules/build_support/host_link.rs
+index e95cdb1..c45ca59 100644
+--- a/rust-modules/build_support/host_link.rs
++++ b/rust-modules/build_support/host_link.rs
+@@ -22,6 +22,20 @@ pub fn emit(repo: &Path) {
+     // the HOST: its own `cfg!` would answer for the script, not for the crate being built. Same
+     // trap the `CARGO_FEATURE_*` env vars exist for.
+     let target_arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
++    // Android (any ABI): SDL2 and SDL2_ttf are built by the packaging workflow and found through
++    // NJ_ANDROID_LIBS; GLES2 and EGL are the NDK's own.
++    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
++        println!("cargo:rerun-if-env-changed=NJ_ANDROID_LIBS");
++        if let Ok(dir) = std::env::var("NJ_ANDROID_LIBS") {
++            println!("cargo:rustc-link-search=native={dir}");
++        }
++        for lib in ["SDL2", "SDL2_ttf", "GLESv2", "EGL", "log"] {
++            println!("cargo:rustc-link-lib=dylib={lib}");
++        }
++        compile_svg(repo);
++        return;
++    }
++
+     if target_arch == "arm" {
+         return;
+     }
+diff --git a/rust-modules/net/src/net.rs b/rust-modules/net/src/net.rs
+index 6cc4d37..3d0f737 100644
+--- a/rust-modules/net/src/net.rs
++++ b/rust-modules/net/src/net.rs
+@@ -79,7 +79,7 @@ pub struct CurlVersionInfo {
+ // one extra failed `dlopen` in the already-fatal no-curl case, and the candidate list stays
+ // ordered by "what the fleet actually answers to" first.
+ nj_base::dynlib! {
+-    pub curl: ["libcurl.so.4", "libcurl.so.5", "libcurl.4.dylib"] {
++    pub curl: ["libcurl.so.4", "libcurl.so.5", "libcurl.4.dylib", "libcurl.so"] {
+     fn curl_global_init(flags: c_long) -> c_int;
+     fn curl_version() -> *const c_char;
+     fn curl_version_info(age: c_int) -> *const CurlVersionInfo;
+diff --git a/rust-modules/src/android.rs b/rust-modules/src/android.rs
+new file mode 100644
+index 0000000..71e0817
+--- /dev/null
++++ b/rust-modules/src/android.rs
+@@ -0,0 +1,21 @@
++//! The Android entry: SDL's Java activity loads this library and calls `SDL_main` on its own thread.
++//! The activity has already set `NJ_APP_DIR` and `NJ_RUNTIME_DIR` to the app's private storage.
++
++use std::os::raw::{c_char, c_int};
++
++extern "C" {
++    fn __android_log_write(prio: c_int, tag: *const c_char, text: *const c_char) -> c_int;
++}
++
++#[no_mangle]
++pub extern "C" fn SDL_main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
++    std::panic::set_hook(Box::new(|info| {
++        if let Ok(text) = std::ffi::CString::new(info.to_string()) {
++            // SAFETY: two NUL-terminated strings that outlive the call.
++            unsafe { __android_log_write(6, c"MedusaTV".as_ptr(), text.as_ptr()) };
++        }
++    }));
++    let _ = std::fs::create_dir_all(crate::sim_runtime_dir());
++    let _ = std::fs::write(crate::sim_events_log(), b"android\n");
++    crate::port::nj_run(c"".as_ptr(), 32400)
++}
+diff --git a/rust-modules/src/app/boot.rs b/rust-modules/src/app/boot.rs
+index 8e1305a..156ed4b 100644
+--- a/rust-modules/src/app/boot.rs
++++ b/rust-modules/src/app/boot.rs
+@@ -653,7 +653,7 @@ pub(crate) unsafe fn construct(
+     // everything this renderer does: a real VBO (never client arrays) and RGBA/UNSIGNED_BYTE
+     // textures, both core-profile-legal. The shader sources are adapted at compile time by
+     // `gfx::glsl_preamble`, which reads the driver's GLSL version rather than assuming.
+-    if cfg!(feature = "hostsim") {
++    if cfg!(all(feature = "hostsim", not(target_os = "android"))) {
+         SDL_GL_SetAttribute(A_CTX_PROFILE_MASK, CTX_PROFILE_CORE);
+         SDL_GL_SetAttribute(A_CTX_MAJOR, 4);
+         SDL_GL_SetAttribute(A_CTX_MINOR, 1);
+diff --git a/rust-modules/src/app/mod.rs b/rust-modules/src/app/mod.rs
+index b8f82ce..7f3bf83 100644
+--- a/rust-modules/src/app/mod.rs
++++ b/rust-modules/src/app/mod.rs
+@@ -37,7 +37,7 @@ const SIM_TAG: &str = if cfg!(feature = "hostsim") {
+ /// compositor then doubles, so the whole interface is an upscale of a half-size render. With it,
+ /// the 960x540-point window `desktop_window_size` picks on a laptop has a 1920x1080 drawable —
+ /// `surface::scale() == 1.0`, the same 1:1 texel contract the television gets.
+-const SDL_WINDOW_FLAGS: u32 = if cfg!(feature = "hostsim") {
++const SDL_WINDOW_FLAGS: u32 = if cfg!(all(feature = "hostsim", not(target_os = "android"))) {
+     0x2 | 0x2000
+ } else {
+     0x2 | 0x1
+diff --git a/rust-modules/src/curlio.rs b/rust-modules/src/curlio.rs
+index f7d5df7..d9ea3f3 100644
+--- a/rust-modules/src/curlio.rs
++++ b/rust-modules/src/curlio.rs
+@@ -143,7 +143,7 @@ nj_base::dynlib! {
+     /// The seven multi-interface symbols, frozen to webOS's oldest libcurl (7.53.1). See this
+     /// module's doc before adding an eighth — `curl_multi_poll`/`curl_multi_wakeup` are absent on
+     /// the dev television and present on the Mac.
+-    curlmulti: ["libcurl.so.4", "libcurl.so.5", "libcurl.4.dylib"] {
++    curlmulti: ["libcurl.so.4", "libcurl.so.5", "libcurl.4.dylib", "libcurl.so"] {
+     fn curl_multi_init() -> *mut CURLM;
+     fn curl_multi_add_handle(multi: *mut CURLM, easy: *mut CURL) -> c_int;
+     fn curl_multi_perform(multi: *mut CURLM, running: *mut c_int) -> c_int;
+diff --git a/rust-modules/src/lib.rs b/rust-modules/src/lib.rs
+index 2dceb6d..3a94ac9 100644
+--- a/rust-modules/src/lib.rs
++++ b/rust-modules/src/lib.rs
+@@ -85,6 +85,8 @@ pub fn sim_events_log() -> std::path::PathBuf {
+ /// path" was the one place a signature change would become a silent ABI mismatch instead of a
+ /// compile error. There is deliberately no `pub use` here: a re-export would be a reference from
+ /// the crate root into the port.
++#[cfg(all(feature = "hostsim", target_os = "android"))]
++mod android;
+ #[cfg(feature = "hostsim")]
+ pub mod port;
+ #[cfg(not(feature = "hostsim"))]
