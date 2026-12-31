@@ -23,6 +23,19 @@ index e95cdb1..c45ca59 100644
      if target_arch == "arm" {
          return;
      }
+diff --git a/rust-modules/gfx/src/hwcnt.rs b/rust-modules/gfx/src/hwcnt.rs
+index d521a58..357ba2b 100644
+--- a/rust-modules/gfx/src/hwcnt.rs
++++ b/rust-modules/gfx/src/hwcnt.rs
+@@ -158,7 +158,7 @@ unsafe fn call_ioctl<T>(
+     // between a profiling leg that survives a stray signal and one that disables itself halfway
+     // through and reports a truncated sample set as if it were the run.
+     loop {
+-        if unsafe { libc::ioctl(fd, request, ptr::from_mut(arg)) } >= 0 {
++        if unsafe { libc::ioctl(fd, request as _, ptr::from_mut(arg)) } >= 0 {
+             return Ok(());
+         }
+         let error = std::io::Error::last_os_error();
 diff --git a/rust-modules/net/src/net.rs b/rust-modules/net/src/net.rs
 index 6cc4d37..3d0f737 100644
 --- a/rust-modules/net/src/net.rs
@@ -36,6 +49,19 @@ index 6cc4d37..3d0f737 100644
      fn curl_global_init(flags: c_long) -> c_int;
      fn curl_version() -> *const c_char;
      fn curl_version_info(age: c_int) -> *const CurlVersionInfo;
+diff --git a/rust-modules/platform/src/storage/diagnostics.rs b/rust-modules/platform/src/storage/diagnostics.rs
+index 1ee7a0b..a73f7eb 100644
+--- a/rust-modules/platform/src/storage/diagnostics.rs
++++ b/rust-modules/platform/src/storage/diagnostics.rs
+@@ -740,7 +740,7 @@ fn probe(label: Directory, path: &Path) -> Probe {
+     p
+ }
+ fn safe_destination(stat: &libc::stat, uid: u32) -> bool {
+-    stat.st_mode & libc::S_IFMT == libc::S_IFREG && stat.st_uid == uid && stat.st_nlink == 1
++    stat.st_mode as u32 & libc::S_IFMT as u32 == libc::S_IFREG as u32 && stat.st_uid == uid && stat.st_nlink == 1
+ }
+ fn destination(dir: &File) -> io::Result<()> {
+     let _block = guard();
 diff --git a/rust-modules/src/android.rs b/rust-modules/src/android.rs
 new file mode 100644
 index 0000000..71e0817
@@ -89,6 +115,19 @@ index b8f82ce..7f3bf83 100644
      0x2 | 0x2000
  } else {
      0x2 | 0x1
+diff --git a/rust-modules/src/aq.rs b/rust-modules/src/aq.rs
+index c9f4de9..49fefcc 100644
+--- a/rust-modules/src/aq.rs
++++ b/rust-modules/src/aq.rs
+@@ -268,7 +268,7 @@ fn aq_park_deadline() -> libc::timespec {
+     }
+     add_10ms(libc::timespec {
+         tv_sec: tv.tv_sec,
+-        tv_nsec: i64::from(tv.tv_usec) * 1000,
++        tv_nsec: tv.tv_usec as libc::c_long * 1000,
+     })
+ }
+ 
 diff --git a/rust-modules/src/curlio.rs b/rust-modules/src/curlio.rs
 index f7d5df7..d9ea3f3 100644
 --- a/rust-modules/src/curlio.rs
