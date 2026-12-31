@@ -155,12 +155,45 @@ func _oleadas(dt: float) -> void:
 	for z in vivos: if z.est != Infectado.MUERE: a += 1
 	if est == JUEGA and quedan <= 0 and a == 0:
 		_espera -= dt
-		if _espera <= 0: oleada += 1; quedan = CUANTOS[oleada - 1] if oleada <= 9 else mini(24 + int(0.09 * oleada * oleada), 120); extras.ola_nueva(); jugador.granadas = mini(4, jugador.granadas + 2); _espera = 7.0; _sale = 1.5; ritmo = clampf((oleada - 2) * 0.14, 0, 0.75); ui.oleada(oleada); Sonido.toca("s_round_start", -10, 1, 0)
+		if _espera <= 0: oleada += 1; quedan = CUANTOS[oleada - 1] if oleada <= 9 else mini(24 + int(0.09 * oleada * oleada), 120); extras.ola_nueva(); jugador.granadas = mini(4, jugador.granadas + 2); _espera = 7.0; _sale = 1.5; ritmo = clampf(0.12 + (oleada - 1) * 0.12, 0, 0.8); _ultimos = 0.0; ui.oleada(oleada); Sonido.toca("s_round_start", -10, 1, 0)
 	elif quedan > 0 and a < tope and est == JUEGA:
 		_sale -= dt
 		if _sale <= 0: _sale = randf_range(0.5, 1.0) * maxf(0.45, 2.4 - oleada * 0.22); if saca_uno(): quedan -= 1
 	for z in vivos:   # si uno se atasca lejos, vuelve a salir por otro boquete
 		if z.est == Infectado.VA and z.atasco > 6.0: quedan += 1; quita(z); break
+	_cerca_de_ti(dt)
+## Como en Black Ops: el que se queda atrás y no se ve, vuelve a salir por el boquete que te pille más a mano; y los dos últimos aprietan el paso
+var _ultimos := 0.0
+var _t_atras := 0.0
+func a_la_vista(p: Vector3) -> bool: var c = jugador.cam; return (c.is_position_in_frustum(p + Vector3(0, 1.4, 0)) or c.is_position_in_frustum(p + Vector3(0, 0.3, 0))) and not (tapado(c.global_position, p + Vector3(0, 1.5, 0)) and tapado(c.global_position, p + Vector3(0, 0.6, 0)))
+## metros andando de un boquete al jugador, no en línea recta: una pared en medio cuenta
+func _andando(p: Vector3) -> float:
+	var r = NavigationServer3D.map_get_path(get_world_3d().navigation_map, p, jugador.global_position, true); if r.size() < 2: return p.distance_to(jugador.global_position) + 12.0
+	var s = 0.0
+	for i in r.size() - 1: s += r[i].distance_to(r[i + 1])
+	return s + r[-1].distance_to(jugador.global_position) * 3.0
+func _cerca_de_ti(dt: float) -> void:
+	var n = vivos.filter(func(z): return z.est != Infectado.MUERE).size()
+	_ultimos = _ultimos + dt if quedan <= 0 and n > 0 and n <= 2 else 0.0
+	if _ultimos > 12.0:
+		for z in vivos: z.aprieta()
+	_t_atras -= dt; if _t_atras > 0 or not jugador.vivo: return
+	_t_atras = 0.25
+	for z in vivos:
+		if z.est != Infectado.VA: continue
+		var l = z.queda(); z.lejano = l > 13.0 and not a_la_vista(z.global_position); z.atras = z.atras + 0.25 if z.lejano and l > 19.0 else 0.0
+		if z.atras < (2.5 if not z.repta else 12.0): continue
+		var m = _boquete(l - 8.0); if m.is_empty(): z.atras = 1.0; continue
+		var k = z.vida / z.vida_max; var pa = z.paso_an; var ti = z.tipo; quita(z); nace(ti, m[1], m[2]); var y = vivos[-1]; y.vida *= k; y.paso_an = pa if pa != "gatea" else ""; return
+## el boquete libre y sin tablones más cercano, a menos de «tope» metros andando
+func _boquete(tope_m: float) -> Array:
+	var r = []; var me = tope_m
+	for i in mapa.bocas.size():
+		var B = mapa.bocas[i]; if not mapa.abiertas.has(B[1]) or extras.quedan_tablas(i) > 0 or B[0].distance_to(jugador.global_position) < 5.0: continue
+		if vivos.any(func(z): return z.global_position.distance_to(B[0]) < 1.4): continue
+		if B[2] and a_la_vista(B[0]): continue
+		var l = _andando(B[0]) + randf() * 3.0; if l < me: me = l; r = [l, B[0], B[2]]
+	return r
 const CUANTOS := [6, 8, 13, 18, 24, 27, 28, 28, 29]
 ## Aguante por oleada: sube recto hasta la novena y luego un 10 % cada vez
 func vida_de(o: int) -> float: return 95.0 + 48.0 * (o - 1) if o < 10 else 479.0 * pow(1.1, o - 9)
@@ -172,7 +205,7 @@ func saca_uno(tipo := "") -> bool:
 		var libre = true
 		for z in vivos: if z.global_position.distance_to(b) < 1.3 and z.est != Infectado.MUERE: libre = false
 		if B[2] and d < 13 and jugador.cam.is_position_in_frustum(b + Vector3(0, 1, 0)) and not tapado(jugador.cam.global_position, b + Vector3(0, 1.4, 0)): libre = false   # los que entran andando, que no aparezcan a la vista
-		if libre: L.append([d + randf() * 16, b, B[2], mapa.bocas.find(B)])
+		if libre: L.append([_andando(b) + randf() * 7, b, B[2], mapa.bocas.find(B)])
 	if L.is_empty(): return false
 	var suelta_ya = tipo != ""
 	L.sort_custom(func(x, y): return x[0] < y[0]); if tipo == "": tipo = "corredor" if oleada >= 3 and randf() < minf(0.3, (oleada - 2) * 0.07) else ["pescador", "marinero"].pick_random() if mapa.cual != "prision" else ["recluso", "recluso", "marinero", "pescador"].pick_random()

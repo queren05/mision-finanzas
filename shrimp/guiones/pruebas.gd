@@ -62,7 +62,7 @@ func _fotos() -> void:
 	for i in cu: _pon(L[i][0], L[i][1], L[i][2]); await _n(12); await _foto("f%d" % i)
 func _pris() -> void:
 	var mu = "mapa=muelle" in A; RenderingServer.render_loop_enabled = false; juego.elegido = "muelle" if mu else "prision"; await _n(20); _empieza(); await _n(30); var L = [[Vector3(-6, 0.05, 24), -24, 8], [Vector3(0, 0.05, 0.5), 0, 4], [Vector3(-10.5, 0.05, -3), 10, 0], [Vector3(-11, 0.05, -29), 80, 0], [Vector3(10.6, 0.05, -31.5), -70, -4], [Vector3(11.4, 0.05, 0.6), 0, 0], [Vector3(14.4, 0.05, -5), -40, 0], [Vector3(-14, 0.05, 4), 220, 4], [Vector3(-1, 0.05, 4.6), 0, 2], [Vector3(22.8, 0.05, -29.8), -90, -14], [Vector3(-9.6, 0.05, -5.1), 90, 0], [Vector3(-14.2, 0.05, -30.3), 90, -6], [Vector3(-3.2, 0.05, -8.6), -28, 4], [Vector3(1.6, 0.05, -24.0), 172, 6], [Vector3(-2.2, 0.05, -2.2), -8, 0], [Vector3(-0.6, 0.05, -6.9), 18, -34]]
-	if mu: L = [[Vector3(0, 0.05, 6.0), 0, 2], [Vector3(-14.0, 0.05, 2.0), -120, 2], [Vector3(14.0, 0.05, 2.0), 130, 3], [Vector3(0.5, 0.05, -12.0), 0, 6], [Vector3(-3.5, 0.05, -21.0), -20, 2], [Vector3(-9.0, 0.05, -31.0), -120, 2], [Vector3(-18.0, 0.05, -14.0), -60, 2]]
+	if mu: L = [[Vector3(0, 0.05, 6.0), 0, 2], [Vector3(-14.0, 0.05, 2.0), -120, 2], [Vector3(14.0, 0.05, 2.0), 130, 3], [Vector3(0.5, 0.05, -12.0), 0, 6], [Vector3(-3.5, 0.05, -21.0), -20, 2], [Vector3(-9.0, 0.05, -31.0), -120, 2], [Vector3(-18.0, 0.05, -14.0), -60, 2], [Vector3(-9.5, 0.05, 1.5), 50, -14], [Vector3(6.0, 0.05, 9.0), 30, -10]]
 	RenderingServer.render_loop_enabled = false
 	for i in (range(L.size()) if A.size() < 3 else Array(A[2].split(",")).map(func(x): return int(x))):
 		if i == 9: juego.mapa.abre("galeria")
@@ -181,7 +181,7 @@ func _tactil() -> void:
 	_dedo(2, B.apuntar, true); _dedo(2, B.apuntar, false); await _n(25); ok.apunta = j.arma.apunta > 0.9; await _foto("t5"); _dedo(2, B.apuntar, true); _dedo(2, B.apuntar, false); await _n(25); ok.desapunta = j.arma.apunta < 0.1
 	_dedo(2, B.recargar, true); await _n(3); _dedo(2, B.recargar, false); await _n(20); ok.recarga = j.arma.rec > 0; await _foto("t6"); await _n(120)
 	_dedo(2, B.agachar, true); await _n(3); _dedo(2, B.agachar, false); await _n(20); ok.agacha = j.agach > 0.9; _dedo(2, B.agachar, true); await _n(3); _dedo(2, B.agachar, false); await _n(20); _dedo(2, B.saltar, true); await _n(6); ok.salta = j.velocity.y > 1.0; _dedo(2, B.saltar, false); await _n(50)
-	_dedo(2, T._d_c * es, true); _dedo(2, T._d_c * es, false); await _n(40); ok.cambia = j.arma.nombre() == "escopeta"; juego.saca_uno("marinero"); juego.vivos[0].global_position = j.global_position + Vector3(sin(j.giro.y), 0, cos(j.giro.y)) * -3.5; await _n(12); await _foto("t7"); _dedo(2, B.pausa, true); _dedo(2, B.pausa, false); await _n(6); ok.pausa = juego.est == 2; await _foto("t8")
+	_dedo(2, T._d_c * es, true); _dedo(2, T._d_c * es, false); await _n(40); ok.cambia = j.arma.nombre() == "escopeta"; var ot = T._otra().get_center() * es; _dedo(2, ot, true); _dedo(2, ot, false); await _n(40); ok.cambia_otra = j.arma.nombre() == "sg4"; _dedo(2, ot, true); _dedo(2, ot, false); await _n(40); ok.cambia_vuelta = j.arma.nombre() == "escopeta"; juego.saca_uno("marinero"); juego.vivos[0].global_position = j.global_position + Vector3(sin(j.giro.y), 0, cos(j.giro.y)) * -3.5; await _n(12); await _foto("t7"); _dedo(2, B.pausa, true); _dedo(2, B.pausa, false); await _n(6); ok.pausa = juego.est == 2; await _foto("t8")
 	for k in ok: if not ok[k]: fallos += 1
 	print("RESULTADO tactil ", ok, " fallos ", fallos)
 

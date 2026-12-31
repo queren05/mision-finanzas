@@ -101,5 +101,12 @@ def golpe():
     saca('tabla_rompe', fin(junta((L(M, 'wood_breaking_01.ogg'), 1, 0), (L(M, 'wood_cracking_02.ogg'), .5, .05)), .2), .9, 5); saca('tabla_pone', fin(junta((L(M, 'wood_hammer_01.ogg'), 1, 0), (L(M, 'wood_hit_03.ogg'), .6, .0)), .2), .85, 5)
     saca('puerta', fin(junta((L(X, 'sfx100v2_door_03.ogg'), 1, 0), (L(M, 'metal_slam_01.ogg'), .7, .25)), .3), .9, 5); saca('interruptor', fin(junta((L(X, 'sfx100v2_switch_01.ogg'), 1, 0), (L(M, 'metal_close_01.ogg'), .5, .02)), .2), .85, 5)
     saca('lata', fin(junta((L(X, 'sfx100v2_air_01.ogg')[:int(F * .7)], .7, .12), (L(X, 'sfx100v2_metal_03.ogg')[:int(F * .3)], 1, 0)), .2), .85, 5); saca('vidrio', fin(L(X, 'sfx100v2_glass_02.ogg'), .2), .85, 5); saca('moneda', fin(L(M, 'keys_03.ogg')[:int(F * .7)], .2), .8, 5); saca('maquina', bucle(np.tile(lee(W + X + '/sfx100v2_loop_machine_02.ogg', 1), (3, 1))[:int(F * 9)], 1), .6, 4)
-for n, f in (('armas', armas), ('tiempo', tiempo), ('voces', voces), ('golpe', golpe)):
+def quejas():
+    """quejidos al recibir un tiro y arrastre de los que van por el suelo"""
+    V = sorted(glob.glob(W + 'zombie-skeleton*/*/zombieYell*.wav')); V = [lee(f) for f in V if '__MAC' not in f]; V.sort(key=len, reverse=True)
+    for i, v in enumerate(V[:8]): saca(f'due_{i}', garganta(v, [.80, .72, .86, .77][i % 4], .18, 1.9, .16), .85, 5)
+    for i in range(4):
+        s = lee(W + f'40-cc0-water-splash-slime-sfx/slime_{i * 3 + 3:02d}.ogg', 1); s = tono(s[:int(F * .5)] / np.abs(s).max(), .6); n = len(s); t = np.arange(n) / n
+        r = ban(g.normal(size=(n, 1)), 180, 1500) * (np.sin(np.pi * t ** .7) ** 1.5)[:, None]; r = r * (1 + .6 * baja(g.normal(size=(n, 1)), 22) / .03 * .1); r /= np.abs(r).max(); saca(f'arrastra_{i}', fin(baja(s, 1800) * .5 + r * .55, .2, .05), .75, 4)
+for n, f in (('armas', armas), ('tiempo', tiempo), ('voces', voces), ('golpe', golpe), ('quejas', quejas)):
     if not solo or solo == n: f()

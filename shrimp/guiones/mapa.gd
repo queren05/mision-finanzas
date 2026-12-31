@@ -2,6 +2,7 @@ class_name Mapa
 extends Node3D
 ## Escenario con la luz calculada de antemano, mojado, con lluvia. Cada mapa trae sus sitios en <mapa>.json.
 
+const SUELO := 1 << 13    # el suelo mojado, aparte: no puede salir en su propio reflejo
 const CAPA := 1 << 10     # el escenario: las lámparas en vivo no lo tocan (ya la trae pintada)
 signal abierta(id: String)
 var cual := "muelle"
@@ -34,6 +35,7 @@ func _ready() -> void:
 	_escenario(D); _choques(D.col); _luces(D); _ambiente()
 	if D.get("costa", false): _costa(D); if D.get("agua", true): _agua(D)
 	_lluvia(); _municion(); _armeros(); _mision(); if Ajustes.ultra(): pon_ultra(true)
+	var es = Espejo.new(); add_child(es); es.monta(self, _mapas.filter(func(q): return q[2]).map(func(q): return q[0]))
 
 static func v3(a) -> Vector3: return Vector3(a[0], a[1], a[2])
 
@@ -53,7 +55,7 @@ func _escenario(D: Dictionary) -> void:
 	for n in r.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n; var p = String(mi.name).split("__"); if p.size() < 2: mi.queue_free(); continue
 		var z: String = p[0]; var t: String = p[1]; mi.layers = CAPA; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		var suelo = t in MOJADO and z in D.suelos; var k = z + t + (String(mi.name) if suelo else "")
+		var suelo = t in MOJADO and z in D.suelos; mi.layers = SUELO if suelo else CAPA; var k = z + t + (String(mi.name) if suelo else "")
 		if not mats.has(k):
 			var m: Material
 			if EMI.has(t): var e = StandardMaterial3D.new(); e.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; var c: Color = EMI[t][0] * EMI[t][1]; c.a = 1; e.albedo_color = c; m = e
@@ -70,7 +72,7 @@ func _escenario(D: Dictionary) -> void:
 			mats[k] = m; if t == "neon_rojo": neon.append(m)
 		mi.material_override = mats[k]; if not EMI.has(t) and t != "cristal": _piezas.append(mi)
 	for s in D.sondas:
-		var q = ReflectionProbe.new(); q.position = v3(s[0]); q.size = v3(s[1]); q.box_projection = true; q.interior = s[2]; q.update_mode = ReflectionProbe.UPDATE_ONCE; q.max_distance = 120.0; q.cull_mask = CAPA; q.blend_distance = 1.5; q.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; add_child(q)
+		var q = ReflectionProbe.new(); q.position = v3(s[0]); q.size = v3(s[1]); q.box_projection = true; q.interior = s[2]; q.update_mode = ReflectionProbe.UPDATE_ONCE; q.max_distance = 120.0; q.cull_mask = CAPA | SUELO; q.blend_distance = 1.5; q.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; add_child(q)
 
 func _choques(L: Array) -> void:
 	nav = NavigationRegion3D.new(); add_child(nav); L = L.duplicate(); L.append_array(Extras.bultos(cual)); for q in D.municion: L.append([[q[0], q[3] if q.size() > 3 else 0, q[1]], [1.24, 0.85, 0.62], [0, q[2], 0]])
@@ -90,9 +92,9 @@ func _choques(L: Array) -> void:
 
 func _luces(D: Dictionary) -> void:
 	for l in D.luces:
-		var o = OmniLight3D.new(); o.position = v3(l.p) + Vector3(0, -0.2, 0); o.light_color = Color(l.c[0], l.c[1], l.c[2]); o.omni_range = float(l.r); o.light_energy = float(l.e); o.omni_attenuation = 0.8 if l.r > 15 else 1.1; o.light_cull_mask = 0xFFFFF & ~CAPA; o.shadow_enabled = false; o.distance_fade_enabled = true; o.distance_fade_begin = 34; o.distance_fade_length = 8; o.light_volumetric_fog_energy = 0.0; add_child(o); if l.has("clave"): _claves.append([l, o, null])
+		var o = OmniLight3D.new(); o.position = v3(l.p) + Vector3(0, -0.2, 0); o.light_color = Color(l.c[0], l.c[1], l.c[2]); o.omni_range = float(l.r); o.light_energy = float(l.e); o.omni_attenuation = 0.8 if l.r > 15 else 1.1; o.light_cull_mask = 0xFFFFF & ~(CAPA | SUELO); o.shadow_enabled = false; o.distance_fade_enabled = true; o.distance_fade_begin = 34; o.distance_fade_length = 8; o.light_volumetric_fog_energy = 0.0; add_child(o); if l.has("clave"): _claves.append([l, o, null])
 		if l.c[1] < 0.2 and l.r > 10: luces_neon.append(o)
-	var luna = DirectionalLight3D.new(); luna.rotation_degrees = Vector3(-52, -140, 0); luna.light_color = Color(0.68, 0.78, 1); luna.light_energy = 0.34; luna.light_cull_mask = 0xFFFFF & ~CAPA; luna.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; add_child(luna)
+	var luna = DirectionalLight3D.new(); luna.rotation_degrees = Vector3(-52, -140, 0); luna.light_color = Color(0.68, 0.78, 1); luna.light_energy = 0.34; luna.light_cull_mask = 0xFFFFF & ~(CAPA | SUELO); luna.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; add_child(luna)
 	# contraluz solo para los infectados: siempre les recorta la silueta, mire donde mire el jugador
 	Sonido.relampago.connect(_relampago); contra = DirectionalLight3D.new(); contra.light_color = Color(0.82, 0.89, 1.0); contra.light_energy = 1.3; contra.light_specular = 0.35; contra.light_cull_mask = 1 << 11; contra.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; add_child(contra)
 	var sh = load("res://sombreado/halo.gdshader"); var q = QuadMesh.new(); q.size = Vector2.ONE
@@ -259,4 +261,4 @@ func abre_salida() -> void: abre("salida")
 func _mision() -> void:
 	for k in ["generador", "radio", "salida"]:
 		if D.has(k): cosas.append({ "que": k, "p": v3(D[k]), "r": 1.9 if k != "salida" else 1.6 })
-	if D.has("suero"): var s = pieza("suero", v3(D.suero), -90); set_meta("suero", s); var o = OmniLight3D.new(); o.light_color = Color(0.3, 1, 0.7); o.omni_range = 2.2; o.light_energy = 0.8; o.position.y = 0.25; o.light_cull_mask = 0xFFFFF & ~CAPA; s.add_child(o); cosas.append({ "que": "suero", "p": v3(D.suero) * Vector3(1, 0, 1), "r": 1.9 })
+	if D.has("suero"): var s = pieza("suero", v3(D.suero), -90); set_meta("suero", s); var o = OmniLight3D.new(); o.light_color = Color(0.3, 1, 0.7); o.omni_range = 2.2; o.light_energy = 0.8; o.position.y = 0.25; o.light_cull_mask = 0xFFFFF & ~(CAPA | SUELO); s.add_child(o); cosas.append({ "que": "suero", "p": v3(D.suero) * Vector3(1, 0, 1), "r": 1.9 })

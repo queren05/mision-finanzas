@@ -71,7 +71,7 @@ func _input(e: InputEvent) -> void:
 				var d = p.distance_to(b.c) / b.r; if d < md: md = d; me = b
 			if me:
 				_pulsa(me, true); if me.n != "pausa": mapa_dedos[e.index] = { "q": me, "p": p }
-			elif Rect2(_d_c - _d_t / 2, _d_t).grow(8).has_point(p): Input.action_press("cambiar"); _suelta.call_deferred("cambiar"); Input.vibrate_handheld(12)
+			elif (_dos() and _otra().grow(16).has_point(p)) or Rect2(_d_c - _d_t / 2, _d_t).grow(8).has_point(p): Input.action_press("cambiar"); _suelta.call_deferred("cambiar"); Input.vibrate_handheld(12)
 			elif p.x < size.x * 0.42 and p.y > size.y * 0.25:
 				_pal_c = Vector2(clampf(p.x, _in.x + 190, size.x * 0.36), clampf(p.y, size.y * 0.42, size.y - 190)); mapa_dedos[e.index] = { "q": "palanca", "p": p }; _palanca((p - _pal_c) / 128.0)
 			else: mapa_dedos[e.index] = { "q": "mira", "p": p }
@@ -83,6 +83,8 @@ func _input(e: InputEvent) -> void:
 		var d = mapa_dedos[e.index]; var r = p - d.p; d.p = p
 		if d.q is String and d.q == "palanca": _palanca((p - _pal_c) / 128.0)
 		elif d.q is String or d.q.n in ["disparar", "apuntar", "disparar2"]: juego.jugador.toque += r * (1.0 + minf(1.1, r.length() * 0.016))      # despacio, precisión; rápido, media vuelta
+func _dos() -> bool: return juego.jugador.arma.mochila.size() > 1
+func _otra() -> Rect2: return Rect2(_d_c + Vector2(_d_t.x / 2 + 12, -_d_t.y / 2), Vector2(236, _d_t.y))   # la otra arma: se toca y cambia
 func _suelta(a: String) -> void: await get_tree().physics_frame; await get_tree().process_frame; Input.action_release(a)
 
 func _process(dt: float) -> void:
@@ -119,7 +121,7 @@ func _draw() -> void:
 	var po = float(A.cargador) / A._d.tam; var col = Color(1, 0.30, 0.18) if po <= 0.25 else Color(0.96, 0.97, 0.98); _txt(f_f, R.position + Vector2(256, 84), str(A.cargador), 70, col, HORIZONTAL_ALIGNMENT_RIGHT, 92); _txt(f_n, R.position + Vector2(356, 82), str(A.reserva), 30, Color(0.8, 0.82, 0.84, 0.9))
 	var nb = mini(int(A._d.tam), 32); var an_b = (_d_t.x - 44) / nb
 	for i in nb: var ll = i < ceili(po * nb); draw_rect(Rect2(R.position + Vector2(22 + i * an_b, 112), Vector2(maxf(2.0, an_b - 3.0), 18)), Color(col.r, col.g * 0.85, col.b * 0.6, 0.95) if ll else Color(0, 0, 0, 0.45))
-	if A.mochila.size() > 1: var o = A.mochila[(A.cual + 1) % A.mochila.size()]; var r2 = Rect2(R.position + Vector2(_d_t.x + 10, 22), Vector2(176, 106)); placa("placa", r2, 0.75); var f2: Texture2D = _foto[o.n]; var t2 = f2.get_size(); draw_texture_rect(f2, Rect2(r2.position + Vector2(18, 53 - 70 * t2.y / t2.x), Vector2(140, 140 * t2.y / t2.x)), false, Color(1, 1, 1, 0.75))
+	if _dos(): var o = A.mochila[(A.cual + 1) % A.mochila.size()]; var r2 = _otra(); placa("placa", r2, 1.0); var f2: Texture2D = _foto[o.n]; var t2 = f2.get_size(); draw_texture_rect(f2, Rect2(r2.position + Vector2(20, 62 - 78 * t2.y / t2.x), Vector2(156, 156 * t2.y / t2.x)), false, Color(1, 1, 1, 0.9)); _cen(_ic("cambiar"), r2.position + Vector2(204, 118), 22, Color(1, 0.75, 0.35)); _txt(f_n, r2.position + Vector2(20, 134), str(o.car) + " / " + str(o.res), 26, Color(0.85, 0.87, 0.9))
 	# vida, oleada y puntos
 	var V = Rect2(Vector2(_in.x + 16, 26), Vector2(470, 132)); placa("placa", V, 0.95); _txt(f_l, V.position + Vector2(26, 44), "OLEADA", 22, Color(0.75, 0.78, 0.8)); _txt(f_f, V.position + Vector2(26, 104), str(maxi(1, juego.oleada)), 60, Color(0.95, 0.20, 0.12)); _txt(f_f, V.position + Vector2(150, 66), str(roundi(ui._p_v)), 46, Color(1, 0.86, 0.55)); _txt(f_l, V.position + Vector2(330, 62), "puntos", 24, Color(0.75, 0.78, 0.8))
 	var s = clampf(J.salud / J.tope, 0, 1); var nt = 14; var w = 290.0 / nt

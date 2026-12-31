@@ -25,6 +25,8 @@ var _gim := 0.0
 var gordo := 1.0
 var paso_an := ""
 var esc_vel := 1.0
+var lejano := false    # lejos y sin que se le vea: puede ir más deprisa sin que cante
+var atras := 0.0
 var camino := PackedVector3Array()
 var ci := 0
 var _tc := 0.0
@@ -76,7 +78,19 @@ static func _sombra() -> StandardMaterial3D:
 
 func _toca(n: String, mezcla := 0.22, v := 1.0) -> void: _an = n; ap.play("m/" + n, mezcla, v, v < 0); if mezcla == 0.0: ap.seek(0, true)
 func _an_len() -> float: return ap.current_animation_length / maxf(0.01, absf(ap.speed_scale * ap.get_playing_speed()))
-func _gime(son: String, db := -5.0, tono := 1.0) -> void: _gim = 1.1; Sonido.en(son, global_position + Vector3(0, 1.5 if not repta else 0.5, 0), db, tono * (0.72 if tipo == "bruto" else 1.2 if tipo == "corredor" else 1.0), 0.12)
+func _gime(son: String, db := -5.0, tono := 1.0) -> void: _gim = 1.1; Sonido.en(son, global_position + Vector3(0, 1.5 if not repta else 0.5, 0), db, tono * _voz * (0.72 if tipo == "bruto" else 1.2 if tipo == "corredor" else 1.0), 0.04)
+var _voz := randf_range(0.88, 1.12)   # cada uno la suya
+var _apoyo := 0
+var _que := 0.0
+## pisadas: suena el pie que acaba de quedar abajo
+func _pisadas(lej: float) -> void:
+	if est == SALE or est == MUERE or lej > 15.0 or vel.length() < 0.25: return
+	var i = pos_hueso("LeftHand" if repta else "LeftFoot").y; var d = pos_hueso("RightHand" if repta else "RightFoot").y; if absf(i - d) < 0.035: return
+	var a = -1 if i < d else 1; if a == _apoyo: return
+	_apoyo = a; var M = juego.mapa; var p = global_position
+	if repta: Sonido.pisa(Sonido.toma("arrastra_", 4), p, -7.0); return
+	var n = Sonido.toma("paso_chapa_", 6) if M.chapa(p) else Sonido.toma("step_", 8) if M.dentro(p) else Sonido.toma("paso_agua_", 6)
+	Sonido.pisa(n, p, (-3.0 if tipo == "bruto" else -10.0) + (2.0 if vel.length() > 2.0 else 0.0), 0.72 if tipo == "bruto" else 0.92)
 func pos_hueso(n: String) -> Vector3: return sk.global_transform * sk.get_bone_global_pose(hu[n]).origin
 
 func actualiza(dt: float) -> void:
@@ -102,7 +116,7 @@ func actualiza(dt: float) -> void:
 			muerto_t += dt
 			if muerto_t > 8.0: re.hunde(dt * 0.16); _hondo += dt * 0.16
 			if muerto_t > 11.0: juego.quita(self); return
-	_vida(dt, J, lej)
+	_vida(dt, J, lej); _pisadas(lej); _que -= dt
 	# de lejos se anima la mitad de veces
 	_acum += dt; if (lej < 16 and _se_ve) or Engine.get_process_frames() % 2 == get_instance_id() % 2: ap.advance(_acum); _acum = 0
 	var h = pos_hueso("Hips") if est != MUERE or re._pun.is_empty() else re._pun[0]; sombra.global_transform = Transform3D(Basis(Vector3.UP, rotation.y).scaled(Vector3.ONE * clampf(0.75 + (1.1 - h.y + global_position.y) * 0.5, 0.5, 1.2)), Vector3(h.x, maxf(global_position.y, 0.0) + 0.024, h.z)); sombra.visible = h.y - global_position.y > 0.12 and _hondo < 0.1
@@ -136,13 +150,21 @@ func _elige() -> void:
 	esc_vel = randf_range(0.96, 1.08) if tipo != "corredor" else randf_range(1.02, 1.12)   # a la velocidad a la que se grabó: acelerar un paso lo vuelve de juguete
 	_toca(paso_an, 0.28, esc_vel); ap.seek(randf() * ap.current_animation_length * 0.9)
 
+## metros que le quedan por andar hasta el jugador
+func queda() -> float:
+	if camino.size() < 2: return global_position.distance_to(juego.jugador.global_position)
+	var s = 0.0; var p = global_position
+	for i in range(mini(ci, camino.size() - 1), camino.size()): s += p.distance_to(camino[i]); p = camino[i]
+	return s
+func aprieta() -> void:
+	if est == VA and not repta and tipo != "bruto" and paso_an in ANDAR: paso_an = TROTAR.pick_random(); _elige()
 func _anda(dt: float, d: Vector3, lej: float) -> void:
 	_tc -= dt
 	if _tc <= 0: _tc = 0.35 + randf() * 0.25 + lej * 0.02; camino = NavigationServer3D.map_get_path(get_world_3d().navigation_map, global_position, juego.jugador.global_position, true); ci = 1
 	var o = d
 	while ci < camino.size() and Vector2(camino[ci].x - global_position.x, camino[ci].z - global_position.z).length() < 0.45: ci += 1
 	if ci < camino.size() and lej > 1.6: o = camino[ci] - global_position; o.y = 0
-	var v0 = float(_anims.get_animation(paso_an).get_meta("vel")) * esc_vel * scale.x; var q = o.normalized() * v0; var s = Vector3.ZERO
+	var v0 = float(_anims.get_animation(paso_an).get_meta("vel")) * esc_vel * scale.x * (2.0 if lejano and tipo != "corredor" else 1.0); var q = o.normalized() * v0; var s = Vector3.ZERO
 	for z in juego.vivos:
 		if z == self or z.est == MUERE: continue
 		var e = global_position - z.global_position; e.y = 0; var l = e.length(); if l < 0.95: s += e / maxf(l, 0.05) * (0.95 - l) * 2.6
@@ -181,6 +203,7 @@ func golpea(n: float, h: Dictionary, d: Vector3, culata := false) -> bool:
 	vida -= n; var L = global_basis.inverse() * d; var f = 9.0 if not culata else 20.0; var eje = Vector3.UP.cross(L).normalized()
 	re.empuja(hu.get(h.hueso, hu.Spine1), eje * f * (1.0 if h.zona != 0 else 1.25)); re.empuja(hu.Spine1, (eje * 0.35 + Vector3.UP * (h.p - global_position).dot(global_basis.x) * -1.6) * f); vel += d * Vector3(1, 0, 1) * (0.35 if not culata else 2.2)
 	if vida <= 0: _muere(d, h, culata, n); return true
+	if _que <= 0: _que = randf_range(0.5, 1.1); _gime(Sonido.toma("due_", 8), -6.0)
 	if h.zona == 3 and tipo != "bruto":
 		_mal.p += n
 		if not repta and _mal.p > vida_max * 0.5: repta = true; est = VA; ap.speed_scale = 1.0; _elige(); _gime(Sonido.toma("mue_", 6), -6); return false

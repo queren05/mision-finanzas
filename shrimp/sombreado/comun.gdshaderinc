@@ -12,6 +12,8 @@ uniform float brillo = 1.0;
 global uniform float parpadeo;
 #ifdef SUELO
 #define MAXL 10
+uniform sampler2D espejo : filter_linear, repeat_disable;   // lo que se ve reflejado, de verdad (espejo.gd)
+uniform float con_espejo = 0.0;
 uniform int n_luces = 0;
 uniform vec4 lp[MAXL];   // posición, alcance
 uniform vec3 lc[MAXL];   // color por fuerza
@@ -76,19 +78,27 @@ void fragment() {
 	vec3 v = normalize(CAMERA_POSITION_WORLD - pos_m); vec2 on = vec2(0.0);
 	if (mj > 0.0) { float cerca = smoothstep(14.0, 4.0, distance(CAMERA_POSITION_WORLD, pos_m)); if (ch * cerca > 0.02) on = gotas(pos_m.xz, TIME) * 0.10 * ch * cerca * gotea; }
 	float fr = pow(1.0 - clamp(v.y, 0.0, 1.0), 4.0); vec3 n2 = normalize(vec3(nx.x * 0.16 * (1.0 - ch) + on.x, 1.0, nx.y * 0.16 * (1.0 - ch) + on.y)); vec3 r = reflect(-v, n2); vec3 bri = vec3(0.0);
+	float ras = con_espejo * smoothstep(0.35, 0.10, pos_m.y);   // solo vale en el suelo de abajo
+	if (ras > 0.0) {
+		float dc = distance(CAMERA_POSITION_WORLD, pos_m); vec2 uv = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y); vec2 mv = n2.xz * vec2(0.55, 0.9) / (1.0 + dc * 0.12);
+		vec3 ag = texture(espejo, uv + mv * 0.35).rgb; vec3 as = vec3(0.0); float ro = (azar(floor(FRAGCOORD.xy)).x - 0.5) * 0.02;   // el charco lo clava; el asfalto húmedo lo estira
+		if (ch < 0.98) { for (int k = 0; k < 6; k++) { float w = float(k) - 2.5; as += min(texture(espejo, uv + mv + vec2(ro * 0.5, w * 0.022 + ro)).rgb, vec3(3.0)); } as /= 6.0; }
+		vec3 es_ = mix(as * (0.03 + 0.34 * fr) * min(mj, 1.0) * mix(1.0, 0.6, roce), min(ag, vec3(8.0)) * (0.09 + 0.86 * fr), ch); bri = es_;
+	} else if (con_espejo < 0.5 || pos_m.y > 0.35) { bri = vec3(0.0); }
 	float an = mix(0.016, 0.0030, ch); float al = mix(0.16, 0.020, ch);   // el asfalto estira el reflejo; el charco lo clava
-	for (int i = 0; i < n_luces; i++) {
+	if (ras <= 0.0) for (int i = 0; i < n_luces; i++) {
 		vec3 d = lp[i].xyz - pos_m; float dd = length(d); d /= dd; vec2 rh = normalize(r.xz + 1e-5); vec2 dh = normalize(d.xz + 1e-5); float az = rh.x * dh.y - rh.y * dh.x; az *= min(length(r.xz), length(d.xz)) ; float el = r.y - d.y; float de = step(0.0, dot(rh, dh));
 		bri += lc[i] * exp(-az * az / an - el * el / al) * de / (1.0 + dd * dd * 0.006) * smoothstep(lp[i].w, lp[i].w * 0.5, dd);
 	}
-	float fza = mix(0.05 + 0.42 * fr, 0.5 + 0.5 * fr, ch) * max(min(mj, 1.0), 0.18) * mix(1.0, 0.75, roce) * clamp(lum * 2.2 + 0.05, 0.0, 1.0);
+	float fza = mix(0.05 + 0.42 * fr, 0.5 + 0.5 * fr, ch) * max(min(mj, 1.0), 0.18) * mix(1.0, 0.75, roce) * clamp(lum * 2.2 + 0.05, 0.0, 1.0) * (1.0 - ch);   // sin reflejo de verdad, los charcos no pintan farolas: atravesaban paredes
 #ifdef ULTRA
-	EMISSION = bri * fza * 0.25; if (length(on) > 0.0) { NORMAL = normalize((VIEW_MATRIX * vec4(n2, 0.0)).xyz); NORMAL_MAP_DEPTH = 0.0; }
+	EMISSION = ras > 0.0 ? bri : bri * fza * 0.25; if (length(on) > 0.0) { NORMAL = normalize((VIEW_MATRIX * vec4(n2, 0.0)).xyz); NORMAL_MAP_DEPTH = 0.0; }
 	if (ch > 0.0) { ALBEDO = mix(c, vec3(0.80, 0.86, 0.92) * (0.045 + 0.80 * fr), ch); METALLIC = mix(METALLIC, 0.72 + 0.28 * fr, ch); ROUGHNESS = mix(ROUGHNESS, 0.03, ch); SPECULAR = mix(SPECULAR, 0.75, ch); }   // el agua hace de espejo, más cuanto más de lado
 #else
-	EMISSION = bri * fza;
+	EMISSION = ras > 0.0 ? bri : bri * fza;
 	if (ch > 0.0) { float es = n_charcos > 0 ? ch * (0.45 + 0.4 * fr) : ch; ALBEDO = mix(c, vec3(mix(0.05, 0.55, fr)), es); METALLIC = mix(METALLIC, 1.0, es); }
 #endif
+	if (ras > 0.0) { ALBEDO = mix(ALBEDO, c * 0.6, ch); METALLIC *= 1.0 - ch; SPECULAR = mix(SPECULAR * 0.4, 0.0, ch); }
 #endif
 }
 void light() {   // luces en vivo: fogonazos, linterna y, en Ultra, las lámparas principales

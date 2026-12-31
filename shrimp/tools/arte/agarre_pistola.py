@@ -41,6 +41,7 @@ def pulgar(m, metas, izq):
     mi = m.inverted(); p = hu('pulgar1', izq)[0]; Gp = M.Identity(3); Q = []; s = []
     for i, t in enumerate(metas):
         a, b, _ = hu(f'pulgar{i + 1}', izq); v = Gp @ (b - a); G_ = v.rotation_difference((mi @ V(t)) - p).to_matrix() @ Gp; Q.append(Gp.inverted() @ G_); e = p + G_ @ (b - a); s.append(e); Gp = G_; p = e
+    pp = [m @ hu('pulgar1', izq)[0]] + [m @ e for e in s]; print('dobla', [round(math.degrees((pp[i + 1] - pp[i]).angle(pp[i + 2] - pp[i + 1]))) for i in (0, 1)], 'base', [round(c, 3) for c in pp[0]], 'reposo', [[round(c, 3) for c in m @ hu(f'pulgar{i}', izq)[1]] for i in (1, 2, 3)])
     print('pulgar', 'izq' if izq else 'der', [[round(c, 3) for c in m @ e] for e in s]); return Q
 def posa(ob, m, ang, Q, izq):
     ob.matrix_world = m

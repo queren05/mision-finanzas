@@ -3,7 +3,7 @@ blender -b --python monta_brazo.py"""
 import bpy, os, json, math, numpy as np
 from mathutils import Vector as V, Matrix as M
 from mathutils.bvhtree import BVHTree
-A = os.path.expanduser('~/shrimp-arte/'); T = 2048; TR = 9000; bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; d = np.load(A + 'brazo_alta.npz'); H = json.load(open(A + 'brazo_huesos.json')); aqui = os.path.dirname(os.path.abspath(__file__)); DST = os.path.join(aqui, '../../assets/armas/')
+A = os.path.expanduser('~/shrimp-arte/'); T = 2048; TR = 14000; bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; d = np.load(A + 'brazo_alta.npz'); H = json.load(open(A + 'brazo_huesos.json')); aqui = os.path.dirname(os.path.abspath(__file__)); DST = os.path.join(aqui, '../../assets/armas/')
 def malla(n, v, f):
     me = bpy.data.meshes.new(n); me.vertices.add(len(v)); me.vertices.foreach_set('co', v.astype(np.float32).ravel()); me.loops.add(len(f) * 3); me.loops.foreach_set('vertex_index', f.ravel()); me.polygons.add(len(f)); me.polygons.foreach_set('loop_start', np.arange(0, len(f) * 3, 3)); me.update(); me.validate(); me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); o = bpy.data.objects.new(n, me); S.collection.objects.link(o); return o
 def activo(o): bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
@@ -37,9 +37,10 @@ for i, n in enumerate(bn):
     a, b = np.array(H[n][0]), np.array(H[n][1]); ab = b - a; h = np.clip(((X - a) @ ab) / (ab @ ab), 0, 1); D[:, i] = np.linalg.norm(X - a - h[:, None] * ab, axis=1)
     if n == 'mano': q = np.abs(X - [0, .045, 0]) - [.034, .045, .008]; D[:, i] = np.linalg.norm(np.maximum(q, 0), axis=1) + .004; D[:, i] += np.clip(-X[:, 1] - .015, 0, 1) * 1.5
     elif n in RG: D[:, i] = np.maximum(D[:, i] - RG[n], 0) + np.clip(X[:, 1] - (.0 if n == 'antebrazo' else -.26), 0, 1) * 3
-    elif n[-1] == '1' and n != 'pulgar1': D[:, i] += np.clip(H[n][0][1] - .006 - X[:, 1], 0, 1) * 2
+    elif n == 'pulgar1': D[:, i] += .011 * np.clip(1 - h / .75, 0, 1)   # la base del músculo se queda con la palma
+    elif n[-1] == '1': D[:, i] += np.clip(H[n][0][1] - .006 - X[:, 1], 0, 1) * 2
 W = np.exp(-(D - D.min(1, keepdims=True)) / .0032); W[W < .03] = 0; E_ = np.array([e.vertices[:] for e in baja.data.edges]); W /= W.sum(1, keepdims=True)
-for _ in range(2):
+for _ in range(6):
     Y = np.zeros_like(W); g = np.zeros(len(W)); np.add.at(Y, E_[:, 0], W[E_[:, 1]]); np.add.at(Y, E_[:, 1], W[E_[:, 0]]); np.add.at(g, E_[:, 0], 1); np.add.at(g, E_[:, 1], 1); W = .5 * W + .5 * Y / np.maximum(g, 1)[:, None]
 o4 = np.argsort(-W, 1)[:, 4:]; np.put_along_axis(W, o4, 0, 1); W /= W.sum(1, keepdims=True)
 for i, n in enumerate(bn):
