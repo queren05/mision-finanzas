@@ -173,6 +173,148 @@ index 8e1305a..156ed4b 100644
          SDL_GL_SetAttribute(A_CTX_PROFILE_MASK, CTX_PROFILE_CORE);
          SDL_GL_SetAttribute(A_CTX_MAJOR, 4);
          SDL_GL_SetAttribute(A_CTX_MINOR, 1);
+diff --git a/rust-modules/src/app/bootstrap/effects.rs b/rust-modules/src/app/bootstrap/effects.rs
+index 030bd51..c26e221 100644
+--- a/rust-modules/src/app/bootstrap/effects.rs
++++ b/rust-modules/src/app/bootstrap/effects.rs
+@@ -46,7 +46,7 @@ fn home_command(command: &crate::screens::registry::HomeCmd) -> Value {
+         HomeCmd::FocusGrid { row,col } => json!({"focus_grid":[row,col]}),
+         HomeCmd::Hero => json!("hero"),
+         HomeCmd::FocusStrip(tab) => json!({"focus_strip":match tab {
+-            HomeTab::Home => "home", HomeTab::Movies => "movies", HomeTab::Shows => "shows", HomeTab::Search => "search", HomeTab::Playlists => "playlists", HomeTab::Others => "others", HomeTab::LiveTv => "livetv", HomeTab::Favourites => "favourites" }}),
++            HomeTab::Home => "home", HomeTab::Movies => "movies", HomeTab::Shows => "shows", HomeTab::Search => "search", HomeTab::Playlists => "playlists", HomeTab::Others => "others", HomeTab::LiveTv => "livetv", HomeTab::Favourites => "favourites", HomeTab::Pedir => "pedir" }}),
+         HomeCmd::Flip(delta) => json!({"flip":delta}),
+         HomeCmd::SelectHero(index) => json!({"select_hero":index}),
+         HomeCmd::PinHero(index) => json!({"pin_hero":index}),
+@@ -229,7 +229,7 @@ pub(crate) fn app(effect: &AppFx) -> Result<Value, &'static str> {
+         AppFx::SessionEffect(effect) => json!({"session_effect":wire(effect)?}),
+         AppFx::Preferences(_) => return Err("unsupported controlled preferences effect"),
+         AppFx::Playlist { .. } => return Err("unsupported controlled playlist effect"),
+-        AppFx::Favourite { .. } | AppFx::FavouriteState { .. } | AppFx::Favourites { .. } =>
++        AppFx::Favourite { .. } | AppFx::FavouriteState { .. } | AppFx::Favourites { .. } | AppFx::Pedir { .. } =>
+             return Err("unsupported controlled favourites effect"),
+         AppFx::JfAuth(_) => return Err("unsupported controlled Jellyfin sign-in effect"),
+         AppFx::Store(id, command) => json!({"store":id.ord().0,"command":store(command)?}),
+diff --git a/rust-modules/src/app/bridge.rs b/rust-modules/src/app/bridge.rs
+index 190b943..3a17307 100644
+--- a/rust-modules/src/app/bridge.rs
++++ b/rust-modules/src/app/bridge.rs
+@@ -672,7 +672,7 @@ impl Bridge {
+             HomeTab::Others => self.directory.view().preferred(crate::browse::SecKind::Other).is_some(),
+             HomeTab::Playlists => self.chrome.playlist_server().is_some(),
+             HomeTab::LiveTv => self.chrome.live_server().is_some(),
+-            HomeTab::Favourites => self.chrome.playlist_server().is_some(),
++            HomeTab::Favourites | HomeTab::Pedir => self.chrome.playlist_server().is_some(),
+             _ => true,
+         }
+     }
+@@ -840,6 +840,7 @@ impl Bridge {
+                 AppArg::Playlists { .. } => HomeTab::Playlists,
+                 AppArg::LiveTv { .. } => HomeTab::LiveTv,
+                 AppArg::Favourites { .. } => HomeTab::Favourites,
++                AppArg::Pedir { .. } => HomeTab::Pedir,
+                 _ => HomeTab::Home,
+             };
+             d.nav.tabs.strip_fallback = Some(tab.strip_elem());
+@@ -1566,6 +1567,12 @@ impl Bridge {
+                     nj_machine::idle::invalidate();
+                 });
+             }
++            AppFx::Pedir { sid, ask, reply } => {
++                nj_base::task::spawn_small("pedir", move || {
++                    let _ = reply.send(crate::jf::pedir::ask(sid, ask));
++                    nj_machine::idle::invalidate();
++                });
++            }
+             AppFx::Favourites { sid, reply } => {
+                 nj_base::task::spawn_small("favourites", move || {
+                     let _ = reply.send(crate::jf::favourites::list(sid));
+@@ -2693,6 +2700,7 @@ fn pill_of_arg(arg: &AppArg, rig: &Bridge) -> Option<usize> {
+         AppArg::Playlists { item: None, .. } => HomeTab::Playlists,
+         AppArg::LiveTv { .. } => HomeTab::LiveTv,
+         AppArg::Favourites { .. } => HomeTab::Favourites,
++        AppArg::Pedir { item: None, .. } => HomeTab::Pedir,
+         AppArg::Library => {
+             let directory = rig.directory.view();
+             HomeTab::library(directory.sections().get(directory.current()?)?.kind)
+@@ -2741,6 +2749,10 @@ pub(crate) fn nav_tab(
+             let Some(sid) = rig.chrome.playlist_server() else { return };
+             AppArg::Favourites { sid }
+         }
++        HomeTab::Pedir => {
++            let Some(sid) = rig.chrome.playlist_server() else { return };
++            AppArg::Pedir { sid, item: None }
++        }
+     };
+     nav_peer(d, arg, ret);
+ }
+diff --git a/rust-modules/src/app/chrome.rs b/rust-modules/src/app/chrome.rs
+index 67143f1..8143282 100644
+--- a/rust-modules/src/app/chrome.rs
++++ b/rust-modules/src/app/chrome.rs
+@@ -94,6 +94,8 @@ impl ChromeSnapshot {
+                 // Favourites is the same signed-in server's; with none, the page says so itself.
+                 self.labels.push(nj_platform::i18n::msg::jellyfin_favourites_title().into());
+                 self.keys.push(HomeTab::Favourites.strip_elem());
++                self.labels.push("Pedir".into());
++                self.keys.push(HomeTab::Pedir.strip_elem());
+             }
+             self.labels.push(String::new());
+             self.keys.push(HomeTab::Search.strip_elem());
+diff --git a/rust-modules/src/app/content.rs b/rust-modules/src/app/content.rs
+index b1cfab0..8b5b967 100644
+--- a/rust-modules/src/app/content.rs
++++ b/rust-modules/src/app/content.rs
+@@ -748,7 +748,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
+         match request {
+             ContentReq::MainTab(tab) => {
+                 if matches!(app.route(), AppArg::Playlists { item: None, .. } | AppArg::LiveTv { .. }
+-                    | AppArg::Favourites { .. })
++                    | AppArg::Favourites { .. } | AppArg::Pedir { item: None, .. })
+                     && app.bridge.search_tab_available(tab) {
+                     bridge::nav_tab(&mut app.pages, &mut app.bridge, tab, Some(HomeTab::Home), Some(ret));
+                 }
+@@ -759,7 +759,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
+                 // The page's own press frame captured `ret`, so it rides the request rather than
+                 // being re-read at the commit: the user can still move focus during the dip, and
+                 // BACK must return them to where they pressed.
+-                bridge::nav_push_with_return(&mut app.pages, AppArg::Content(arg), ret);
++                bridge::nav_push_with_return(&mut app.pages, page_of(arg), ret);
+             }
+             ContentReq::Present(arg) => {
+                 halt_preview(app);
+@@ -776,6 +776,8 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
+                 bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::Playlists), Some(ret)),
+             ContentReq::Back if matches!(app.route(), AppArg::LiveTv { .. }) =>
+                 bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::LiveTv), Some(ret)),
++            ContentReq::Back if matches!(app.route(), AppArg::Pedir { item: None, .. }) =>
++                bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::Pedir), Some(ret)),
+             ContentReq::Back if matches!(app.route(), AppArg::Favourites { .. }) =>
+                 bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::Favourites), Some(ret)),
+             ContentReq::Back if app.pages.nav.pending_surface().is_some() =>
+@@ -972,13 +974,21 @@ fn home_item<'a>(view: crate::catalog_fetch::HubsView<'a>, sid: crate::catalog::
+         .find(|item| crate::catalog::same_item((item.sid, &item.rk), (sid, rk))))
+ }
+ 
++/// The page of a pushed argument: a title of the Jellyseerr bridge has its own.
++fn page_of(arg: ContentArg) -> AppArg {
++    match arg {
++        ContentArg::Detail { sid, rk } if crate::jf::pedir::is_key(&rk) => AppArg::Pedir { sid, item: Some(rk) },
++        arg => AppArg::Content(arg),
++    }
++}
++
+ /// Resolve identity against the retained selected item, never against the current server.
+ fn search_target(item: &crate::search::Item, request: &crate::screens::registry::SearchReq) -> Option<AppArg> {
+     use crate::screens::registry::SearchReq;
+     match (item, request) {
+         (crate::search::Item::Media(item), SearchReq::Detail { sid, rk })
+             if item.sid == *sid && item.rk == *rk && !rk.is_empty() =>
+-            Some(AppArg::Content(ContentArg::Detail { sid: *sid, rk: rk.clone() })),
++            Some(page_of(ContentArg::Detail { sid: *sid, rk: rk.clone() })),
+         (crate::search::Item::Tag(item), SearchReq::Person { sid, key, guid, .. }) => {
+             let current = if item.id.is_empty() || item.id == "0" { &item.tag_key } else { &item.id };
+             (item.sid == *sid && current == key && !key.is_empty() && item.tag_key == *guid)
 diff --git a/rust-modules/src/app/mod.rs b/rust-modules/src/app/mod.rs
 index b8f82ce..7f3bf83 100644
 --- a/rust-modules/src/app/mod.rs
@@ -186,6 +328,30 @@ index b8f82ce..7f3bf83 100644
      0x2 | 0x2000
  } else {
      0x2 | 0x1
+diff --git a/rust-modules/src/app/run.rs b/rust-modules/src/app/run.rs
+index bffe4ca..f8afd6f 100644
+--- a/rust-modules/src/app/run.rs
++++ b/rust-modules/src/app/run.rs
+@@ -2814,6 +2814,7 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
+                 AppArg::Playlists { item: None, .. } => crate::focusprobe::Screen::Playlists,
+                 AppArg::LiveTv { .. } => crate::focusprobe::Screen::LiveTv,
+                 AppArg::Favourites { .. } => crate::focusprobe::Screen::Favourites,
++                AppArg::Pedir { .. } => crate::focusprobe::Screen::Favourites,
+                 // The same words the heartbeat's `overlay=` uses, and — since phase 9 — from the
+                 // same place: the SURFACE that is up. There is no second table; see
+                 // `heartbeat_word_tests::focusprobe_player_overlay_delegates_to_the_shared_overlay_word_function`.
+diff --git a/rust-modules/src/app/words.rs b/rust-modules/src/app/words.rs
+index bbbc7c5..1ee4b8f 100644
+--- a/rust-modules/src/app/words.rs
++++ b/rust-modules/src/app/words.rs
+@@ -36,6 +36,7 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
+         AppArg::Playlists { item: None, .. } => crate::screens::playlists::NAME,
+         AppArg::LiveTv { .. } => crate::screens::livetv::NAME,
+         AppArg::Favourites { .. } => crate::screens::favourites::NAME,
++        AppArg::Pedir { .. } => crate::screens::pedir::NAME,
+         AppArg::Player => "player",
+         AppArg::Home => "home",
+         // Not pages: a surface's word is ` overlay=`, and none of these reaches the page stack's
 diff --git a/rust-modules/src/aq.rs b/rust-modules/src/aq.rs
 index c9f4de9..49fefcc 100644
 --- a/rust-modules/src/aq.rs
@@ -257,6 +423,51 @@ index cbc5039..16f4d30 100644
                  );
                  log(&format!(
                      "capture: mpeg client connected (fd={fd}, {} @{}bps)",
+diff --git a/rust-modules/src/catalog/client.rs b/rust-modules/src/catalog/client.rs
+index 8764481..7335824 100644
+--- a/rust-modules/src/catalog/client.rs
++++ b/rust-modules/src/catalog/client.rs
+@@ -657,13 +657,19 @@ impl Client {
+         // may answer artwork with a redirect to its public source (AIOStreams does by default),
+         // which this fetch follows — the token stays in this path's query on the first hop, and
+         // no header is sent for that source to receive.
+-        match http::request_image(
+-            &self.origin,
+-            &self.origin.api(path_with_token),
+-            Method::Get,
+-            &[],
+-            self.resolve_pin.as_ref(),
+-        ) {
++        let beside = path_with_token.starts_with(crate::jf::pedir::ART)
++            .then(|| crate::jf::pedir::origin(&self.origin));
++        let reply = match &beside {
++            Some(origin) => http::request_image(origin, path_with_token, Method::Get, &[], None),
++            None => http::request_image(
++                &self.origin,
++                &self.origin.api(path_with_token),
++                Method::Get,
++                &[],
++                self.resolve_pin.as_ref(),
++            ),
++        };
++        match reply {
+             Some(r) if r.ok() => ArtFetch::Bytes(r.body),
+             Some(r) => ArtFetch::Status(r.status),
+             None => ArtFetch::NoResponse,
+diff --git a/rust-modules/src/catalog/origin.rs b/rust-modules/src/catalog/origin.rs
+index 89a86fb..da0bdd5 100644
+--- a/rust-modules/src/catalog/origin.rs
++++ b/rust-modules/src/catalog/origin.rs
+@@ -87,7 +87,8 @@ impl CredentialPolicy {
+     /// caller either receives this value as a parameter (a pure function) or calls this directly
+     /// at a live edge; nothing else re-derives it.
+     pub fn build() -> Self {
+-        Self::of_build(cfg!(feature = "devtriggers"), store_policy_forced())
++        // Android: a home server on the local network answers plain http, and nothing else is used.
++        Self::of_build(cfg!(any(feature = "devtriggers", target_os = "android")), store_policy_forced())
+     }
+ 
+     /// [`build`](Self::build)'s rule, pure: a developer build allows plaintext unless the store
 diff --git a/rust-modules/src/curlio.rs b/rust-modules/src/curlio.rs
 index f7d5df7..d9ea3f3 100644
 --- a/rust-modules/src/curlio.rs
@@ -270,6 +481,68 @@ index f7d5df7..d9ea3f3 100644
      fn curl_multi_init() -> *mut CURLM;
      fn curl_multi_add_handle(multi: *mut CURLM, easy: *mut CURL) -> c_int;
      fn curl_multi_perform(multi: *mut CURLM, running: *mut c_int) -> c_int;
+diff --git a/rust-modules/src/jf/images.rs b/rust-modules/src/jf/images.rs
+index 90a59c1..237c030 100644
+--- a/rust-modules/src/jf/images.rs
++++ b/rust-modules/src/jf/images.rs
+@@ -135,6 +135,9 @@ pub(crate) fn split_art_tag(seg: &str) -> (Option<&str>, &str) {
+ /// The Jellyfin image request for an artwork path, or `None` when `src` is not one.
+ /// Anonymous on every supported server (measured: 200 with no credential on 12.0), so no token.
+ pub fn jf_image_path(src: &str, w: i64, h: i64, png: bool) -> Option<String> {
++    if src.starts_with(super::pedir::ART) {
++        return Some(src.to_string());
++    }
+     let rest = src.strip_prefix("/library/metadata/")?;
+     let mut parts = rest.splitn(3, '/');
+     let rk: i64 = parts.next()?.parse().ok()?;
+@@ -171,6 +174,11 @@ pub fn artwork_cache_key(
+     request: &str,
+ ) -> Option<nj_platform::imgcache::DiskKey> {
+     let (path, query) = request.split_once('?')?;
++    if path.starts_with(super::pedir::ART) {
++        let origin = super::pedir::origin(origin);
++        return nj_platform::imgcache::classify_request(&origin.server_url(), path, query, &[],
++            nj_platform::imgcache::Freshness::Never);
++    }
+     let artwork = path == "/UserImage"
+         || (path.starts_with("/Items/") && path.contains("/Images/"));
+     let tagged = query.split('&').any(|p| {
+diff --git a/rust-modules/src/jf/mod.rs b/rust-modules/src/jf/mod.rs
+index b236e15..ee9f44e 100644
+--- a/rust-modules/src/jf/mod.rs
++++ b/rust-modules/src/jf/mod.rs
+@@ -26,6 +26,7 @@ mod fonts;
+ pub mod ids;
+ pub mod images;
+ pub(crate) mod favourites;
++pub(crate) mod pedir;
+ mod listing;
+ pub(crate) mod livetv;
+ pub mod models;
+diff --git a/rust-modules/src/jf/signed_in.rs b/rust-modules/src/jf/signed_in.rs
+index 88faf68..da8c574 100644
+--- a/rust-modules/src/jf/signed_in.rs
++++ b/rust-modules/src/jf/signed_in.rs
+@@ -50,6 +50,19 @@ impl SignedIn {
+             && catalog::client_for(self.client.id()).is_some_and(|c| (c.instance_gen(), c.token_gen()) == self.binding())
+     }
+ 
++    /// A request to the bridge beside this server ([`super::pedir`]), under the same sign-in.
++    pub fn send_beside(&self, method: Method, path: &str, body: Option<&[u8]>) -> Option<crate::http::Reply> {
++        if !self.is_current() {
++            return None;
++        }
++        let mut headers = vec![crate::http::ACCEPT_JSON, self.auth.as_str()];
++        if body.is_some() {
++            headers.push("Content-Type: application/json");
++        }
++        let origin = super::pedir::origin(self.client.origin());
++        crate::http::request_with_body(&origin, path, method, &headers, body.unwrap_or(&[]), None)
++    }
++
+     pub fn send(&self, method: Method, path: &str, body: Option<&[u8]>) -> Result<Vec<u8>, RequestError> {
+         if !self.is_current() {
+             return Err(RequestError::Changed);
 diff --git a/rust-modules/src/lib.rs b/rust-modules/src/lib.rs
 index 2dceb6d..3a94ac9 100644
 --- a/rust-modules/src/lib.rs
@@ -283,6 +556,24 @@ index 2dceb6d..3a94ac9 100644
  #[cfg(feature = "hostsim")]
  pub mod port;
  #[cfg(not(feature = "hostsim"))]
+diff --git a/rust-modules/src/player/engine.rs b/rust-modules/src/player/engine.rs
+index 45d24ba..8ad2783 100644
+--- a/rust-modules/src/player/engine.rs
++++ b/rust-modules/src/player/engine.rs
+@@ -137,8 +137,11 @@ pub(crate) const fn feed_leads_ms() -> (i64, i64) {
+ // levers are one decision and neither is worth landing alone.
+ // `docs/measurements/p0-plant-sizing.md` is the record; `requiredMemory` is 160 MB, so +2 MiB RSS
+ // on a 32-bit set is inside the budget already declared.
+-const AQ_VIDEO_BYTES: c_long = 10 * 1024 * 1024;
+-const AQ_AUDIO_BYTES: c_long = 1024 * 1024;
++//
++// Android: the set has the memory and its Wi-Fi has hiccups, so four times as much is read ahead
++// (about 15 s of a 20 Mbit/s film).
++const AQ_VIDEO_BYTES: c_long = if cfg!(target_os = "android") { 40 } else { 10 } * 1024 * 1024;
++const AQ_AUDIO_BYTES: c_long = if cfg!(target_os = "android") { 4 } else { 1 } * 1024 * 1024;
+ 
+ pub(crate) struct SampleBuf {
+     pub data: Vec<u8>,
 diff --git a/rust-modules/src/player/ffi_android.rs b/rust-modules/src/player/ffi_android.rs
 new file mode 100644
 index 0000000..52fb76a
@@ -463,6 +754,319 @@ index 7c10457..b82802e 100644
  const SINK: &dyn nj_platform::tv::sink::VideoSink = &crate::player::ffi_host::HostSink;
  #[cfg(all(not(feature = "hostsim"), test))]
  const SINK: &dyn nj_platform::tv::sink::VideoSink = &nj_platform::tv::sink::NoSink;
+diff --git a/rust-modules/src/screens/mod.rs b/rust-modules/src/screens/mod.rs
+index 686d906..f6a2a77 100644
+--- a/rust-modules/src/screens/mod.rs
++++ b/rust-modules/src/screens/mod.rs
+@@ -23,6 +23,7 @@ pub(crate) mod collection;
+ pub(crate) mod detail;
+ pub(crate) mod person;
+ pub(crate) mod favourites;
++pub(crate) mod pedir;
+ pub(crate) mod livetv;
+ pub(crate) mod playlists;
+ pub(crate) mod person_bio;
+diff --git a/rust-modules/src/screens/registry.rs b/rust-modules/src/screens/registry.rs
+index c5f2f34..09a341d 100644
+--- a/rust-modules/src/screens/registry.rs
++++ b/rust-modules/src/screens/registry.rs
+@@ -154,6 +154,12 @@ pub(crate) enum AppFx {
+         reply: std::sync::mpsc::Sender<Option<bool>>,
+     },
+     /// Read the Favourites tab of `sid` ([`crate::jf::favourites::list`]) off the loop.
++    /// Ask the Jellyseerr bridge ([`crate::jf::pedir`]) off the loop.
++    Pedir {
++        sid: crate::catalog::ServerId,
++        ask: crate::jf::pedir::Ask,
++        reply: std::sync::mpsc::Sender<crate::jf::pedir::Reply>,
++    },
+     Favourites {
+         sid: crate::catalog::ServerId,
+         reply: std::sync::mpsc::Sender<Option<crate::jf::favourites::Favourites>>,
+@@ -428,6 +434,8 @@ pub(crate) enum HomeTab {
+     LiveTv,
+     /// The signed-in Jellyfin user's favourites ([`crate::screens::favourites`]).
+     Favourites,
++    /// What can be asked of Jellyseerr ([`crate::screens::pedir`]).
++    Pedir,
+ }
+ 
+ impl HomeTab {
+@@ -446,12 +454,13 @@ impl HomeTab {
+             Self::Others => 6,
+             Self::LiveTv => 7,
+             Self::Favourites => 8,
++            Self::Pedir => 9,
+         }
+     }
+ 
+     pub(crate) fn from_strip_elem(elem: u32) -> Option<Self> {
+         [Self::Home, Self::Movies, Self::Shows, Self::Search, Self::Playlists, Self::Others, Self::LiveTv,
+-            Self::Favourites]
++            Self::Favourites, Self::Pedir]
+             .into_iter().find(|tab| tab.strip_elem() == elem)
+     }
+ }
+@@ -1628,6 +1637,8 @@ pub(crate) enum AppArg {
+     LiveTv { sid: crate::catalog::ServerId },
+     /// The Favourites tab of a signed-in Jellyfin server (`screens::favourites`).
+     Favourites { sid: crate::catalog::ServerId },
++    /// The requests tab, or with `item` one title's page (`screens::pedir`).
++    Pedir { sid: crate::catalog::ServerId, item: Option<String> },
+     /// The item context menu (`screens::item_menu`), presented on the shared `ModalStack` over
+     /// whichever card surface the hold happened on. **Everything the popover is about travels on
+     /// the argument** — the row, its server, the anchor it hangs beside, and the two bits an
+@@ -1701,7 +1712,7 @@ pub(crate) enum AppArg {
+ pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
+      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
+      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
+-     Playlists{sid:u32,item:Option<str>},LiveTv{sid:u32},Favourites{sid:u32},TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,\
++     Playlists{sid:u32,item:Option<str>},LiveTv{sid:u32},Favourites{sid:u32},Pedir{sid:u32,item:Option<str>},TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,\
+      ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32}},\
+      host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool},\
+      Versions{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
+@@ -1732,6 +1743,10 @@ impl LogicalState for AppArg {
+             }
+             Self::LiveTv { sid } => { c.u32(37).u32(u32::from(sid.raw())); }
+             Self::Favourites { sid } => { c.u32(38).u32(u32::from(sid.raw())); }
++            Self::Pedir { sid, item } => {
++                c.u32(39).u32(u32::from(sid.raw())).bool(item.is_some());
++                if let Some(id) = item { c.str(id); }
++            }
+             Self::AccountMenu => { c.u32(8); }
+             Self::ItemMenu(arg) => { c.u32(9); arg.write(c); }
+             // The seven PAGE variants keep the canon bytes `Legacy(Route)` wrote — a `0` tag and
+@@ -1762,7 +1777,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
+     fn chrome(&self) -> Chrome {
+         match self {
+             AppArg::Home | AppArg::Library | AppArg::Search | AppArg::Playlists { item: None, .. }
+-            | AppArg::LiveTv { .. } | AppArg::Favourites { .. } => Chrome::TabBar,
++            | AppArg::LiveTv { .. } | AppArg::Favourites { .. } | AppArg::Pedir { item: None, .. } => Chrome::TabBar,
+             AppArg::Login
+             | AppArg::Profiles
+             | AppArg::Onboard
+@@ -1772,6 +1787,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
+             | AppArg::FirstRunConsent(_)
+             | AppArg::LibraryMenu(_)
+             | AppArg::Playlists { item: Some(_), .. }
++            | AppArg::Pedir { item: Some(_), .. }
+             | AppArg::AccountMenu
+             | AppArg::ItemMenu(_)
+             | AppArg::PlayerOverlay(_)
+@@ -1807,6 +1823,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
+             AppArg::Playlists { .. } => 36,
+             AppArg::LiveTv { .. } => 37,
+             AppArg::Favourites { .. } => 38,
++            AppArg::Pedir { .. } => 39,
+             AppArg::AccountMenu => 19,
+             // One id for all three entry points (a card, an episode still, a season tab): they are
+             // three row sets of ONE screen, and `same_instance` must never let the container think
+@@ -1935,6 +1952,8 @@ where
+             AppArg::Playlists { sid, item } => Box::new(crate::screens::playlists::PlaylistsScreen::new(entry, id, *sid, item.clone())),
+             AppArg::LiveTv { sid } => Box::new(crate::screens::livetv::LiveTvScreen::new(entry, *sid)),
+             AppArg::Favourites { sid } => Box::new(crate::screens::favourites::FavouritesScreen::new(entry, *sid)),
++            AppArg::Pedir { sid, item: None } => Box::new(crate::screens::pedir::PedirScreen::new(entry, *sid)),
++            AppArg::Pedir { sid, item: Some(id) } => Box::new(crate::screens::pedir::ficha::FichaScreen::new(entry, *sid, id.clone())),
+             AppArg::AccountMenu => Box::new(crate::screens::account_menu::AccountMenuScreen::new(entry)),
+             AppArg::ItemMenu(arg) => Box::new(crate::screens::item_menu::ItemMenuScreen::new(entry, arg.clone())),
+             AppArg::PlayerOverlay(arg) => Box::new(
+@@ -2158,6 +2177,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
+             AppArg::Playlists { item: None, .. }
+             | AppArg::LiveTv { .. }
+             | AppArg::Favourites { .. }
++            | AppArg::Pedir { .. }
+             | AppArg::Login
+             | AppArg::Profiles
+             | AppArg::Onboard
+@@ -2229,6 +2249,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
+     crate::screens::playlists::SHAPE,
+     crate::screens::livetv::SHAPE,
+     crate::screens::favourites::SHAPE,
++    crate::screens::pedir::SHAPE,
++    crate::screens::pedir::ficha::SHAPE,
+ ];
+ 
+ /// The pin over [`SCREEN_SHAPES`] — bump it in the same edit that adds an entry, and say why.
+diff --git a/rust-modules/src/screens/search/layout.rs b/rust-modules/src/screens/search/layout.rs
+index 763fec5..0c6f566 100644
+--- a/rust-modules/src/screens/search/layout.rs
++++ b/rust-modules/src/screens/search/layout.rs
+@@ -31,6 +31,7 @@ pub(super) fn ordinal(kind: Kind) -> u32 {
+         Kind::Episode => 2,
+         Kind::Person => 3,
+         Kind::Collection => 4,
++        Kind::Pedir => 5,
+     }
+ }
+ pub(super) fn group(kind: Kind) -> GroupId {
+@@ -138,7 +139,7 @@ mod tests {
+     }
+ 
+     const OPEN: fn(usize) -> f32 = |_| 1.0;
+-    const ALL: [Kind; 5] = crate::search::KINDS;
++    const ALL: [Kind; 6] = crate::search::KINDS;
+ 
+     #[test]
+     fn the_reserved_caption_band_holds_the_block_the_shared_component_draws() {
+diff --git a/rust-modules/src/screens/search/mod.rs b/rust-modules/src/screens/search/mod.rs
+index 22afb64..78b82f6 100644
+--- a/rust-modules/src/screens/search/mod.rs
++++ b/rust-modules/src/screens/search/mod.rs
+@@ -278,7 +278,7 @@ impl SearchScreen {
+             match item {
+                 Item::Media(media) if !media.rk.is_empty() => {
+                     self.remember(fx);
+-                    fx.push(Fx::App(AppFx::Search(if held {
++                    fx.push(Fx::App(AppFx::Search(if held && row.kind != Kind::Pedir {
+                         SearchReq::ItemMenu { sid: media.sid, rk: media.rk.clone() }
+                     } else { SearchReq::Detail { sid: media.sid, rk: media.rk.clone() } })));
+                 }
+@@ -394,8 +394,8 @@ impl<H: SearchLike> Machine<H> for SearchScreen {
+ }
+ 
+ impl SearchScreen {
+-    fn kinds(&self) -> ([Kind; 5], usize) {
+-        let mut kinds = [Kind::Movie; 5];
++    fn kinds(&self) -> ([Kind; 6], usize) {
++        let mut kinds = [Kind::Movie; 6];
+         for (i, row) in self.rows.iter().enumerate() { kinds[i] = row.kind; }
+         (kinds, self.rows.len())
+     }
+@@ -452,7 +452,7 @@ impl SearchScreen {
+             Some(elem) => self.rows.iter().enumerate().find_map(|(row, model)|
+                 model.elems.iter().position(|key| *key == elem).map(|col| (row, col)))
+                 .map(|(row, col)| {
+-                    let card = matches!(self.rows[row].kind, Kind::Movie | Kind::Show | Kind::Episode);
++                    let card = matches!(self.rows[row].kind, Kind::Movie | Kind::Show | Kind::Episode | Kind::Pedir);
+                     ("Results", row as i64, col as i64, -1, card)
+                 }).unwrap_or(("Field", -1, -1, -1, false)),
+             None => ("Field", -1, -1, -1, false),
+@@ -585,7 +585,7 @@ impl<H: SearchLike> Focusable<H> for SearchScreen {
+             out.push(group(RETRY_GROUP, GroupKind::Row { wrap: false }, 1, extent, ElemKind::Bare, Seat::First));
+         }
+         for (i, row) in self.rows.iter().enumerate() {
+-            let elem = if matches!(row.kind, Kind::Movie | Kind::Show | Kind::Episode) { ElemKind::Card } else { ElemKind::Bare };
++            let elem = if matches!(row.kind, Kind::Movie | Kind::Show | Kind::Episode | Kind::Pedir) { ElemKind::Card } else { ElemKind::Bare };
+             out.push(group(row.group, GroupKind::Row { wrap: false }, row.elems.len(), self.row_rect(i, 0, At::SpringTarget), elem, Seat::Projected));
+         }
+     }
+diff --git a/rust-modules/src/screens/search/render.rs b/rust-modules/src/screens/search/render.rs
+index 6dbba07..9e42153 100644
+--- a/rust-modules/src/screens/search/render.rs
++++ b/rust-modules/src/screens/search/render.rs
+@@ -27,9 +27,9 @@ pub(super) struct Resources {
+     scope_line: Option<CString>,
+     recents: Option<crate::search::recents::RecentsSnapshot>,
+     recent_runs: Vec<CString>,
+-    titles: [CString; 5],
+-    count_keys: [Option<(Kind, usize)>; 5],
+-    counts: [CString; 5],
++    titles: [CString; 6],
++    count_keys: [Option<(Kind, usize)>; 6],
++    counts: [CString; 6],
+ }
+ 
+ impl Resources {
+@@ -120,8 +120,8 @@ impl Resources {
+ /// `shelves()` is compact: a kind with no results has no shelf at all. Filing counts by position in
+ /// that list put every count after a missing kind one slot early, so a search with no TV Shows
+ /// headed its Episodes shelf with the Cast & Crew count ("Episodes 2 people").
+-fn count_keys(shelves: &[crate::search::Shelf]) -> [Option<(Kind, usize)>; 5] {
+-    let mut keys = [None; 5];
++fn count_keys(shelves: &[crate::search::Shelf]) -> [Option<(Kind, usize)>; 6] {
++    let mut keys = [None; 6];
+     for shelf in shelves {
+         keys[layout::ordinal(shelf.kind) as usize] = Some((shelf.kind, shelf.items.len()));
+     }
+@@ -452,7 +452,7 @@ pub(super) fn tile<H: SearchLike>(
+     stop(
+         screen,
+         model.elems[col],
+-        if matches!(model.kind, Kind::Movie | Kind::Show | Kind::Episode) {
++        if matches!(model.kind, Kind::Movie | Kind::Show | Kind::Episode | Kind::Pedir) {
+             ElemKind::Card
+         } else {
+             ElemKind::Bare
+@@ -633,6 +633,10 @@ fn subtitle(kind: Kind, item: &Item, handle: &str) -> String {
+                 parts.push(date);
+             }
+         }
++        Item::Media(media) if kind == Kind::Pedir => {
++            if media.year > 0 { parts.push(media.year.to_string()); }
++            if !media.summary.is_empty() { parts.push(media.summary.clone()); }
++        }
+         Item::Media(media) if media.year > 0 => parts.push(media.year.to_string()),
+         // a collection is its size, in the one formatter every collection surface shares
+         Item::Collection(hit) => parts.push(crate::ui::fmt::item_count(hit.item.child_count)),
+diff --git a/rust-modules/src/search.rs b/rust-modules/src/search.rs
+index ad4d941..2139d4e 100644
+--- a/rust-modules/src/search.rs
++++ b/rust-modules/src/search.rs
+@@ -103,12 +103,13 @@ pub(crate) const MIN_QUERY: usize = 2;
+ 
+ /// The typed shelves, in the order they are drawn — **fixed**, never the server's ranking.
+ /// `ui_kits/tv-app/SearchScreen.jsx`: "Results are ranked inside a shelf, never across them."
+-pub(crate) const KINDS: [Kind; 5] = [
++pub(crate) const KINDS: [Kind; 6] = [
+     Kind::Movie,
+     Kind::Show,
+     Kind::Episode,
+     Kind::Person,
+     Kind::Collection,
++    Kind::Pedir,
+ ];
+ 
+ /// How many shelves there are — the index space every per-source projection is keyed by.
+@@ -124,6 +125,8 @@ pub(crate) enum Kind {
+     /// shelf" a data question.
+     Person,
+     Collection,
++    /// What Jellyseerr knows and the library does not have ([`crate::jf::pedir`]).
++    Pedir,
+ }
+ 
+ impl Kind {
+@@ -135,6 +138,7 @@ impl Kind {
+             Kind::Episode => nj_platform::i18n::msg::browse_kind_episodes(),
+             Kind::Person => nj_platform::i18n::msg::browse_detail_cast(),
+             Kind::Collection => nj_platform::i18n::msg::browse_kind_collections(),
++            Kind::Pedir => "Para pedir",
+         }
+     }
+     /// The count read-out beside it — how many RESULTS are on this shelf, as one complete
+@@ -157,6 +161,7 @@ impl Kind {
+             Kind::Episode => &["episode"],
+             Kind::Person => &["actor", "director"],
+             Kind::Collection => &["collection"],
++            Kind::Pedir => &["pedir"],
+         }
+     }
+ }
+@@ -1260,8 +1265,23 @@ fn maybe_spawn(state: &mut SearchState, adapter: &Arc<SearchAdapter>, i: usize)
+             // section's rows still come back), so it could not scope this even if we wanted it to.
+             let client = crate::catalog::client_for(sid)?;
+             if let Some(j) = client.jf() {
++                // Jellyseerr is asked beside the library and never holds its answer up for long: one
++                // that is late is asked for again, like the people are.
++                let (tell, told) = std::sync::mpsc::channel();
++                let wanted = q.clone();
++                nj_base::task::spawn_small("search-pedir", move || { let _ = tell.send(crate::jf::pedir::search(sid, &wanted)); });
+                 let found = j.search_results(&q, LIMIT)?;
+-                return Some((project_jf(&found, sid, &favs), found.people.is_none()));
++                let mut out = project_jf(&found, sid, &favs);
++                let late = match told.recv_timeout(std::time::Duration::from_millis(900)) {
++                    Ok(items) => {
++                        if let Some(k) = KINDS.iter().position(|x| *x == Kind::Pedir) {
++                            out[k] = items.into_iter().map(Item::Media).collect();
++                        }
++                        false
++                    }
++                    Err(e) => e == std::sync::mpsc::RecvTimeoutError::Timeout,
++                };
++                return Some((out, late || found.people.is_none()));
+             }
+             let mc = client.search(&q, LIMIT, 0)?;
+             Some((project(&mc, sid, &favs), false))
 diff --git a/rust-modules/src/telemetry/consent.rs b/rust-modules/src/telemetry/consent.rs
 index 20d35e1..df3d77f 100644
 --- a/rust-modules/src/telemetry/consent.rs

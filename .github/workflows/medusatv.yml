@@ -14,7 +14,7 @@ jobs:
       matrix:
         include:
           - { abi: x86_64, rust: x86_64-linux-android, cc: x86_64-linux-android }
-          - { abi: armeabi-v7a, rust: armv7-linux-androideabi, cc: armv7a-linux-androideabi }
+          - { abi: armeabi-v7a, rust: armv7-linux-androideabi, cc: armv7a-linux-androideabi, cpu: " -C target-feature=+neon,+vfp4" }
           - { abi: arm64-v8a, rust: aarch64-linux-android, cc: aarch64-linux-android }
     steps:
       - uses: actions/checkout@v4
@@ -55,9 +55,10 @@ jobs:
           export CC=$B/${{ matrix.cc }}23-clang NJ_ANDROID_LIBS=$PWD/sal/lib/${{ matrix.abi }}
           T=$(echo ${{ matrix.rust }} | tr a-z- A-Z_)
           export CARGO_TARGET_${T}_LINKER=$CC CARGO_INCREMENTAL=0
-          export CARGO_TARGET_${T}_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+          export CARGO_TARGET_${T}_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384${{ matrix.cpu }}"
+          export CARGO_PROFILE_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
           cd nj/rust-modules
-          cargo rustc --release --lib --crate-type cdylib --target ${{ matrix.rust }} --no-default-features --features hostsim,devtriggers
+          cargo rustc --release --lib --crate-type cdylib --target ${{ matrix.rust }} --no-default-features --features hostsim
           "$B/llvm-strip" -o ../../sal/lib/${{ matrix.abi }}/libnativejelly_modules.so target/${{ matrix.rust }}/release/libnativejelly_modules.so
           "$B/llvm-readelf" -d ../../sal/lib/${{ matrix.abi }}/libnativejelly_modules.so | grep NEEDED
       - uses: actions/upload-artifact@v4
