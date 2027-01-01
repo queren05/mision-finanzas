@@ -32,7 +32,7 @@ t BACK; sleep 3; foto atras
 t BACK DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_RIGHT DPAD_CENTER; sleep 5; foto biblioteca
 python3 -u pedir_falso.py > prueba/pedir.txt 2>&1 &
 adb shell am force-stop es.queren.medusatv; adb shell am start -W -n es.queren.medusatv/.MainActivity; sleep 18
-t DPAD_UP DPAD_UP DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; foto sobre-pedir
+t DPAD_UP DPAD_UP DPAD_UP DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; foto sobre-pedir
 t DPAD_CENTER; sleep 6; foto pedir
 t DPAD_DOWN; sleep 2; foto pedir-mias
 t DPAD_DOWN; sleep 2; foto pedir-tendencias
