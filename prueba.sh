@@ -30,6 +30,20 @@ t DPAD_DOWN DPAD_DOWN DPAD_RIGHT; sleep 2; foto filas
 t DPAD_CENTER; sleep 6; foto ficha
 t BACK; sleep 3; foto atras
 t BACK DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_RIGHT DPAD_CENTER; sleep 5; foto biblioteca
+python3 -u pedir_falso.py > prueba/pedir.txt 2>&1 &
+adb shell am force-stop es.queren.medusatv; adb shell am start -W -n es.queren.medusatv/.MainActivity; sleep 18
+t DPAD_UP DPAD_UP DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; foto sobre-pedir
+t DPAD_CENTER; sleep 6; foto pedir
+t DPAD_DOWN; sleep 2; foto pedir-mias
+t DPAD_DOWN; sleep 2; foto pedir-tendencias
+t DPAD_CENTER; sleep 5; foto pedir-serie
+t DPAD_DOWN DPAD_RIGHT DPAD_CENTER DPAD_RIGHT DPAD_CENTER; sleep 1; foto pedir-temporadas
+t DPAD_UP DPAD_CENTER; sleep 4; foto pedir-pedida
+t DPAD_CENTER; sleep 1; foto pedir-cancelar
+t BACK; sleep 3; t DPAD_RIGHT DPAD_CENTER; sleep 5; foto pedir-peli
+t BACK; sleep 3; foto pedir-vuelta
+t BACK; sleep 3; t DPAD_UP DPAD_UP DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; foto sobre-buscar
+t DPAD_CENTER; sleep 3; adb shell input text s1; t ENTER; sleep 5; t DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2; foto buscar
 adb logcat -d | grep -E 'medusa|MedusaTV|SDL|DEBUG  |AndroidRuntime|libc  ' | tail -400 > prueba/registro.txt
 adb shell 'cat /data/data/es.queren.medusatv/files/datos/*events*' > prueba/eventos.txt 2>&1
 adb emu kill || true

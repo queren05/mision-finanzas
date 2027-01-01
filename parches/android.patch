@@ -519,6 +519,181 @@ index b236e15..ee9f44e 100644
  mod listing;
  pub(crate) mod livetv;
  pub mod models;
+diff --git a/rust-modules/src/jf/pedir.rs b/rust-modules/src/jf/pedir.rs
+new file mode 100644
+index 0000000..8ca612f
+--- /dev/null
++++ b/rust-modules/src/jf/pedir.rs
+@@ -0,0 +1,169 @@
++//! What can be asked of Jellyseerr, through the small bridge that stands beside the Jellyfin server
++//! (`http://{its host}:7581/medusa/…`). The bridge takes the viewer's own Jellyfin sign-in and acts
++//! as that viewer, so this app holds no other credential.
++use super::signed_in::SignedIn;
++use crate::catalog::{Origin, ServerId};
++use crate::catalog_fetch::PmsMovie;
++use crate::http::Method;
++
++pub(crate) const PORT: i32 = 7581;
++/// Artwork the bridge serves: a path no Jellyfin server answers.
++pub(crate) const ART: &str = "/medusa/img/";
++
++/// A title's standing, in the bridge's numbers.
++pub(crate) const SIN_PEDIR: u8 = 1;
++pub(crate) const DISPONIBLE: u8 = 5;
++
++pub(crate) fn origin(server: &Origin) -> Origin { Origin::http(server.host(), PORT) }
++
++/// Whether `rk` names a title of the bridge (`movie-603`), which no Jellyfin row key does.
++pub(crate) fn is_key(rk: &str) -> bool {
++    rk.strip_prefix("movie-").or_else(|| rk.strip_prefix("tv-"))
++        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
++}
++
++#[derive(Clone, Debug, Default, serde::Deserialize)]
++#[serde(default)]
++pub(crate) struct Carta {
++    pub id: String,
++    pub titulo: String,
++    pub ano: i32,
++    pub cartel: String,
++    pub fondo: String,
++    pub estado: u8,
++    pub pie: String,
++}
++
++impl Carta {
++    /// The card every poster shelf draws.
++    pub(crate) fn row(&self, sid: ServerId) -> PmsMovie {
++        PmsMovie {
++            sid,
++            title: self.titulo.clone(),
++            year: self.ano,
++            thumb: art(&self.cartel, 342),
++            art: art(&self.fondo, 1280),
++            summary: self.pie.clone(),
++            rk: self.id.clone(),
++            kind: i32::from(self.id.starts_with("tv-")),
++            ..Default::default()
++        }
++    }
++}
++
++pub(crate) fn art(file: &str, width: u32) -> String {
++    if file.is_empty() { String::new() } else { format!("{ART}{width}/{file}?v=1") }
++}
++
++#[derive(Clone, Debug, Default, serde::Deserialize)]
++#[serde(default)]
++pub(crate) struct Balda {
++    pub id: String,
++    pub titulo: String,
++    pub items: Vec<Carta>,
++}
++
++#[derive(Clone, Debug, Default, serde::Deserialize)]
++#[serde(default)]
++pub(crate) struct Temporada {
++    pub n: u32,
++    pub caps: u32,
++    pub estado: u8,
++    pub pie: String,
++}
++
++#[derive(Clone, Debug, Default, serde::Deserialize)]
++#[serde(default)]
++pub(crate) struct Titulo {
++    #[serde(flatten)]
++    pub carta: Carta,
++    pub sinopsis: String,
++    pub generos: Vec<String>,
++    pub nota: u32,
++    pub minutos: u32,
++    pub jellyfin: String,
++    pub cancelable: u32,
++    pub temporadas: Vec<Temporada>,
++}
++
++/// One question for the bridge.
++#[derive(Clone, Debug)]
++pub(crate) enum Ask {
++    Inicio,
++    Titulo(String),
++    Pedir { id: String, temporadas: Vec<u32> },
++    Cancelar(String),
++}
++
++pub(crate) enum Answer {
++    Inicio(Vec<Balda>),
++    Titulo(Box<Titulo>),
++    /// A request or its cancelling was taken, in the bridge's words.
++    Hecho(String),
++}
++
++/// Why there is no answer, in words the page can show.
++pub(crate) type Reply = Result<Answer, String>;
++
++const SIN_SERVICIO: &str = "No se puede conectar con Jellyseerr.";
++
++#[derive(Default, serde::Deserialize)]
++#[serde(default)]
++struct Inicio { baldas: Vec<Balda> }
++#[derive(Default, serde::Deserialize)]
++#[serde(default)]
++struct Busqueda { items: Vec<Carta> }
++#[derive(Default, serde::Deserialize)]
++#[serde(default)]
++struct Texto { texto: String, error: String }
++
++fn send<T: serde::de::DeserializeOwned>(sid: ServerId, method: Method, path: &str, body: Option<&[u8]>) -> Result<T, String> {
++    let session = SignedIn::capture(sid).map_err(|_| "Entra en Jellyfin para poder pedir.".to_string())?;
++    let reply = session.send_beside(method, path, body).ok_or(SIN_SERVICIO)?;
++    if reply.ok() {
++        return serde_json::from_slice(&reply.body).map_err(|_| SIN_SERVICIO.to_string());
++    }
++    let text: Texto = serde_json::from_slice(&reply.body).unwrap_or_default();
++    Err(if text.error.is_empty() { SIN_SERVICIO.into() } else { text.error })
++}
++
++/// WORKER THREAD.
++pub(crate) fn ask(sid: ServerId, ask: Ask) -> Reply {
++    let write = |path: &str, body: serde_json::Value| {
++        send::<Texto>(sid, Method::Post, path, Some(body.to_string().as_bytes())).map(|t| Answer::Hecho(t.texto))
++    };
++    match ask {
++        Ask::Inicio => send::<Inicio>(sid, Method::Get, "/medusa/inicio", None).map(|a| Answer::Inicio(a.baldas)),
++        Ask::Titulo(id) => send::<Titulo>(sid, Method::Get, &format!("/medusa/titulo?id={id}"), None)
++            .map(|t| Answer::Titulo(Box::new(t))),
++        Ask::Pedir { id, temporadas } =>
++            write("/medusa/pedir", serde_json::json!({ "id": id, "temporadas": temporadas })),
++        Ask::Cancelar(id) => write("/medusa/cancelar", serde_json::json!({ "id": id })),
++    }
++}
++
++/// WORKER THREAD: what matches `query` and is not in the library yet; empty when nothing answers.
++pub(crate) fn search(sid: ServerId, query: &str) -> Vec<PmsMovie> {
++    let path = format!("/medusa/buscar?q={}", crate::catalog::urlenc_str(query));
++    send::<Busqueda>(sid, Method::Get, &path, None)
++        .map(|found| found.items.iter().map(|c| c.row(sid)).collect()).unwrap_or_default()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_bridge_key_is_told_from_a_jellyfin_one() {
++        assert!(is_key("movie-603") && is_key("tv-1399"));
++        assert!(!is_key("603") && !is_key("movie-") && !is_key("tv-12x") && !is_key(""));
++    }
++
++    #[test]
++    fn a_title_reads_its_card_and_its_seasons() {
++        let t: Titulo = serde_json::from_str(r#"{"id":"tv-1","titulo":"A","ano":2011,"cartel":"x.jpg","estado":3,
++            "pie":"Pedida","nota":85,"temporadas":[{"n":1,"caps":10,"estado":1,"pie":""}],"otra":null}"#).unwrap();
++        assert_eq!((t.carta.titulo.as_str(), t.carta.estado, t.temporadas.len()), ("A", 3, 1));
++        assert_eq!(t.carta.row(ServerId::UNSET).thumb, "/medusa/img/342/x.jpg?v=1");
++    }
++}
 diff --git a/rust-modules/src/jf/signed_in.rs b/rust-modules/src/jf/signed_in.rs
 index 88faf68..da8c574 100644
 --- a/rust-modules/src/jf/signed_in.rs
@@ -766,6 +941,929 @@ index 686d906..f6a2a77 100644
  pub(crate) mod livetv;
  pub(crate) mod playlists;
  pub(crate) mod person_bio;
+diff --git a/rust-modules/src/screens/pedir.rs b/rust-modules/src/screens/pedir.rs
+new file mode 100644
+index 0000000..e370168
+--- /dev/null
++++ b/rust-modules/src/screens/pedir.rs
+@@ -0,0 +1,474 @@
++//! The *Pedir* tab: what the library does not have and Jellyseerr can bring, one shelf a list, with
++//! the viewer's own requests first. Selecting a card opens the title's page ([`ficha`]), where it is
++//! asked for.
++//!
++//! Built as the Favourites tab is: it owns its data, reads it again each time it comes back into
++//! view, and keys a card by its shelf and identity, never by position.
++pub(crate) mod ficha;
++
++use std::borrow::Cow;
++use std::sync::mpsc::{self, Receiver, TryRecvError};
++
++use crate::catalog::ServerId;
++use crate::catalog_fetch::PmsMovie;
++use crate::jf::pedir::{Answer, Ask, Balda, Reply};
++use crate::screens::registry::{tile_facts, AppFx, AppLike, ContentArg, ContentReq, HomeTab};
++use crate::ui::card_row::{self, CardRow, RowStyle, TileLabel};
++use crate::ui::consts::{CARD_H, CARD_W, MARGIN_X, MARGIN_Y, SCR_H, SCR_W};
++use crate::ui::frame::Budget;
++use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable, GroupKind,
++    GroupSpec, Hover, Link, Placed, RenderStrategy, Screen, ScreenEvent, Seat, Step, Stop};
++use crate::ui::theme::{self, space};
++use crate::ui::widgets::{self, Art, PageGround, StatusKind, StatusOverlay};
++use crate::ui::{Env, Painter, Rect, Spring};
++use nj_machine::machine::{Canon, Cx, Edge, Effects, EntryId, FocusKey, Fx, GroupId, Handled, InputKind, Key,
++    LogicalState, Machine};
++use nj_machine::present::Provenance;
++use nj_platform::i18n::msg;
++
++pub(crate) const NAME: &str = "pedir";
++pub(crate) const SHAPE: &str = "Pedir{sid:u32,busy:bool,landed:bool,failed:bool,next_elem:u32,keys:[{shelf:u32,id:str,elem:u32,slot:u64}],rows:[{shelf:u32,elems:[u32],motion:CardRow}],scroll:f32,velocity:f32,scroll_target:f32,ground:PageGround}";
++
++/// Where the first shelf's heading sits: under the tab strip.
++const CONTENT_TOP: f32 = widgets::TOP_BAR_BOTTOM + space::LG;
++/// From a shelf's heading to its row of cards, as on Search.
++const HEAD_TO_ROW: f32 = 60.0;
++/// The *Try again* control of a page that could not be read, and its group.
++const RETRY_ELEM: u32 = 1;
++const STATUS_GROUP: GroupId = GroupId(0x5045_4410);
++const LOADING: &std::ffi::CStr = c"Cargando…";
++/// The first card's element; the tab strip's namespace starts far above.
++const FIRST_ELEM: u32 = 32;
++
++/// The bridge's lists, which give each shelf its group; one it adds later still has a place.
++const SHELVES: [&str; 6] = ["mias", "tendencias", "pelis", "series", "pronto", "anime"];
++const SHELF_MAX: u32 = 12;
++
++fn shelf_of(id: &str, at: usize) -> u32 {
++    SHELVES.iter().position(|known| *known == id).map_or((SHELVES.len() + at) as u32 % SHELF_MAX, |i| i as u32)
++}
++fn group(shelf: u32) -> GroupId { GroupId(0x5045_4400 + shelf) }
++const STYLE: RowStyle = RowStyle { w: CARD_W, h: CARD_H, circular: false, ..RowStyle::HOME };
++
++struct Row {
++    shelf: u32,
++    title: String,
++    cards: Vec<PmsMovie>,
++    elems: Vec<u32>,
++    motion: CardRow,
++}
++
++/// A card's engine key, minted once per identity, with the place it last stood.
++#[derive(Clone, Debug)]
++struct KeyEntry {
++    shelf: u32,
++    id: String,
++    elem: u32,
++    slot: usize,
++}
++
++fn block_h(expansion: f32) -> f32 {
++    HEAD_TO_ROW + STYLE.h + crate::ui::consts::UNDER_LABEL_AIR + card_row::under_band(expansion)
++}
++
++/// The top of shelf `index`.
++fn top(index: usize, expansion: impl Fn(usize) -> f32) -> f32 {
++    CONTENT_TOP + (0..index).map(|i| block_h(expansion(i))).sum::<f32>()
++}
++
++/// The page scroll that shows shelf `focused` of `n` whole, moving no further than it must.
++fn reveal(scroll: f32, n: usize, focused: usize) -> f32 {
++    if focused >= n {
++        return 0.0;
++    }
++    let expansion = |i| if i == focused { 1.0 } else { 0.0 };
++    let origin = top(focused, expansion);
++    let content = top(n, expansion) + MARGIN_Y;
++    card_row::reveal(scroll, origin + block_h(1.0) - (SCR_H - MARGIN_Y), origin - CONTENT_TOP,
++        (content - SCR_H).max(0.0))
++}
++
++pub(crate) struct PedirScreen {
++    entry: EntryId,
++    sid: ServerId,
++    receipt: Option<Receiver<Reply>>,
++    /// One read has answered for every kind, so a page without shelves is empty.
++    landed: bool,
++    /// The last read left nothing to show, and none has landed.
++    failed: bool,
++    /// Why, in the bridge's words.
++    why: String,
++    wait: widgets::PageWait,
++    keys: Vec<KeyEntry>,
++    next_elem: u32,
++    rows: Vec<Row>,
++    scroll: Spring,
++    scroll_target: f32,
++    ground: PageGround,
++}
++
++impl PedirScreen {
++    pub(crate) fn new(entry: EntryId, sid: ServerId) -> Self {
++        Self { entry, sid, receipt: None, landed: false, failed: false, why: String::new(), wait: Default::default(), keys: Vec::new(), next_elem: FIRST_ELEM,
++            rows: Vec::new(), scroll: Spring::at(0.0), scroll_target: 0.0, ground: PageGround::new() }
++    }
++
++    fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: self.entry, elem } }
++
++    /// Read the lists, unless a read is already on its way.
++    fn request<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
++        if self.receipt.is_some() { return; }
++        let (reply, receipt) = mpsc::channel();
++        self.receipt = Some(receipt);
++        fx.push(Fx::App(AppFx::Pedir { sid: self.sid, ask: Ask::Inicio, reply }));
++    }
++
++    /// Read again after a change. An answer still on its way, or not yet looked at, may be older.
++    fn read_again<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
++        self.receipt = None;
++        self.request(fx);
++    }
++
++    fn poll<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
++        let Some(receipt) = &self.receipt else { return };
++        let answer = match receipt.try_recv() {
++            Ok(answer) => answer,
++            Err(TryRecvError::Disconnected) => Err(String::new()),
++            Err(TryRecvError::Empty) => return,
++        };
++        self.receipt = None;
++        match answer {
++            Ok(Answer::Inicio(shelves)) => self.land(shelves),
++            Ok(_) => {}
++            // What is on screen stays: an old list is better than none.
++            Err(why) => { self.why = why; self.failed = self.rows.is_empty(); }
++        }
++        fx.invalidate(Provenance::Landing(fx.from()));
++    }
++
++    fn intern(&mut self, shelf: u32, id: &str, slot: usize) -> u32 {
++        if let Some(key) = self.keys.iter_mut().find(|key| key.shelf == shelf && key.id == id) {
++            key.slot = slot;
++            return key.elem;
++        }
++        let elem = self.next_elem;
++        self.next_elem += 1;
++        self.keys.push(KeyEntry { shelf, id: id.into(), elem, slot });
++        elem
++    }
++
++    /// Lay out the shelves from a read, each keeping its motion.
++    fn land(&mut self, shelves: Vec<Balda>) {
++        self.landed = true;
++        let mut previous = std::mem::take(&mut self.rows);
++        for (at, list) in shelves.into_iter().enumerate().take(SHELF_MAX as usize) {
++            let shelf = shelf_of(&list.id, at);
++            if list.items.is_empty() || self.rows.iter().any(|row| row.shelf == shelf) { continue; }
++            let cards: Vec<PmsMovie> = list.items.iter().map(|card| card.row(self.sid)).collect();
++            let elems = cards.iter().enumerate().map(|(slot, card)| self.intern(shelf, &card.rk, slot)).collect();
++            let motion = previous.iter().position(|row| row.shelf == shelf)
++                .map_or_else(CardRow::new, |i| previous.remove(i).motion);
++            self.rows.push(Row { shelf, title: list.titulo, cards, elems, motion });
++        }
++        self.failed = false;
++        self.scroll_target = self.scroll_target.min(self.max_scroll());
++    }
++
++    fn max_scroll(&self) -> f32 {
++        (top(self.rows.len(), |i| self.rows[i].motion.band_expand()) + MARGIN_Y - SCR_H).max(0.0)
++    }
++
++    /// Where element `elem` is: its shelf and column.
++    fn locate(&self, elem: u32) -> Option<(usize, usize)> {
++        self.rows.iter().enumerate()
++            .find_map(|(row, model)| model.elems.iter().position(|e| *e == elem).map(|col| (row, col)))
++    }
++
++    fn rect(&self, row: usize, col: usize, at: At) -> Rect {
++        let shelf = &self.rows[row];
++        let style = STYLE;
++        let scroll = if at == At::Drawn { self.scroll.pos } else { self.scroll_target };
++        let origin = top(row, |i| self.rows[i].motion.band_expand());
++        card_row::tile_rect(col, style.margin_x, style.w + style.gap, shelf.motion.scroll_x(),
++            origin + HEAD_TO_ROW - scroll, (style.w, style.h))
++    }
++
++    fn reveal(&mut self, key: FocusKey<u32>) {
++        if let Some((row, _)) = self.locate(key.elem) {
++            self.scroll_target = reveal(self.scroll_target, self.rows.len(), row);
++        } else if key.elem >= crate::ui::dispatch::STRIP_BASE {
++            self.scroll_target = 0.0;
++        }
++    }
++
++    /// The page to open for element `elem`.
++    fn target(&self, elem: u32) -> Option<ContentArg> {
++        let (row, col) = self.locate(elem)?;
++        let card = &self.rows[row].cards[col];
++        Some(ContentArg::Detail { sid: card.sid, rk: card.rk.clone() })
++    }
++
++    fn activate<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
++        if elem >= crate::ui::dispatch::STRIP_BASE {
++            let request = match HomeTab::from_strip_elem(elem) {
++                Some(HomeTab::Pedir) => return,
++                Some(tab) => ContentReq::MainTab(tab),
++                None if elem == crate::ui::dispatch::STRIP_BASE + 4 => ContentReq::Account,
++                None => return,
++            };
++            fx.push(Fx::App(AppFx::Content(request)));
++            return;
++        }
++        if elem == RETRY_ELEM {
++            self.request(fx);
++            fx.invalidate(Provenance::Input);
++            return;
++        }
++        if let Some(arg) = self.target(elem) {
++            fx.push(Fx::App(AppFx::Content(ContentReq::Push(arg))));
++        }
++    }
++
++    fn tick<H: AppLike>(&mut self, t: nj_machine::machine::Tick, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
++        self.poll(fx);
++        self.wait.tick(!self.landed && self.receipt.is_some(), t, &mut fx.present());
++        let focus = cx.focus.current.filter(|key| key.entry == self.entry).and_then(|key| self.locate(key.elem));
++        for (i, row) in self.rows.iter_mut().enumerate() {
++            let focused = focus.filter(|(r, _)| *r == i).map(|(_, col)| col);
++            row.motion.update(row.elems.len(), focused, &STYLE, t.dt());
++        }
++        self.ground.key(None, PageGround::CARD_W, t.dt());
++        let mut present = fx.present();
++        nj_machine::motion::spring(&mut self.scroll.pos, &mut self.scroll.vel, self.scroll_target,
++            crate::ui::consts::K_SCROLL, t, &mut present);
++    }
++
++    /// The read-out in place of the shelves, `ms` into the wait.
++    fn status_overlay(&self, ms: u32) -> StatusOverlay<'static> {
++        let band = Rect::new(0.0, CONTENT_TOP, SCR_W, SCR_H - CONTENT_TOP - MARGIN_Y);
++        if self.failed {
++            let overlay = StatusOverlay::new(band, c"No se ha podido cargar", StatusKind::Failed)
++                .page(crate::appkit::unread::GLYPH).action(msg::browse_action_retry_c())
++                .note(self.receipt.is_some().then_some(LOADING)).note_busy(true).phase(ms);
++            overlay.reason(c"Jellyseerr no contesta. Mira que el servidor esté encendido.")
++        } else if !self.landed {
++            StatusOverlay::new(band, LOADING, StatusKind::Working).phase(ms)
++        } else {
++            StatusOverlay::new(band, c"No hay nada que pedir ahora", StatusKind::Empty)
++        }
++    }
++
++    /// The *Try again* control, while the page offers it.
++    fn retry_rect(&self, measure: &dyn nj_machine::machine::Measure) -> Option<Rect> {
++        self.failed.then(|| self.status_overlay(0).action_frame_measured(measure)).flatten()
++    }
++
++    fn tile<H: AppLike>(&self, row: usize, col: usize, focused: bool, f: &mut DrawFrame<'_, '_, H>, p: Painter) {
++        let model = &self.rows[row];
++        let style = STYLE;
++        let rest = self.rect(row, col, At::Drawn);
++        let press = if focused && f.press.scale > 0.0 { f.press.scale } else { 1.0 };
++        let scale = model.motion.scale(col) * press;
++        let rect = rest.scaled(scale);
++        if crate::ui::on_axis(rect.x, rect.w, SCR_W, 32.0) {
++            let settle = model.motion.settle_lag(model.elems.len(), col, &style);
++            let reveal = model.motion.band_reveal();
++            let m = &model.cards[col];
++            let art = Art::Poster(Some(tile_facts::of(m)));
++            if focused {
++                let year = if m.year > 0 { m.year.to_string() } else { String::new() };
++                let caption = [year.as_str(), m.summary.as_str()].iter().filter(|s| !s.is_empty()).copied()
++                    .collect::<Vec<_>>().join(" · ");
++                let label = TileLabel::titled(&m.title, &caption).revealed(reveal).settling(settle);
++                card_row::draw_focused(p, art, rect, scale, &style, None, &label, f.measure);
++            } else {
++                card_row::draw_tile(p, art, rect, scale, &style, None);
++            }
++        }
++        if !f.records_stops() { return; }
++        let elem = model.elems[col];
++        let Some(placed) = <Self as Focusable<H>>::place(self, &elem, f.cx, At::Drawn) else { return };
++        f.stop(p, Stop { key: self.key(elem), rect: placed.rect, rest_rect: placed.rest_rect, clip: placed.clip,
++            hover: Hover::Focus,
++            activate: Activate::Press });
++    }
++}
++
++impl<H: AppLike> Machine<H> for PedirScreen {
++    type Ev = ScreenEvent<H>;
++    fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
++        match ev {
++            // Read on mount and again whenever the page comes back into view: what was unmarked
++            // on a detail page has gone by the time Back lands here.
++            ScreenEvent::Mount | ScreenEvent::Enter(_) => self.request(fx),
++            ScreenEvent::Uncover => self.read_again(fx),
++            ScreenEvent::Tick(t) => self.tick(*t, cx, fx),
++            ScreenEvent::Activate(elem) => self.activate(*elem, fx),
++            ScreenEvent::PressCommit(_) | ScreenEvent::PressHold(_) => {
++                if let Some(key) = cx.focus.current.filter(|k| k.entry == self.entry) {
++                    self.activate(key.elem, fx);
++                }
++            }
++            ScreenEvent::FocusMoved { to, .. } => {
++                self.reveal(*to);
++                fx.invalidate(Provenance::Input);
++            }
++            ScreenEvent::Input(input) => match &input.kind {
++                InputKind::Key { key: Key::Back, edge: Edge::Down, .. } => {
++                    fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
++                }
++                _ => return Handled::No,
++            },
++            _ => return Handled::No,
++        }
++        Handled::Yes
++    }
++}
++
++impl<H: AppLike> Focusable<H> for PedirScreen {
++    fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
++        if let Some(extent) = self.retry_rect(cx.measure) {
++            out.push(GroupSpec { id: STATUS_GROUP, kind: GroupKind::Free, seat: Seat::First,
++                reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent, len: 1, elem: ElemKind::Bare });
++        }
++        for (i, row) in self.rows.iter().enumerate() {
++            out.push(GroupSpec { id: group(row.shelf), kind: GroupKind::Row { wrap: false }, seat: Seat::Projected,
++                reachable: AxisMask::BOTH,
++                edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
++                extent: self.rect(i, 0, At::SpringTarget), len: row.elems.len(), elem: ElemKind::Card });
++        }
++    }
++    fn group_of(&self, key: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
++        if *key == RETRY_ELEM { return self.failed.then_some(STATUS_GROUP); }
++        self.locate(*key).map(|(row, _)| group(self.rows[row].shelf))
++    }
++    fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
++        let Some((row, col)) = self.locate(key.elem) else { return Step::Edge };
++        let next = match dir {
++            Dir::Left => col.checked_sub(1),
++            Dir::Right => Some(col + 1),
++            _ => None,
++        };
++        next.and_then(|col| self.rows[row].elems.get(col)).map_or(Step::Edge, |elem| Step::Move(self.key(*elem)))
++    }
++    fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
++        if *key == RETRY_ELEM {
++            let rect = self.retry_rect(cx.measure)?;
++            return Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index: Some(0) });
++        }
++        let (row, col) = self.locate(*key)?;
++        let rect = self.rect(row, col, at);
++        let painted = if at == At::Drawn { rect.scaled(self.rows[row].motion.scale(col)) } else { rect };
++        // The page paints beneath the glass, but the standing strip owns those hits.
++        let floor = widgets::TOP_BAR_BOTTOM;
++        Some(Placed { rect: painted, rest_rect: rect, clip: Rect::new(0.0, floor, SCR_W, SCR_H - floor),
++            index: Some(col as u32) })
++    }
++    fn reconcile(&self, want: FocusKey<u32>, _: &Cx<'_, H>) -> FocusKey<u32> {
++        if want.entry == self.entry && self.locate(want.elem).is_some() { return want; }
++        // A card that left its shelf hands focus to whatever now stands in its place there.
++        if let Some(old) = self.keys.iter().find(|key| key.elem == want.elem) {
++            if let Some(row) = self.rows.iter().find(|row| row.shelf == old.shelf) {
++                return self.key(row.elems[old.slot.min(row.elems.len() - 1)]);
++            }
++        }
++        match self.rows.first() {
++            Some(row) => self.key(row.elems[0]),
++            None if self.failed => self.key(RETRY_ELEM),
++            None => self.key(HomeTab::Pedir.strip_elem()),
++        }
++    }
++    fn seat(&self, group: GroupId, from: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
++        if group == STATUS_GROUP { return self.key(RETRY_ELEM); }
++        let Some(row) = self.rows.iter().find(|row| self::group(row.shelf) == group) else {
++            return self.key(HomeTab::Pedir.strip_elem());
++        };
++        let style = STYLE;
++        let col = card_row::column_near_x(from.rect.cx(), style.margin_x, style.w + style.gap, style.w,
++            row.motion.scroll_x(), row.elems.len(), from.index.unwrap_or(0) as usize);
++        self.key(row.elems[col.min(row.elems.len() - 1)])
++    }
++}
++
++impl<H: AppLike> Screen<H> for PedirScreen {
++    fn name(&self) -> &'static str { NAME }
++    fn strip_reachable(&self) -> bool { true }
++    fn state(&self) -> &dyn LogicalState { self }
++    fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
++    fn prepare(&mut self, _: &mut Budget, _: &Cx<'_, H>) {}
++    fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
++        nj_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
++        let p = f.painter.alpha(f.page_alpha);
++        self.ground.draw(p, Rect::FULL);
++        if self.rows.is_empty() {
++            let key = self.key(RETRY_ELEM);
++            self.status_overlay(self.wait.ms()).focused(f.focus.current == Some(key)).draw_measured(&Env::inert(), p, f.measure);
++            if let Some(rect) = self.retry_rect(f.measure) {
++                f.stop(p, Stop { key, rect, rest_rect: rect, clip: Rect::FULL, hover: Hover::Focus,
++                    activate: Activate::Direct });
++            }
++            return;
++        }
++        let focus = f.focus.current.filter(|key| key.entry == self.entry).and_then(|key| self.locate(key.elem));
++        for (i, row) in self.rows.iter().enumerate() {
++            let shelf = top(i, |j| self.rows[j].motion.band_expand()) - self.scroll.pos;
++            if !crate::ui::on_axis(shelf, block_h(row.motion.band_expand()), SCR_H, 0.0) { continue; }
++            card_row::draw_heading(p, &row.title, "", MARGIN_X, shelf - row.motion.lift(), f32::INFINITY,
++                f.measure);
++            let focused = focus.filter(|(r, _)| *r == i).map(|(_, col)| col);
++            for col in (0..row.elems.len()).filter(|col| Some(*col) != focused) {
++                self.tile(i, col, false, f, p);
++            }
++            if let Some(col) = focused {
++                self.tile(i, col, true, f, p);
++            }
++        }
++    }
++    fn render(&self) -> RenderStrategy { RenderStrategy::Page }
++    fn redraw_focused(&self, f: &mut DrawFrame<'_, '_, H>, focus: Option<FocusKey<u32>>) {
++        let Some((row, col)) = focus.filter(|key| key.entry == self.entry).and_then(|key| self.locate(key.elem)) else { return };
++        let p = f.painter.alpha(f.page_alpha);
++        self.tile(row, col, true, f, p);
++    }
++    fn links(&self, out: &mut Vec<Link>) {
++        use crate::ui::containers::tabs::STRIP;
++        if self.failed {
++            out.push(Link { from: STRIP, dir: Dir::Down, to: STATUS_GROUP });
++            out.push(Link { from: STATUS_GROUP, dir: Dir::Up, to: STRIP });
++        }
++        if let Some(first) = self.rows.first() {
++            out.push(Link { from: STRIP, dir: Dir::Down, to: group(first.shelf) });
++            out.push(Link { from: group(first.shelf), dir: Dir::Up, to: STRIP });
++        }
++        for pair in self.rows.windows(2) {
++            out.push(Link { from: group(pair[0].shelf), dir: Dir::Down, to: group(pair[1].shelf) });
++            out.push(Link { from: group(pair[1].shelf), dir: Dir::Up, to: group(pair[0].shelf) });
++        }
++    }
++    fn as_any(&self) -> Option<&dyn std::any::Any> { Some(self) }
++    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> { Some(self) }
++}
++
++impl LogicalState for PedirScreen {
++    fn write(&self, c: &mut Canon) {
++        c.u32(u32::from(self.sid.raw())).bool(self.receipt.is_some()).bool(self.landed).bool(self.failed)
++            .u32(self.next_elem).seq(self.keys.len());
++        for key in &self.keys {
++            c.u32(key.shelf).str(&key.id).u32(key.elem).u64(key.slot as u64);
++        }
++        c.seq(self.rows.len());
++        for row in &self.rows {
++            c.u32(row.shelf).seq(row.elems.len());
++            for elem in &row.elems { c.u32(*elem); }
++            row.motion.write_motion(c);
++        }
++        c.f32(self.scroll.pos).f32(self.scroll.vel).f32(self.scroll_target);
++        self.ground.write_motion(c);
++    }
++    fn probe(&self, out: &mut String) {
++        out.push_str(&format!("pedir sid={} busy={} landed={} failed={} rows={}", self.sid.raw(),
++            self.receipt.is_some(), self.landed, self.failed,
++            self.rows.iter().map(|row| row.elems.len().to_string()).collect::<Vec<_>>().join(",")));
++    }
++}
++
+diff --git a/rust-modules/src/screens/pedir/ficha.rs b/rust-modules/src/screens/pedir/ficha.rs
+new file mode 100644
+index 0000000..a5badfc
+--- /dev/null
++++ b/rust-modules/src/screens/pedir/ficha.rs
+@@ -0,0 +1,437 @@
++//! One title of the *Pedir* tab: what it is, how its request stands, and the controls that ask for
++//! it. A series is asked for whole or by the seasons picked on the row under the controls.
++use std::borrow::Cow;
++use std::ffi::CString;
++use std::sync::mpsc::{self, Receiver, TryRecvError};
++
++use crate::catalog::ServerId;
++use crate::jf::pedir::{self, Answer, Ask, Reply, Titulo, DISPONIBLE, SIN_PEDIR};
++use crate::screens::registry::{AppFx, AppLike, ContentArg, ContentReq};
++use crate::ui::consts::{MARGIN_X, MARGIN_Y, SCR_H, SCR_W};
++use crate::ui::detail_layout::HERO_TEXT_W;
++use crate::ui::frame::Budget;
++use crate::ui::icons::Icon;
++use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable, GroupKind,
++    GroupSpec, Hover, Link, Placed, RenderStrategy, Screen, ScreenEvent, Seat, Step, Stop};
++use crate::ui::text_view::TextView;
++use crate::ui::theme::{self, size, space};
++use crate::ui::widgets::{self, Button, CtlPop, PageGround, StatusKind, StatusOverlay};
++use crate::ui::{Env, Painter, Rect, Spring};
++use nj_machine::machine::{Canon, Cx, Edge, Effects, EntryId, FocusKey, Fx, GroupId, Handled, InputKind, Key,
++    LogicalState, Machine, Measure};
++use nj_machine::present::Provenance;
++
++pub(crate) const SHAPE: &str = "PedirFicha{sid:u32,id:str,busy:bool,writing:bool,landed:bool,asked:bool,controls:[u32],seasons:[u32],picked:[u32],scroll:f32,velocity:f32,target:f32}";
++
++const CONTROLS: GroupId = GroupId(0x5045_4420);
++const SEASONS: GroupId = GroupId(0x5045_4421);
++const E_PEDIR: u32 = 1;
++const E_VER: u32 = 2;
++const E_CANCELAR: u32 = 3;
++const E_VOLVER: u32 = 4;
++const E_REINTENTA: u32 = 5;
++/// Season `n`'s element.
++const E_TEMPORADA: u32 = 100;
++const BTN_H: f32 = widgets::StatusOverlay::CTRL_H;
++const SEASON_W: f32 = 330.0;
++const GAP: f32 = widgets::CTRL_GAP;
++/// The controls' top on a film, and on a series, whose seasons stand under them.
++const CONTROLS_Y: f32 = 850.0;
++const CONTROLS_Y_SERIES: f32 = 760.0;
++const SEASONS_Y: f32 = CONTROLS_Y_SERIES + BTN_H + 92.0;
++
++pub(crate) struct FichaScreen {
++    entry: EntryId,
++    sid: ServerId,
++    id: String,
++    title: Option<Box<Titulo>>,
++    read: Option<Receiver<Reply>>,
++    write: Option<Receiver<Reply>>,
++    /// What the last request or refusal said.
++    notice: String,
++    /// *Cancelar petición* was pressed once: the next press does it.
++    asked: bool,
++    picked: Vec<u32>,
++    wait: widgets::PageWait,
++    pops: CtlPop<3>,
++    season_pops: CtlPop<40>,
++    scroll: Spring,
++    scroll_target: f32,
++    ground: PageGround,
++    /// Ticks since the page last read its title while something is on its way.
++    age: f32,
++}
++
++impl FichaScreen {
++    pub(crate) fn new(entry: EntryId, sid: ServerId, id: String) -> Self {
++        Self { entry, sid, id, title: None, read: None, write: None, notice: String::new(), asked: false,
++            picked: Vec::new(), wait: Default::default(), pops: CtlPop::new(), season_pops: CtlPop::new(),
++            scroll: Spring::at(0.0), scroll_target: 0.0, ground: PageGround::new(), age: 0.0 }
++    }
++
++    fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: self.entry, elem } }
++    fn series(&self) -> bool { self.title.as_ref().is_some_and(|t| !t.temporadas.is_empty()) }
++    fn failed(&self) -> bool { self.title.is_none() && self.read.is_none() && !self.notice.is_empty() }
++
++    fn ask<H: AppLike>(&self, ask: Ask, fx: &mut Effects<'_, H>) -> Receiver<Reply> {
++        let (reply, receipt) = mpsc::channel();
++        fx.push(Fx::App(AppFx::Pedir { sid: self.sid, ask, reply }));
++        receipt
++    }
++    fn reload<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
++        self.age = 0.0;
++        if self.read.is_none() { self.read = Some(self.ask(Ask::Titulo(self.id.clone()), fx)); }
++    }
++
++    fn poll<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
++        fn take(slot: &mut Option<Receiver<Reply>>) -> Option<Reply> {
++            let answer = match slot.as_ref()?.try_recv() {
++                Ok(answer) => answer,
++                Err(TryRecvError::Disconnected) => Err("No se puede conectar con Jellyseerr.".into()),
++                Err(TryRecvError::Empty) => return None,
++            };
++            *slot = None;
++            Some(answer)
++        }
++        if let Some(answer) = take(&mut self.write) {
++            match answer {
++                Ok(Answer::Hecho(text)) => { self.notice = text; self.picked.clear(); }
++                Ok(_) => {}
++                Err(why) => self.notice = why,
++            }
++            // An answer already on its way may be older than the write.
++            self.read = None;
++            self.reload(fx);
++            fx.invalidate(Provenance::Landing(fx.from()));
++        }
++        if let Some(answer) = take(&mut self.read) {
++            match answer {
++                Ok(Answer::Titulo(title)) => {
++                    self.picked.retain(|n| title.temporadas.iter().any(|t| t.n == *n && t.estado == SIN_PEDIR));
++                    self.title = Some(title);
++                }
++                Ok(_) => {}
++                Err(why) => if self.title.is_none() { self.notice = why; },
++            }
++            fx.invalidate(Provenance::Landing(fx.from()));
++        }
++    }
++
++    /// The controls on show, in order.
++    fn controls(&self) -> Vec<u32> {
++        let Some(t) = &self.title else { return if self.failed() { vec![E_REINTENTA] } else { Vec::new() } };
++        let mut out = Vec::new();
++        if !t.jellyfin.is_empty() && t.carta.estado != SIN_PEDIR { out.push(E_VER); }
++        let free = if t.temporadas.is_empty() { t.carta.estado == SIN_PEDIR }
++            else { t.temporadas.iter().any(|s| s.estado == SIN_PEDIR) };
++        if free { out.push(E_PEDIR); }
++        if t.cancelable != 0 { out.push(E_CANCELAR); }
++        if out.is_empty() { out.push(E_VOLVER); }
++        out
++    }
++
++    fn label(&self, elem: u32) -> (CString, Option<Icon>) {
++        let busy = self.write.is_some();
++        let (text, icon) = match elem {
++            E_PEDIR if busy => ("Un momento…".to_string(), None),
++            E_PEDIR => (match (self.series(), self.picked.len()) {
++                (false, _) => "Pedir".into(),
++                (true, 0) if self.title.as_ref().is_some_and(|t| t.temporadas.iter().all(|s| s.estado == SIN_PEDIR)) =>
++                    "Pedir entera".into(),
++                (true, 0) => "Pedir lo que falta".into(),
++                (true, 1) => format!("Pedir temporada {}", self.picked[0]),
++                (true, n) => format!("Pedir {n} temporadas"),
++            }, Some(Icon::Plus)),
++            E_VER => ("Ver".into(), Some(Icon::Play)),
++            E_CANCELAR if self.asked => ("¿Seguro? Cancelar".into(), None),
++            E_CANCELAR => ("Cancelar petición".into(), None),
++            E_REINTENTA => ("Reintentar".into(), None),
++            _ => ("Volver".into(), None),
++        };
++        (CString::new(text).unwrap_or_default(), icon)
++    }
++
++    fn controls_y(&self) -> f32 { if self.series() { CONTROLS_Y_SERIES } else { CONTROLS_Y } }
++
++    fn rect(&self, elem: u32, at: At, measure: &dyn Measure) -> Option<Rect> {
++        if elem >= E_TEMPORADA {
++            let i = self.season_at(elem)?;
++            let scroll = if at == At::Drawn { self.scroll.pos } else { self.scroll_target };
++            return Some(Rect::new(MARGIN_X + i as f32 * (SEASON_W + GAP) - scroll, SEASONS_Y, SEASON_W, BTN_H));
++        }
++        let mut x = MARGIN_X;
++        for e in self.controls() {
++            let (label, icon) = self.label(e);
++            let w = Button::pill_w_measured(&label, size::BODY, icon.is_some(), false, measure);
++            if e == elem { return Some(Rect::new(x, self.controls_y(), w, BTN_H)); }
++            x += w + GAP;
++        }
++        None
++    }
++
++    fn season_at(&self, elem: u32) -> Option<usize> {
++        let n = elem.checked_sub(E_TEMPORADA)?;
++        self.title.as_ref()?.temporadas.iter().position(|t| t.n == n)
++    }
++
++    fn activate<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
++        fx.invalidate(Provenance::Input);
++        if elem != E_CANCELAR { self.asked = false; }
++        match elem {
++            E_REINTENTA => { self.notice.clear(); self.reload(fx); }
++            E_VOLVER => fx.push(Fx::App(AppFx::Content(ContentReq::Back))),
++            E_VER => {
++                let Some(t) = &self.title else { return };
++                let n = crate::jf::ids::intern(&t.jellyfin);
++                if n != 0 {
++                    fx.push(Fx::App(AppFx::Content(ContentReq::Push(ContentArg::Detail { sid: self.sid, rk: n.to_string() }))));
++                }
++            }
++            E_PEDIR if self.write.is_none() => {
++                self.notice.clear();
++                let ask = Ask::Pedir { id: self.id.clone(), temporadas: self.picked.clone() };
++                self.write = Some(self.ask(ask, fx));
++            }
++            E_CANCELAR if self.write.is_none() => {
++                if !std::mem::replace(&mut self.asked, true) { return; }
++                self.asked = false;
++                self.write = Some(self.ask(Ask::Cancelar(self.id.clone()), fx));
++            }
++            _ => {
++                let Some(season) = self.season_at(elem).and_then(|i| self.title.as_ref()?.temporadas.get(i)) else { return };
++                if season.estado != SIN_PEDIR { return; }
++                let n = season.n;
++                match self.picked.iter().position(|p| *p == n) {
++                    Some(i) => { self.picked.remove(i); }
++                    None => { self.picked.push(n); self.picked.sort_unstable(); }
++                }
++            }
++        }
++    }
++
++    fn tick<H: AppLike>(&mut self, t: nj_machine::machine::Tick, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
++        self.poll(fx);
++        self.wait.tick(self.title.is_none() && self.read.is_some(), t, &mut fx.present());
++        // While it downloads, the page follows it.
++        self.age += t.dt();
++        if self.age > 15.0 && self.title.as_ref().is_some_and(|t| t.carta.estado > SIN_PEDIR && t.carta.estado < DISPONIBLE) {
++            self.reload(fx);
++        }
++        let focus = cx.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
++        self.pops.step(focus.and_then(|e| self.controls().iter().position(|c| *c == e)), t.dt());
++        self.season_pops.step(focus.and_then(|e| self.season_at(e)), t.dt());
++        self.ground.key(None, PageGround::CARD_W, t.dt());
++        let mut present = fx.present();
++        nj_machine::motion::spring(&mut self.scroll.pos, &mut self.scroll.vel, self.scroll_target,
++            crate::ui::consts::K_SCROLL, t, &mut present);
++    }
++
++    fn reveal(&mut self, elem: u32) {
++        let Some(i) = self.season_at(elem) else { return };
++        let x = i as f32 * (SEASON_W + GAP);
++        let room = SCR_W - 2.0 * MARGIN_X - SEASON_W;
++        self.scroll_target = self.scroll_target.clamp((x - room).max(0.0), x);
++    }
++
++    fn facts(t: &Titulo) -> String {
++        let mut out = Vec::new();
++        if t.carta.ano > 0 { out.push(t.carta.ano.to_string()); }
++        if t.minutos > 0 {
++            out.push(if t.minutos >= 60 { format!("{} h {} min", t.minutos / 60, t.minutos % 60) } else { format!("{} min", t.minutos) });
++        }
++        match t.temporadas.len() { 0 => {} 1 => out.push("1 temporada".into()), n => out.push(format!("{n} temporadas")) }
++        out.extend(t.generos.iter().cloned());
++        if t.nota > 0 { out.push(format!("TMDB {} %", t.nota)); }
++        out.join("  ·  ")
++    }
++
++    fn button<H: AppLike>(&self, elem: u32, f: &mut DrawFrame<'_, '_, H>, p: Painter) {
++        let Some(rect) = self.rect(elem, At::Drawn, f.measure) else { return };
++        if !crate::ui::on_axis(rect.x, rect.w, SCR_W, 32.0) { return; }
++        let focused = f.focus.current == Some(self.key(elem));
++        let (label, icon, scale, spent) = match self.season_at(elem) {
++            Some(i) => {
++                let season = &self.title.as_ref().expect("a season has a title").temporadas[i];
++                let text = if season.pie.is_empty() { format!("Temporada {} · {} cap.", season.n, season.caps) }
++                    else { format!("Temporada {} · {}", season.n, season.pie) };
++                let picked = self.picked.contains(&season.n);
++                (CString::new(text).unwrap_or_default(), picked.then_some(Icon::Check), self.season_pops.scale_with(i, f.press.scale),
++                    season.estado != SIN_PEDIR)
++            }
++            None => {
++                let (label, icon) = self.label(elem);
++                let i = self.controls().iter().position(|e| *e == elem).unwrap_or(0);
++                (label, icon, self.pops.scale_with(i, f.press.scale), false)
++            }
++        };
++        let sz = if elem >= E_TEMPORADA { size::CAPTION } else { size::BODY };
++        let mut b = Button::new(label.as_ptr(), sz, rect).focused(focused).scale(if focused { scale } else { 1.0 });
++        if let Some(icon) = icon { b = b.icon(icon); }
++        use crate::ui::View as _;
++        b.draw(&Env::inert(), if spent && !focused { p.alpha(0.55) } else { p });
++        f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip: Rect::FULL, hover: Hover::Focus,
++            activate: Activate::Direct });
++    }
++
++    fn elems(&self) -> Vec<u32> {
++        let mut out = self.controls();
++        if let Some(t) = &self.title { out.extend(t.temporadas.iter().map(|s| E_TEMPORADA + s.n)); }
++        out
++    }
++}
++
++impl<H: AppLike> Machine<H> for FichaScreen {
++    type Ev = ScreenEvent<H>;
++    fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
++        match ev {
++            ScreenEvent::Mount | ScreenEvent::Enter(_) | ScreenEvent::Uncover => self.reload(fx),
++            ScreenEvent::Tick(t) => self.tick(*t, cx, fx),
++            ScreenEvent::Activate(elem) => self.activate(*elem, fx),
++            ScreenEvent::PressCommit(_) => {
++                if let Some(key) = cx.focus.current.filter(|k| k.entry == self.entry) { self.activate(key.elem, fx); }
++            }
++            ScreenEvent::FocusMoved { to, .. } => {
++                if to.elem != E_CANCELAR { self.asked = false; }
++                self.reveal(to.elem);
++                fx.invalidate(Provenance::Input);
++            }
++            ScreenEvent::Input(input) => match &input.kind {
++                InputKind::Key { key: Key::Back, edge: Edge::Down, .. } => fx.push(Fx::App(AppFx::Content(ContentReq::Back))),
++                _ => return Handled::No,
++            },
++            _ => return Handled::No,
++        }
++        Handled::Yes
++    }
++}
++
++impl<H: AppLike> Focusable<H> for FichaScreen {
++    fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
++        let controls = self.controls();
++        let spec = |id, extent, len| GroupSpec { id, kind: GroupKind::Row { wrap: false }, seat: Seat::RememberedFirst,
++            reachable: AxisMask::BOTH, edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
++            extent, len, elem: ElemKind::Bare };
++        if let Some(extent) = controls.first().and_then(|e| self.rect(*e, At::SpringTarget, cx.measure)) {
++            out.push(spec(CONTROLS, extent, controls.len()));
++        }
++        if let Some(t) = self.title.as_ref().filter(|t| !t.temporadas.is_empty()) {
++            out.push(spec(SEASONS, Rect::new(MARGIN_X, SEASONS_Y, SCR_W - 2.0 * MARGIN_X, BTN_H), t.temporadas.len()));
++        }
++    }
++    fn group_of(&self, key: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
++        if self.season_at(*key).is_some() { return Some(SEASONS); }
++        self.controls().contains(key).then_some(CONTROLS)
++    }
++    fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
++        let row: Vec<u32> = self.elems().into_iter().filter(|e| (*e >= E_TEMPORADA) == (key.elem >= E_TEMPORADA)).collect();
++        let Some(i) = row.iter().position(|e| *e == key.elem) else { return Step::Edge };
++        let next = match dir { Dir::Left => i.checked_sub(1), Dir::Right => Some(i + 1), _ => None };
++        next.and_then(|i| row.get(i)).map_or(Step::Edge, |e| Step::Move(self.key(*e)))
++    }
++    fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
++        let rect = self.rect(*key, at, cx.measure)?;
++        let index = self.elems().iter().filter(|e| (**e >= E_TEMPORADA) == (*key >= E_TEMPORADA)).position(|e| e == key);
++        Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index: index.map(|i| i as u32) })
++    }
++    fn reconcile(&self, want: FocusKey<u32>, _: &Cx<'_, H>) -> FocusKey<u32> {
++        let elems = self.elems();
++        if want.entry == self.entry && elems.contains(&want.elem) { return want; }
++        self.key(elems.first().copied().unwrap_or(E_VOLVER))
++    }
++    fn seat(&self, group: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
++        let seasons = group == SEASONS;
++        self.key(self.elems().into_iter().find(|e| (*e >= E_TEMPORADA) == seasons).unwrap_or(E_VOLVER))
++    }
++}
++
++impl<H: AppLike> Screen<H> for FichaScreen {
++    fn name(&self) -> &'static str { super::NAME }
++    fn state(&self) -> &dyn LogicalState { self }
++    fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
++    fn prepare(&mut self, _: &mut Budget, _: &Cx<'_, H>) {}
++    fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
++        nj_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
++        let p = f.painter.alpha(f.page_alpha);
++        self.ground.draw(p, Rect::FULL);
++        let Some(t) = &self.title else {
++            let band = Rect::new(0.0, MARGIN_Y, SCR_W, CONTROLS_Y - MARGIN_Y);
++            if self.failed() {
++                StatusOverlay::new(band, c"No se ha podido cargar", StatusKind::Failed).draw_measured(&Env::inert(), p, f.measure);
++                self.button(E_REINTENTA, f, p);
++            } else {
++                StatusOverlay::new(band, super::LOADING, StatusKind::Working).phase(self.wait.ms())
++                    .draw_measured(&Env::inert(), p, f.measure);
++            }
++            return;
++        };
++        let art = pedir::art(&t.carta.fondo, 1280);
++        if !art.is_empty() {
++            let (tex, w, h) = widgets::resolve_tex_wh_on(self.sid.raw(), &art, 1920, 1080, 0);
++            if tex != 0 {
++                p.tex_uv(tex, nj_gfx::gfx::UV_FULL, Rect::FULL.cover(w, h), 0.0, theme::TINT_WHITE);
++            }
++        }
++        let y0 = SCR_H * 0.30;
++        p.rect(Rect::new(0.0, y0, SCR_W, SCR_H - y0), 0.0, theme::scrim(0.0), theme::scrim(0.94), 0.0);
++        widgets::hero_scrim(p, 1.0, false);
++
++        // From the controls up: the synopsis, its facts and the title stand on one another.
++        let mut y = self.controls_y() - space::LG;
++        let status = if self.notice.is_empty() { t.carta.pie.as_str() } else { self.notice.as_str() };
++        if !status.is_empty() {
++            let line = TextView::new(status, size::BODY, theme::CAUTION).bold().max_lines(1).with_measure(f.measure);
++            y -= line.measure_h(HERO_TEXT_W);
++            line.draw(p, Rect::new(MARGIN_X, y, HERO_TEXT_W, 60.0));
++            y -= space::SM;
++        }
++        let about = TextView::new(&t.sinopsis, size::BODY, theme::TEXT_READING).leading(40.0).max_lines(4).with_measure(f.measure);
++        if !t.sinopsis.is_empty() {
++            y -= about.measure_h(HERO_TEXT_W);
++            about.draw(p, Rect::new(MARGIN_X, y, HERO_TEXT_W, 200.0));
++            y -= space::SM;
++        }
++        let facts = Self::facts(t);
++        let line = TextView::new(&facts, size::CAPTION, theme::TEXT_SECONDARY).max_lines(1).with_measure(f.measure);
++        y -= line.measure_h(SCR_W - 2.0 * MARGIN_X);
++        line.draw(p, Rect::new(MARGIN_X, y, SCR_W - 2.0 * MARGIN_X, 60.0));
++        y -= space::SM;
++        let title = TextView::new(&t.carta.titulo, size::DISPLAY, theme::TEXT_PRIMARY).bold().max_lines(2).with_measure(f.measure);
++        y -= title.measure_h(HERO_TEXT_W);
++        title.draw(p, Rect::new(MARGIN_X, y, HERO_TEXT_W, 200.0));
++
++        if self.series() {
++            p.text(c"Temporadas".as_ptr(), MARGIN_X, SEASONS_Y - 56.0, size::BODY, theme::TEXT_HEADING, 0, 1);
++        }
++        let focus = f.focus.current.map(|key| key.elem);
++        let (last, rest): (Vec<u32>, Vec<u32>) = self.elems().into_iter().partition(|e| Some(*e) == focus);
++        for elem in rest.into_iter().chain(last) { self.button(elem, f, p); }
++    }
++    fn render(&self) -> RenderStrategy { RenderStrategy::Page }
++    fn links(&self, out: &mut Vec<Link>) {
++        if self.series() {
++            out.push(Link { from: CONTROLS, dir: Dir::Down, to: SEASONS });
++            out.push(Link { from: SEASONS, dir: Dir::Up, to: CONTROLS });
++        }
++    }
++    fn as_any(&self) -> Option<&dyn std::any::Any> { Some(self) }
++    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> { Some(self) }
++}
++
++impl LogicalState for FichaScreen {
++    fn write(&self, c: &mut Canon) {
++        c.u32(u32::from(self.sid.raw())).str(&self.id).bool(self.read.is_some()).bool(self.write.is_some())
++            .bool(self.title.is_some()).bool(self.asked);
++        let controls = self.controls();
++        c.seq(controls.len());
++        for e in &controls { c.u32(*e); }
++        let seasons = self.title.as_ref().map_or(&[][..], |t| &t.temporadas);
++        c.seq(seasons.len());
++        for s in seasons { c.u32(s.n); }
++        c.seq(self.picked.len());
++        for n in &self.picked { c.u32(*n); }
++        c.f32(self.scroll.pos).f32(self.scroll.vel).f32(self.scroll_target);
++    }
++    fn probe(&self, out: &mut String) {
++        out.push_str(&format!("ficha sid={} landed={} controls={:?}", self.sid.raw(), self.title.is_some(), self.controls()));
++    }
++}
 diff --git a/rust-modules/src/screens/registry.rs b/rust-modules/src/screens/registry.rs
 index c5f2f34..09a341d 100644
 --- a/rust-modules/src/screens/registry.rs
